@@ -13,6 +13,8 @@ const log = logger.child({module: "api/tus/hooks"});
 export const FILE_PATH_RE = new RegExp(
     `^${backupFolderName}/\\d{4}-\\d{2}-\\d{2}/[A-Za-z0-9._-]+$`,
 );
+const UPLOAD_ID_RE = /^[0-9a-f]{32}$/;
+
 export async function POST(request: Request) {
     try {
         const body = await request.json();
@@ -36,6 +38,11 @@ export async function POST(request: Request) {
                 const generatedId = headers["X-Generated-Id"]?.[0];
                 const backupStorageId = headers["X-Backup-Storage-Id"]?.[0];
 
+                if (typeof id !== "string" || !UPLOAD_ID_RE.test(id)) {
+                    log.warn({id}, "Rejected invalid Upload.ID in TUS hook");
+                    return NextResponse.json({error: "Invalid upload id"}, {status: 400});
+                }
+
                 if (!filePath || !FILE_PATH_RE.test(filePath)) {
                     log.warn({filePath}, "Rejected invalid X-File-Path in TUS hook");
                     return NextResponse.json({error: "Invalid file path"}, {status: 400});
@@ -44,37 +51,33 @@ export async function POST(request: Request) {
                 console.log(`Backup Storage ID : ${backupStorageId}`);
                 console.log(`generatedId : ${generatedId}`);
 
-                if (backupStorageId) {
-                    if (!generatedId) {
-                        log.warn("Missing X-Generated-Id in TUS hook");
-                        return NextResponse.json({error: "Forbidden"}, {status: 403});
-                    }
+                if (!backupStorageId || !generatedId) {
+                    log.warn("Missing X-Backup-Storage-Id or X-Generated-Id in TUS hook");
+                    return NextResponse.json({error: "Forbidden"}, {status: 403});
+                }
 
-                    const database = await db.query.database.findFirst({
-                        where: and(
-                            eq(drizzleDb.schemas.database.agentDatabaseId, generatedId),
-                            isNull(drizzleDb.schemas.database.deletedAt),
-                        ),
-                    });
+                const database = await db.query.database.findFirst({
+                    where: and(
+                        eq(drizzleDb.schemas.database.agentDatabaseId, generatedId),
+                        isNull(drizzleDb.schemas.database.deletedAt),
+                    ),
+                });
 
-                    if (!database) {
-                        log.warn({generatedId}, "No database for X-Generated-Id in TUS hook");
-                        return NextResponse.json({error: "Forbidden"}, {status: 403});
-                    }
+                if (!database) {
+                    log.warn({generatedId}, "No database for X-Generated-Id in TUS hook");
+                    return NextResponse.json({error: "Forbidden"}, {status: 403});
+                }
 
-                    const storage = await db.query.backupStorage.findFirst({
-                        where: and(
-                            eq(drizzleDb.schemas.backupStorage.id, backupStorageId),
-                        ),
-                        with: {backup: true},
-                    });
+                const storage = await db.query.backupStorage.findFirst({
+                    where: and(
+                        eq(drizzleDb.schemas.backupStorage.id, backupStorageId),
+                    ),
+                    with: {backup: true},
+                });
 
-                    if (!storage || storage.backup?.databaseId !== database.id) {
-                        log.warn({backupStorageId, generatedId}, "No pending backup storage matches TUS hook");
-                        return NextResponse.json({error: "Forbidden"}, {status: 403});
-                    }
-                } else {
-                    log.warn("TUS hook without X-Backup-Storage-Id (legacy agent)");
+                if (!storage || storage.backup?.databaseId !== database.id || (storage.path && storage.path !== filePath)) {
+                    log.warn({backupStorageId, generatedId}, "No pending backup storage matches TUS hook");
+                    return NextResponse.json({error: "Forbidden"}, {status: 403});
                 }
 
                 const uploadDir = path.join(env.PRIVATE_PATH!, "/uploads/");
@@ -87,6 +90,11 @@ export async function POST(request: Request) {
                 if (rel.startsWith("..") || path.isAbsolute(rel)) {
                     log.warn({filePath}, "Rejected path traversal in TUS hook");
                     return NextResponse.json({error: "Invalid file path"}, {status: 400});
+                }
+
+                if (fs.existsSync(newFilePath)) {
+                    log.warn({filePath}, "Rejected overwrite of existing backup file in TUS hook");
+                    return NextResponse.json({error: "File already exists"}, {status: 409});
                 }
 
                 fs.mkdirSync(path.dirname(newFilePath), {recursive: true});
