@@ -71,7 +71,7 @@ You have 5 ways to install Portabase:
 
 | Engine             | Support   | Supported Versions            | Restore |
 |:-------------------|:----------|:------------------------------|:--------|
-| **PostgreSQL**     | ✅ Stable  | 12, 13, 14, 15, 16, 17 and 18 | Yes     |
+| **PostgreSQL**     | ✅ Stable  | 12, 13, 14, 15, 16, 17, 18 and 19 | Yes     |
 | **MySQL**          | ✅ Stable  | 5.7, 8 and 9                  | Yes     |
 | **MariaDB**        | ✅ Stable  | 10 and 11                     | Yes     |
 | **MongoDB**        | ✅ Stable  | 4, 5, 6, 7 and 8              | Yes     |
