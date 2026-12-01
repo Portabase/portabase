@@ -6,6 +6,7 @@ import type { BackupStorage } from "@/db/schema/14_storage-backup";
 import { dispatchStorage } from "@/features/storages/utils/storages.dispatch";
 import { forgetSnapshot } from "@/lib/restic";
 import { logger } from "@/lib/logger";
+import { refreshBackupManifestsForBackup } from "@/features/storages/utils/backup-manifest";
 import { isReplica } from "@/features/database/utils/backup-method";
 import { descendantIdsOf } from "@/features/database/utils/physical-chain";
 import { loadChain } from "@/features/database/services/physical-chain.service";
@@ -151,6 +152,8 @@ export async function deleteBackupService(
       ),
     );
   await db.delete(drizzleDb.schemas.backupManifest).where(eq(drizzleDb.schemas.backupManifest.backupId, backupId));
+
+  await refreshBackupManifestsForBackup(backupId);
 
   return { ok: true, storageFailures };
 }
