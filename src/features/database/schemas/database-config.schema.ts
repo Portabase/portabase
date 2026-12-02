@@ -80,7 +80,8 @@ export const MssqlConfigSchema = z.object({
   host, port, username, password, database: databaseName, options: MssqlOptionsSchema,
 });
 export const Db2ConfigSchema = z.object({
-  host, port, username, password, database: databaseName,
+  database: databaseName,
+  options: z.object({ instance: z.string().optional() }).optional(),
 });
 const MongoOptionsSchema = z
   .object({
@@ -259,7 +260,14 @@ export const databaseFieldDefs: Record<EDbmsSchema, FieldDef[]> = {
   mysql: [HOST, PORT, USER, PASS, DB, f("max_packet_size", "Max packet size", "text", "512M")],
   mariadb: [HOST, PORT, USER, PASS, DB, f("max_packet_size", "Max packet size", "text", "512M")],
   mssql: [HOST, PORT, USER, PASS, DB, BACKUP_FORMAT, BAK_SERVER_PATH, BAK_AGENT_PATH, BAK_VERIFY],
-  db2: [HOST, f("port", "Port *", "number", "e.g. 50000"), USER, PASS, DB],
+  db2: [
+    {
+      ...f("database", "Database *", "text", "e.g. TESTDB"),
+      description: "The agent runs on the Db2 server and uses its db2 command line.",
+      docsHref: "https://portabase.io/docs/agent/db/db2",
+    },
+    { ...f("options.instance", "Instance owner", "text", "db2inst1"), description: "Defaults to db2inst1." },
+  ],
   mongodb: [
     {
       ...HOST,
