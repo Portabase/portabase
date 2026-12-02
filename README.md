@@ -83,7 +83,7 @@ You have 5 ways to install Portabase:
 | **MSSQL Server**   | ✅ Stable  | 2017, 2019, 2022, Azure SQL         | Yes     |
 | **Docker Volume**  | ✅ Stable  | Docker Engine 20.10+  | Yes |
 | **Files** | ✅ Stable | Archive, Snapshots, Sync (Agent 1.24.0+) | Yes (Archive, Snapshots only) |
-| **IBM Db2**        | 🧪 Preview | 11.5, 12.1 (Docker)           | Pending |
+| **IBM Db2**        | 🧪 Preview | 11.5, 12.1 (agent on the Db2 server) | Yes |
 
 See the [Database Servers documentation](https://portabase.io/docs/agent/db) for version-specific backup and restore details.
 
