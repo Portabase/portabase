@@ -15,6 +15,7 @@ export const DB_SECRET_FIELDS: Record<EDbmsSchema, string[]> = {
     sqlite: [],
     "docker-volume": [],
     files: [],
+    supabase: ["password"],
 };
 
 type Config = Record<string, unknown> | null | undefined;

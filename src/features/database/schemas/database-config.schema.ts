@@ -79,6 +79,10 @@ const MssqlOptionsSchema = z
 export const MssqlConfigSchema = z.object({
   host, port, username, password, database: databaseName, options: MssqlOptionsSchema,
 });
+export const SupabaseConfigSchema = z.object({
+  host, port, username, password,
+  database: z.string().optional().default("postgres"),
+});
 const MongoOptionsSchema = z
   .object({
     auth_source: z.string().optional(),
@@ -144,6 +148,7 @@ export const DatabaseConfigFormSchema = z.discriminatedUnion("dbms", [
   BaseDb.extend({ dbms: z.literal("mysql"), config: MysqlConfigSchema }),
   BaseDb.extend({ dbms: z.literal("mariadb"), config: MariadbConfigSchema }),
   BaseDb.extend({ dbms: z.literal("mssql"), config: MssqlConfigSchema }),
+  BaseDb.extend({ dbms: z.literal("supabase"), config: SupabaseConfigSchema }),
   BaseDb.extend({ dbms: z.literal("mongodb"), config: MongodbConfigSchema }),
   BaseDb.extend({ dbms: z.literal("redis"), config: RedisConfigSchema }),
   BaseDb.extend({ dbms: z.literal("valkey"), config: ValkeyConfigSchema }),
@@ -255,6 +260,20 @@ export const databaseFieldDefs: Record<EDbmsSchema, FieldDef[]> = {
   mysql: [HOST, PORT, USER, PASS, DB, f("max_packet_size", "Max packet size", "text", "512M")],
   mariadb: [HOST, PORT, USER, PASS, DB, f("max_packet_size", "Max packet size", "text", "512M")],
   mssql: [HOST, PORT, USER, PASS, DB, BACKUP_FORMAT, BAK_SERVER_PATH, BAK_AGENT_PATH, BAK_VERIFY],
+  supabase: [
+    {
+      ...f("host", "Host *", "text", "aws-0-<region>.pooler.supabase.com"),
+      description: "Session pooler (IPv4) or direct connection db.<project-ref>.supabase.co. Not the transaction pooler (port 6543).",
+      docsHref: "https://portabase.io/docs/agent/db/supabase",
+    },
+    f("port", "Port *", "number", "5432"),
+    f("username", "Username *", "text", "postgres.<project-ref>"),
+    PASS,
+    {
+      ...f("database", "Database", "text", "defaults to postgres"),
+      description: "Backups use the Supabase CLI (roles, schema, data). A restore only succeeds on a new, empty Supabase project.",
+    },
+  ],
   mongodb: [
     {
       ...HOST,
@@ -325,6 +344,7 @@ export const databaseTypeOptions: { value: EDbmsSchema; label: string }[] = [
   { value: "mysql", label: "MySQL" },
   { value: "mariadb", label: "MariaDB" },
   { value: "mssql", label: "MSSQL" },
+  { value: "supabase", label: "Supabase" },
   { value: "mongodb", label: "MongoDB" },
   { value: "redis", label: "Redis" },
   { value: "valkey", label: "Valkey" },
