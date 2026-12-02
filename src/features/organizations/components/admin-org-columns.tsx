@@ -29,12 +29,9 @@ export function organizationsListColumns(): ColumnDef<OrganizationWithMembers>[]
             header: "Actions",
             id: "actions",
             cell: ({row}) => {
-                const isDefaultOrganization = row.original.slug == "default";
                 return (
                     <div className="flex items-center gap-3">
-                        {!isDefaultOrganization && (
-                            <ButtonDeleteOrganization organisationId={row.original.id}/>
-                        )}
+                        <ButtonDeleteOrganization organisationId={row.original.id}/>
                         <Link className={buttonVariants({variant: "outline"})}
                               href={`organizations/${row.original.id}`}>
                             <Settings/>

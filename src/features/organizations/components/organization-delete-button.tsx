@@ -24,7 +24,7 @@ export const DeleteOrganizationButton = (props: DeleteOrganizationButtonProps) =
         onSuccess: async (result) => {
             if (result?.data?.success) {
                 await authClient.organization.setActive({
-                    organizationSlug: "default",
+                    organizationId: null,
                 });
                 toast.success(result.data.actionSuccess?.message || "Organization deleted.");
                 router.refresh()
