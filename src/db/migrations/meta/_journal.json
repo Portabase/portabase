@@ -715,6 +715,13 @@
       "when": 1795636719689,
       "tag": "0101_granular_encryption",
       "breakpoints": true
+    },
+    {
+      "idx": 102,
+      "version": "7",
+      "when": 1796236704101,
+      "tag": "0102_db2_support",
+      "breakpoints": true
     }
   ]
 }
