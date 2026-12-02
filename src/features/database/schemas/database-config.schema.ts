@@ -81,6 +81,8 @@ export const MssqlConfigSchema = z.object({
 });
 export const Db2ConfigSchema = z.object({
   database: databaseName,
+  username: z.string().optional(),
+  password: z.string().optional(),
   options: z.object({ instance: z.string().optional() }).optional(),
 });
 const MongoOptionsSchema = z
@@ -266,6 +268,8 @@ export const databaseFieldDefs: Record<EDbmsSchema, FieldDef[]> = {
       description: "The agent runs on the Db2 server and uses its db2 command line.",
       docsHref: "https://portabase.io/docs/agent/db/db2",
     },
+    { ...USER_OPT, description: "Optional: leave empty to use the instance owner's operating system authentication." },
+    PASS_OPT,
     { ...f("options.instance", "Instance owner", "text", "db2inst1"), description: "Defaults to db2inst1." },
   ],
   mongodb: [
