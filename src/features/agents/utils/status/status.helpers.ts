@@ -18,7 +18,7 @@ import {isAgentVersionAtLeast, MIN_AGENT_VERSION_DB_CONFIG} from "@/utils/status
 import {prepareRestoration} from "./restoration.helpers";
 import {resolveBackupCron, resolveEncryptionSource} from "@/features/database/utils/policy-resolution";
 import {agentSupportsPhysical, MIN_PHYSICAL_AGENT_VERSION} from "@/features/agents/utils/version";
-import {engineFromWire, resolveMethodConflict} from "@/features/database/utils/backup-method";
+import {engineFromWire, hasBackupMethod, resolveMethodConflict} from "@/features/database/utils/backup-method";
 
 const log = logger.child({module: "api/agent/status/helpers"});
 
@@ -143,7 +143,7 @@ export async function handleDatabases(body: Body, agent: Agent, lastContact: Dat
                     agentDatabaseId: db.generatedId,
                     lastContact: db.pingStatus ? lastContact : null,
                     healthErrorCount: null,
-                    backupEngine: db.dbms === "files" || db.dbms === "postgresql-cluster" ? (engineFromWire(db.method) ?? "archive") : "archive",
+                    backupEngine: hasBackupMethod(db.dbms) ? (engineFromWire(db.method) ?? "archive") : "archive",
                 })
                 .returning();
 
@@ -165,10 +165,10 @@ export async function handleDatabases(body: Body, agent: Agent, lastContact: Dat
                 databasesResponse.push(entry);
             }
         } else {
-            // Sources other than files and postgresql-cluster implicitly announce "archive": a files or physical source turned into another dbms conflicts too.
+            // Sources without a backup method implicitly announce "archive": a files or physical source turned into another dbms conflicts too.
             const methodConflict = resolveMethodConflict(
                 existingDatabase.backupEngine,
-                db.dbms === "files" || db.dbms === "postgresql-cluster" ? db.method : "archive",
+                hasBackupMethod(db.dbms) ? db.method : "archive",
             );
             if (methodConflict !== existingDatabase.methodConflict) {
                 log.warn({name: "handleDatabases", databaseId: existingDatabase.id, announced: methodConflict, stored: existingDatabase.backupEngine}, "backup method conflict changed");

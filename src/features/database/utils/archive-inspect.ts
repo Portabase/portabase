@@ -102,6 +102,17 @@ function rawUploadExtension(dbms: string, fileName: string): string {
   return match[0].toLowerCase();
 }
 
+const DB2_IMAGE_NAME = /^[A-Za-z0-9_]+\.0\.[A-Za-z0-9_]+\.DBPART\d{3}\.\d{14}\.001$/;
+
+function rawUploadEntryName(dbms: string, fileName: string): string {
+  if (dbms !== "db2") return `backup${rawUploadExtension(dbms, fileName)}`;
+  const imageName = fileName.split(/[\\/]/).pop() ?? "";
+  if (!DB2_IMAGE_NAME.test(imageName)) {
+    throw new InvalidUploadError("Db2 backup must keep its image name: DATABASE.0.INSTANCE.DBPART000.<timestamp>.001.");
+  }
+  return imageName;
+}
+
 export async function inspectUpload(
   buffer: Buffer,
   dbms: string,
@@ -119,7 +130,7 @@ export async function inspectUpload(
   }
 
   if (!isGzip(buffer)) {
-    const innerName = `backup${rawUploadExtension(dbms, fileName)}`;
+    const innerName = rawUploadEntryName(dbms, fileName);
     log.info(
       { dbms, innerName },
       "Native (non-gzip) upload, will wrap into tar.gz before storing",

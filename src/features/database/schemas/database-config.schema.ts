@@ -40,16 +40,18 @@ export const PostgresqlConfigSchema = z.object({
     exclude_schemas: z.array(z.string()).optional(),
   }).optional(),
 });
+const ChainOptions = {
+  method: z.enum(["archive", "physical"]).optional(),
+  full_every_days: z.preprocess(
+    blankToUndefined,
+    z.coerce.number().int("Must be a whole number").min(1, "Must be >= 1").optional(),
+  ),
+};
+
 export const PostgresqlClusterConfigSchema = z.object({
   host, port, username, password,
   database: z.string().optional().default("postgres"),
-  options: PostgresOptionsBase.extend({
-    method: z.enum(["archive", "physical"]).optional(),
-    full_every_days: z.preprocess(
-      blankToUndefined,
-      z.coerce.number().int("Must be a whole number").min(1, "Must be >= 1").optional(),
-    ),
-  }).optional(),
+  options: PostgresOptionsBase.extend(ChainOptions).optional(),
 });
 export const MysqlConfigSchema = z.object({
   host, port, username, password, database: databaseName,
@@ -78,6 +80,12 @@ const MssqlOptionsSchema = z
 
 export const MssqlConfigSchema = z.object({
   host, port, username, password, database: databaseName, options: MssqlOptionsSchema,
+});
+export const Db2ConfigSchema = z.object({
+  database: databaseName,
+  username: z.string().optional(),
+  password: z.string().optional(),
+  options: z.object({ instance: z.string().optional(), ...ChainOptions }).optional(),
 });
 const MongoOptionsSchema = z
   .object({
@@ -144,6 +152,7 @@ export const DatabaseConfigFormSchema = z.discriminatedUnion("dbms", [
   BaseDb.extend({ dbms: z.literal("mysql"), config: MysqlConfigSchema }),
   BaseDb.extend({ dbms: z.literal("mariadb"), config: MariadbConfigSchema }),
   BaseDb.extend({ dbms: z.literal("mssql"), config: MssqlConfigSchema }),
+  BaseDb.extend({ dbms: z.literal("db2"), config: Db2ConfigSchema }),
   BaseDb.extend({ dbms: z.literal("mongodb"), config: MongodbConfigSchema }),
   BaseDb.extend({ dbms: z.literal("redis"), config: RedisConfigSchema }),
   BaseDb.extend({ dbms: z.literal("valkey"), config: ValkeyConfigSchema }),
@@ -203,6 +212,11 @@ const EXCLUDE_SCHEMAS: FieldDef = {
 const syncOnly: FieldDef["visibleWhen"] = (values) => values.config?.options?.method === "sync";
 const physicalOnly: FieldDef["visibleWhen"] = (values) => values.config?.options?.method === "physical";
 const notPhysical: FieldDef["visibleWhen"] = (values) => values.config?.options?.method !== "physical";
+const FULL_EVERY_DAYS: FieldDef = {
+  ...f("options.full_every_days", "Start a new full backup every N days", "number", "7"),
+  visibleWhen: physicalOnly,
+  description: "A new full backup starts the next chain once the current one is this many days old. Defaults to 7.",
+};
 const BACKUP_FORMAT: FieldDef = {
   ...f("options.backup_format", "Backup format", "select", undefined, [
     { value: "dacpac", label: "dacpac (agent default)" },
@@ -243,11 +257,7 @@ export const databaseFieldDefs: Record<EDbmsSchema, FieldDef[]> = {
       description: "Archive: pg_dumpall. Physical: a full backup then incrementals (PostgreSQL 17+). Cannot be changed later.",
       docsHref: "https://portabase.io/docs/agent/db/postgresql#physical-incremental-backups",
     },
-    {
-      ...f("options.full_every_days", "Start a new full backup every N days", "number", "7"),
-      visibleWhen: physicalOnly,
-      description: "A new full backup starts the next chain once the current one is this many days old. Defaults to 7.",
-    },
+    FULL_EVERY_DAYS,
     { ...f("database", "Database", "text", "defaults to postgres"), visibleWhen: notPhysical },
     { ...KEEP_OWNERSHIP, visibleWhen: notPhysical },
     { ...CLEAN_MODE, visibleWhen: notPhysical },
@@ -255,6 +265,26 @@ export const databaseFieldDefs: Record<EDbmsSchema, FieldDef[]> = {
   mysql: [HOST, PORT, USER, PASS, DB, f("max_packet_size", "Max packet size", "text", "512M")],
   mariadb: [HOST, PORT, USER, PASS, DB, f("max_packet_size", "Max packet size", "text", "512M")],
   mssql: [HOST, PORT, USER, PASS, DB, BACKUP_FORMAT, BAK_SERVER_PATH, BAK_AGENT_PATH, BAK_VERIFY],
+  db2: [
+    {
+      ...f("database", "Database *", "text", "e.g. TESTDB"),
+      description: "The agent runs on the Db2 server and uses its db2 command line.",
+      docsHref: "https://portabase.io/docs/agent/db/db2",
+    },
+    { ...USER_OPT, description: "Optional: leave empty to use the instance owner's operating system authentication." },
+    PASS_OPT,
+    { ...f("options.instance", "Instance owner", "text", "db2inst1"), description: "Defaults to db2inst1." },
+    {
+      ...f("options.method", "Method *", "select", undefined, [
+        { value: "archive", label: "Full backups" },
+        { value: "physical", label: "Incremental (full + deltas)" },
+      ]),
+      lockedOnEdit: true,
+      description: "Incremental: a full backup, then Db2 incremental delta backups. Needs TRACKMOD YES on the database. Cannot be changed later.",
+      docsHref: "https://portabase.io/docs/agent/db/db2#incremental-backups",
+    },
+    FULL_EVERY_DAYS,
+  ],
   mongodb: [
     {
       ...HOST,
@@ -325,6 +355,7 @@ export const databaseTypeOptions: { value: EDbmsSchema; label: string }[] = [
   { value: "mysql", label: "MySQL" },
   { value: "mariadb", label: "MariaDB" },
   { value: "mssql", label: "MSSQL" },
+  { value: "db2", label: "IBM Db2" },
   { value: "mongodb", label: "MongoDB" },
   { value: "redis", label: "Redis" },
   { value: "valkey", label: "Valkey" },

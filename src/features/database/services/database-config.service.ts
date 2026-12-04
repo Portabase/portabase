@@ -7,7 +7,7 @@ import { type DatabaseConfigFormType, pruneAgentConfig } from "@/features/databa
 import { getMasterServerKeyContent } from "@/features/agents/utils/keys.server";
 import { encryptConfigSecrets } from "@/features/database/utils/credential-crypto";
 import { unsupportedSnapshotPattern } from "@/features/database/utils/backup-engine";
-import { engineFromWire, splitMethod } from "@/features/database/utils/backup-method";
+import { engineFromWire, hasBackupMethod, splitMethod } from "@/features/database/utils/backup-method";
 import {
   agentSupportsDatabaseConfig,
   agentSupportsFiles,
@@ -42,7 +42,7 @@ export async function upsertDatabaseConfig({
   }
 
   const { config: nextConfig, method } = splitMethod(pruneAgentConfig(data.config as Record<string, unknown>));
-  const hasMethod = data.dbms === "files" || data.dbms === "postgresql-cluster";
+  const hasMethod = hasBackupMethod(data.dbms);
 
   if (databaseId) {
     const existing = await db.query.database.findFirst({
