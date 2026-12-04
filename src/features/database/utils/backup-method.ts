@@ -65,6 +65,8 @@ export function describeRun(storage: Pick<BackupStorage, "status" | "size" | "st
     return `${stats.filesTransferred} file(s) transferred (${formatBytes(storage.size ?? 0)}), ${stats.filesDeleted} deleted${delta}`;
 }
 
+export const hasBackupMethod = (dbms: string) => dbms === "files" || dbms === "postgresql-cluster" || dbms === "db2";
+
 export function engineFromWire(method: unknown): BackupEngine | undefined {
     switch (method) {
         case "archive":
