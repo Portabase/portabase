@@ -94,6 +94,9 @@ function listTarEntries(buffer: Buffer): Promise<string[]> {
 }
 
 function rawUploadExtension(dbms: string, fileName: string): string {
+  if (dbms === "supabase") {
+    throw new InvalidUploadError("Supabase backup must be a .tar.gz holding roles.sql, schema.sql and data.sql.");
+  }
   if (dbms !== "mssql") return getFileExtension(dbms);
   const match = getArchiveEntryMatcher(dbms).exec(fileName);
   if (!match) {
@@ -142,6 +145,9 @@ export async function inspectUpload(
   try {
     entries = await listTarEntries(buffer);
   } catch (error) {
+    if (dbms === "supabase") {
+      throw new InvalidUploadError("Supabase backup must be a .tar.gz holding roles.sql, schema.sql and data.sql.");
+    }
     log.info(
       { dbms, error: error instanceof Error ? error.message : "unknown" },
       "Gzip is not a tar archive, treating as raw dump",

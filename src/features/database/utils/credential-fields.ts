@@ -16,6 +16,7 @@ export const DB_SECRET_FIELDS: Record<EDbmsSchema, string[]> = {
     "docker-volume": [],
     files: [],
     db2: ["password"],
+    supabase: ["password"],
 };
 
 type Config = Record<string, unknown> | null | undefined;

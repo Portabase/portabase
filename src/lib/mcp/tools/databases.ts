@@ -27,7 +27,7 @@ export function registerDatabaseTools(server: McpServer, apiKey: string) {
       projectId: z.uuid().optional().describe("Project to attach the database to"),
       name: z.string().describe("Display name"),
       dbms: z
-        .enum(["postgresql", "postgresql-cluster", "mysql", "mariadb", "mongodb", "sqlite", "redis", "valkey", "firebird", "mssql", "docker-volume", "files", "db2"])
+        .enum(["postgresql", "postgresql-cluster", "mysql", "mariadb", "mongodb", "sqlite", "redis", "valkey", "firebird", "mssql", "docker-volume", "files", "db2", "supabase"])
         .describe("Engine"),
       config: z.record(z.string(), z.unknown()).describe("Connection settings for the engine"),
     },

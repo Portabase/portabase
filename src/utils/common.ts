@@ -105,6 +105,8 @@ export function getFileHeadersBasedOnDbms(
       break;
     case "db2":
       base = { "application/octet-stream": [".001"] };
+    case "supabase":
+      base = {};
       break;
     default:
       throw new Error(`Unsupported database type: ${dbType}`);
@@ -133,6 +135,8 @@ export function getArchiveEntryMatcher(dbType: string): RegExp {
       return /\.(bacpac|dacpac|bak)$/i;
     case "db2":
       return /\.001$/i;
+    case "supabase":
+      return /(^|\/)(roles|schema|data)\.sql$/i;
     default:
       throw new Error(`Unsupported database type: ${dbType}`);
   }
