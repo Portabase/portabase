@@ -70,7 +70,7 @@ export async function resolveOnboardingState(): Promise<ResolvedOnboardingState>
   }
 
   const inDefaultOrg = await getUserOrganization(user.id);
-  if (!inDefaultOrg) {
+  if (!inDefaultOrg && user.role === "superadmin") {
     const defaultOrg = await db.query.organization.findFirst({
       where: eq(organization.slug, "default"),
     });

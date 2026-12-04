@@ -496,7 +496,7 @@ export const auth = betterAuth({
           const userCount = (
             await db.select({ count: count() }).from(drizzleDb.schemas.user)
           )[0].count;
-          const role = userCount === 0 ? "owner" : "admin";
+          if (userCount !== 1) return;
 
           const defaultOrgSlug = "default";
           const defaultOrg = await db.query.organization.findFirst({
@@ -507,7 +507,7 @@ export const auth = betterAuth({
             await db.insert(drizzleDb.schemas.member).values({
               userId: user.id,
               organizationId: defaultOrg.id,
-              role: role,
+              role: "owner",
             });
           } else {
             console.warn(
