@@ -45,12 +45,14 @@ import {useReportFormDirty} from "@/hooks/use-report-form-dirty";
 type BackupActionsFormProps = {
   backup: BackupWith;
   action: DatabaseActionKind;
+  dbms?: string;
   onDirtyChange?: (dirty: boolean) => void;
 };
 
 export const BackupActionsForm = ({
   backup,
   action,
+  dbms,
   onDirtyChange,
 }: BackupActionsFormProps) => {
   const filteredBackupStorages =
@@ -303,7 +305,9 @@ export const BackupActionsForm = ({
           <Alert>
             <AlertCircleIcon />
             <AlertDescription>
-              The agent rebuilds a ready-to-start data directory in its RESTORE_PATH folder. The running server is not touched. The start commands are in this restore's logs.
+              {dbms === "db2"
+                ? "The agent restores the full backup and every incremental up to this one, in place, then rolls forward. The database is unavailable meanwhile."
+                : "The agent rebuilds a ready-to-start data directory in its RESTORE_PATH folder. The running server is not touched. The start commands are in this restore's logs."}
             </AlertDescription>
           </Alert>
         )}

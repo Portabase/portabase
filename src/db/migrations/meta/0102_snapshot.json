@@ -1,5 +1,5 @@
 {
-  "id": "11427b7c-2e25-4a36-9b6e-d236f028ac5b",
+  "id": "4754a671-664a-410d-b6b0-415984ddb33d",
   "prevId": "1321efbc-7b0e-4b26-9def-c965a4632468",
   "version": "7",
   "dialect": "postgresql",
@@ -3375,7 +3375,7 @@
         "mssql",
         "docker-volume",
         "files",
-        "supabase"
+        "db2"
       ]
     },
     "public.status": {

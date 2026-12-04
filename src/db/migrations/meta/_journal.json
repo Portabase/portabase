@@ -719,8 +719,15 @@
     {
       "idx": 102,
       "version": "7",
-      "when": 1796241662264,
-      "tag": "0102_supabase_datasource",
+      "when": 1796236704101,
+      "tag": "0102_db2_support",
+      "breakpoints": true
+    },
+    {
+      "idx": 103,
+      "version": "7",
+      "when": 1796399669440,
+      "tag": "0103_supabase_datasource",
       "breakpoints": true
     }
   ]
