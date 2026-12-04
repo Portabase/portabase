@@ -31,10 +31,14 @@ const PostgresOptionsBase = z.object({
   clean_mode: z
     .enum(["none", "clean", "drop_schemas", "drop_database"])
     .nullish(),
+  ssl_mode: z.enum(["disable", "prefer", "require", "verify-ca", "verify-full"]).nullish(),
+  ssl_root_cert: z.string().optional(),
+  ssl_cert: z.string().optional(),
+  ssl_key: z.string().optional(),
 });
 
 export const PostgresqlConfigSchema = z.object({
-  host, port, username, password, database: databaseName,
+  host, port, username, password: z.string().optional(), database: databaseName,
   options: PostgresOptionsBase.extend({
     exclude_tables: z.array(z.string()).optional(),
     exclude_schemas: z.array(z.string()).optional(),
@@ -49,7 +53,7 @@ const ChainOptions = {
 };
 
 export const PostgresqlClusterConfigSchema = z.object({
-  host, port, username, password,
+  host, port, username, password: z.string().optional(),
   database: z.string().optional().default("postgres"),
   options: PostgresOptionsBase.extend(ChainOptions).optional(),
 });
@@ -209,6 +213,34 @@ const EXCLUDE_SCHEMAS: FieldDef = {
   description:
     "One pg_dump pattern per line (--exclude-schema). Excluded schemas are dropped on restore with drop_schemas or drop_database.",
 };
+const tlsEnabled: FieldDef["visibleWhen"] = (values) => Boolean(values.config?.options?.ssl_mode) && values.config?.options?.ssl_mode !== "disable";
+const SSL_MODE: FieldDef = {
+  ...f("options.ssl_mode", "TLS mode", "select", undefined, [
+    { value: "disable", label: "disable (agent default)" },
+    { value: "prefer", label: "prefer" },
+    { value: "require", label: "require" },
+    { value: "verify-ca", label: "verify-ca" },
+    { value: "verify-full", label: "verify-full" },
+  ]),
+  clearable: true,
+  description:
+    "Same meaning as libpq sslmode. require encrypts without checking the server; verify-ca checks its certificate, verify-full also checks the host name.",
+  docsHref: "https://portabase.io/docs/agent/db/postgresql#tls",
+};
+const SSL_ROOT_CERT: FieldDef = {
+  ...f("options.ssl_root_cert", "Root certificate", "text", "/certs/ca.crt"),
+  visibleWhen: tlsEnabled,
+  description: "Path on the agent, or system for its trust store. Required for verify-ca and verify-full.",
+};
+const SSL_CERT: FieldDef = {
+  ...f("options.ssl_cert", "Client certificate", "text", "/certs/client.crt"),
+  visibleWhen: tlsEnabled,
+  description: "Path on the agent, set with the client key for certificate authentication.",
+};
+const SSL_KEY: FieldDef = {
+  ...f("options.ssl_key", "Client key", "text", "/certs/client.key"),
+  visibleWhen: tlsEnabled,
+};
 const syncOnly: FieldDef["visibleWhen"] = (values) => values.config?.options?.method === "sync";
 const physicalOnly: FieldDef["visibleWhen"] = (values) => values.config?.options?.method === "physical";
 const notPhysical: FieldDef["visibleWhen"] = (values) => values.config?.options?.method !== "physical";
@@ -245,9 +277,9 @@ const BAK_VERIFY: FieldDef = {
 };
 
 export const databaseFieldDefs: Record<EDbmsSchema, FieldDef[]> = {
-  postgresql: [HOST, PORT, USER, PASS, DB, KEEP_OWNERSHIP, CLEAN_MODE, EXCLUDE_TABLES, EXCLUDE_SCHEMAS],
+  postgresql: [HOST, PORT, USER, PASS_OPT, DB, SSL_MODE, SSL_ROOT_CERT, SSL_CERT, SSL_KEY, KEEP_OWNERSHIP, CLEAN_MODE, EXCLUDE_TABLES, EXCLUDE_SCHEMAS],
   "postgresql-cluster": [
-    HOST, PORT, USER, PASS,
+    HOST, PORT, USER, PASS_OPT, SSL_MODE, SSL_ROOT_CERT, SSL_CERT, SSL_KEY,
     {
       ...f("options.method", "Method *", "select", undefined, [
         { value: "archive", label: METHOD_LABELS.archive },
