@@ -133,11 +133,12 @@ export async function inspectUpload(
   dbms: string,
   fileName: string,
   agent: Pick<Agent, "id" | "keyGeneration"> | null,
+  allowedGeneratedIds: string[],
 ): Promise<InspectResult> {
   log.info({ dbms, size: buffer.length }, "Inspecting uploaded backup");
 
   if (isEncrypted(buffer)) {
-    for (const ref of importKeyCandidates(encryptedHeaderKid(buffer), agent)) {
+    for (const ref of importKeyCandidates(encryptedHeaderKid(buffer), agent, allowedGeneratedIds)) {
       const firstChunk = decryptFirstChunk(buffer, await resolveKeyRef(ref));
       if (!firstChunk) continue;
       if (!isGzip(firstChunk)) {
