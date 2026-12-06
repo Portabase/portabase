@@ -50,19 +50,23 @@ function nonceFor(baseNonce: Buffer, index: number): Buffer {
     return nonce;
 }
 
-function sealChunk(key: Buffer, baseNonce: Buffer, index: number, plain: Buffer): Buffer {
+function sealChunk(key: Buffer, baseNonce: Buffer, index: number, plain: Buffer): Buffer[] {
     const cipher = crypto.createCipheriv("aes-256-gcm", key, nonceFor(baseNonce, index));
-    const body = Buffer.concat([cipher.update(plain), cipher.final(), cipher.getAuthTag()]);
+    const ciphertext = cipher.update(plain);
+    cipher.final();
+    const tag = cipher.getAuthTag();
     const length = Buffer.alloc(LENGTH_BYTES);
-    length.writeUInt32BE(body.length);
-    return Buffer.concat([length, body]);
+    length.writeUInt32BE(ciphertext.length + tag.length);
+    return [length, ciphertext, tag];
 }
 
 function openChunk(key: Buffer, baseNonce: Buffer, index: number, body: Buffer): Buffer {
     try {
         const decipher = crypto.createDecipheriv("aes-256-gcm", key, nonceFor(baseNonce, index));
         decipher.setAuthTag(body.subarray(body.length - TAG_BYTES));
-        return Buffer.concat([decipher.update(body.subarray(0, body.length - TAG_BYTES)), decipher.final()]);
+        const plain = decipher.update(body.subarray(0, body.length - TAG_BYTES));
+        decipher.final();
+        return plain;
     } catch {
         throw new Error(`Encrypted backup chunk ${index} failed authentication`);
     }
@@ -143,7 +147,7 @@ export function reencryptStream(fromKey: Buffer, toKey: Buffer, kid: string): Tr
             const length = checkedChunkLength(queue.peek(LENGTH_BYTES).readUInt32BE(0), source.chunkSize, index);
             if (queue.length < LENGTH_BYTES + length) return;
             const body = queue.take(LENGTH_BYTES + length).subarray(LENGTH_BYTES);
-            push(sealChunk(toKey, targetNonce, index, openChunk(fromKey, source.baseNonce, index, body)));
+            for (const part of sealChunk(toKey, targetNonce, index, openChunk(fromKey, source.baseNonce, index, body))) push(part);
             index += 1;
         }
     };
@@ -176,7 +180,7 @@ export function encryptBuffer(plain: Buffer, key: Buffer, kid: string | undefine
     const baseNonce = crypto.randomBytes(BASE_NONCE_BYTES);
     const parts = [headerLine(chunkSize, baseNonce, kid)];
     for (let start = 0, index = 0; start < plain.length; start += chunkSize, index += 1) {
-        parts.push(sealChunk(key, baseNonce, index, plain.subarray(start, start + chunkSize)));
+        parts.push(...sealChunk(key, baseNonce, index, plain.subarray(start, start + chunkSize)));
     }
     return Buffer.concat(parts);
 }

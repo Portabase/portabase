@@ -15,14 +15,44 @@ import {isDownloadable} from "@/features/database/utils/backup-method";
 import {loadChain} from "@/features/database/services/physical-chain.service";
 import {migrationChainIds} from "@/features/database/utils/physical-chain";
 import type {BackupStorage} from "@/db/schema/14_storage-backup";
-import {restoreKeyFor} from "@/features/agents/utils/restore-key";
-import {MIN_AGENT_VERSION_BACKUP_KEY} from "@/features/agents/utils/version";
+import {Readable, pipeline} from "node:stream";
+import {reencryptStream} from "@/lib/backup-crypto/stream";
+import {getDatabaseBackupKey, resolveKeyRef} from "@/features/agents/utils/keys.server";
+import {parseEncryptionKey} from "@/utils/status-crypto";
 
 const isLive = (storage: BackupStorage) => storage.deletedAt === null;
 const isUsable = (storage: BackupStorage) => isLive(storage) && storage.status === "success" && storage.presence !== "missing";
 const isPhysicalBackup = (backup: {storages: BackupStorage[]}) =>
     backup.storages.some((storage) => isLive(storage) && storage.engine === "physical");
 const rejected = (message: string) => ({success: false as const, actionError: {message, status: 400}});
+const isEncryptedFile = (storage: BackupStorage) => storage.path?.endsWith(".enc") ?? false;
+
+async function reencryptCopy(storage: BackupStorage, pathTo: string, targetGeneratedId: string): Promise<boolean> {
+    const metadata = {storageId: storage.storageChannelId, fileKind: "backups" as const};
+    const source = await dispatchStorage({action: "get", data: {path: storage.path ?? ""}, metadata}, undefined, storage.storageChannelId);
+    if (!source.success || !(source.file instanceof Readable)) return false;
+    const rekeyed = pipeline(
+        source.file,
+        reencryptStream(
+            await resolveKeyRef(parseEncryptionKey(storage.encryptionKey)),
+            await getDatabaseBackupKey(targetGeneratedId),
+            `db:${targetGeneratedId}`,
+        ),
+        () => undefined,
+    );
+    const failed = new Promise<never>((_, reject) => rekeyed.once("error", reject));
+    try {
+        const result = await Promise.race([
+            dispatchStorage({action: "upload", data: {path: pathTo, file: rekeyed}, metadata}, undefined, storage.storageChannelId),
+            failed,
+        ]);
+        if (result.success) return true;
+    } catch {
+        rekeyed.destroy();
+    }
+    await dispatchStorage({action: "delete", data: {path: pathTo}, metadata}, undefined, storage.storageChannelId).catch(() => undefined);
+    return false;
+}
 
 export const migrationAction = userAction.inputSchema(
     z.object({
@@ -110,23 +140,9 @@ export const migrationAction = userAction.inputSchema(
             return rejected("Some backups have no available copy to migrate.");
         }
 
-        const targetAgent = targetDatabase.agentId
-            ? await db.query.agent.findFirst({
-                where: eq(drizzleDb.schemas.agent.id, targetDatabase.agentId),
-                columns: {id: true, keyGeneration: true},
-            })
-            : undefined;
-        if (targetAgent) {
-            for (const backup of backups) {
-                for (const storage of backup.storages.filter(isUsable)) {
-                    const decision = restoreKeyFor(
-                        storage,
-                        {migrated: true, imported: backup.imported},
-                        {...targetAgent, version: MIN_AGENT_VERSION_BACKUP_KEY},
-                    );
-                    if (decision.kind === "refuse") return rejected(decision.reason);
-                }
-            }
+        const targetGeneratedId = targetDatabase.agentDatabaseId;
+        if (!targetGeneratedId && backups.some((backup) => backup.storages.filter(isUsable).some(isEncryptedFile))) {
+            return rejected("The target database has no backup key.");
         }
 
         const migrations = backups.map((backup) => ({backup, migratedId: uuidv4()}));
@@ -156,7 +172,7 @@ export const migrationAction = userAction.inputSchema(
                                 storageChannelId: storage.storageChannelId,
                                 status: "pending",
                                 engine: storage.engine,
-                                encryptionKey: storage.encryptionKey,
+                                encryptionKey: isEncryptedFile(storage) ? `db:${targetGeneratedId}` : null,
                             })
                             .returning();
 
@@ -164,21 +180,23 @@ export const migrationAction = userAction.inputSchema(
                         const pathTo = `${getBackupFolderName()}/${getTodayISODate()}/${fileName}`;
 
                         try {
-                            const result = await dispatchStorage(
-                                {
-                                    action: "copy",
-                                    data: {
-                                        from: storage.path ?? "",
-                                        to: pathTo,
+                            const result = isEncryptedFile(storage) && targetGeneratedId
+                                ? {success: await reencryptCopy(storage, pathTo, targetGeneratedId)}
+                                : await dispatchStorage(
+                                    {
+                                        action: "copy",
+                                        data: {
+                                            from: storage.path ?? "",
+                                            to: pathTo,
+                                        },
+                                        metadata: {
+                                            storageId: storage.storageChannelId,
+                                            fileKind: "backups",
+                                        },
                                     },
-                                    metadata: {
-                                        storageId: storage.storageChannelId,
-                                        fileKind: "backups",
-                                    },
-                                },
-                                undefined,
-                                storage.storageChannelId
-                            );
+                                    undefined,
+                                    storage.storageChannelId
+                                );
 
                             if (!result.success) {
                                 hasError = true;
