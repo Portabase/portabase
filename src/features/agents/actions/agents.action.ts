@@ -36,6 +36,7 @@ export async function createAgentService(input: CreateAgentInput) {
             ...input.data,
             slug,
             organizationId: input.organizationId,
+            keyGeneration: 1,
         })
         .returning();
 
@@ -58,7 +59,6 @@ export const createAgentAction = userAction.inputSchema(
         data: AgentSchema,
     })
 ).action(async ({parsedInput, ctx}) => {
-    // The edge key returned below embeds the master key.
     await assertCanManageOrganization(ctx.user, parsedInput.organizationId);
     const createdAgent = await createAgentService(parsedInput);
     return {
