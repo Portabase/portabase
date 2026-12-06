@@ -16,7 +16,7 @@ import {loadChain} from "@/features/database/services/physical-chain.service";
 import {migrationChainIds} from "@/features/database/utils/physical-chain";
 import type {BackupStorage} from "@/db/schema/14_storage-backup";
 import {restoreKeyFor} from "@/features/agents/utils/restore-key";
-import {MIN_AGENT_VERSION_BACKUP_KEY} from "@/utils/status-crypto";
+import {MIN_AGENT_VERSION_BACKUP_KEY} from "@/features/agents/utils/version";
 
 const isLive = (storage: BackupStorage) => storage.deletedAt === null;
 const isUsable = (storage: BackupStorage) => isLive(storage) && storage.status === "success" && storage.presence !== "missing";

@@ -1,7 +1,8 @@
 import {logger} from "@/lib/logger";
 import type {Agent} from "@/db/schema/08_agent";
 import {getAgentKey, getDatabaseBackupKey} from "@/features/agents/utils/keys.server";
-import {buildBackupKeysPayload, encryptJsonGcm, isAgentVersionAtLeast, MIN_AGENT_VERSION_BACKUP_KEY} from "@/utils/status-crypto";
+import {buildBackupKeysPayload, encryptJsonGcm, isAgentVersionAtLeast} from "@/utils/status-crypto";
+import {MIN_AGENT_VERSION_BACKUP_KEY} from "@/features/agents/utils/version";
 
 const log = logger.child({module: "api/agent/status/backup-keys"});
 

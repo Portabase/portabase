@@ -1,4 +1,5 @@
-import {isAgentVersionAtLeast, type KeyRef, MIN_AGENT_VERSION_BACKUP_KEY, parseEncryptionKey} from "@/utils/status-crypto";
+import {isAgentVersionAtLeast, type KeyRef, parseEncryptionKey} from "@/utils/status-crypto";
+import {MIN_AGENT_VERSION_BACKUP_KEY} from "@/features/agents/utils/version";
 
 export type RestoreKey = {kind: "none"} | {kind: "send"; ref: KeyRef} | {kind: "refuse"; reason: string};
 

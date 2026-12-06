@@ -6,14 +6,17 @@ import {Copy, Check, Eye, EyeOff} from "lucide-react";
 import {useState} from "react";
 import {copyToClipboardWithMeta} from "@/components/common/copy-button";
 import {Card, CardContent, CardDescription, CardHeader, CardTitle} from "@/components/ui/card";
+import {AgentRegenerateKeyButton} from "@/features/agents/components/agent-regenerate-key-button";
 
 export type AgentCardKeyProps = {
     edgeKey: string | null;
     agentName: string;
+    agentId: string;
+    agentVersion: string | null;
     canRegenerate?: boolean;
 };
 
-export const AgentCardKey = ({edgeKey, agentName, canRegenerate = false}: AgentCardKeyProps) => {
+export const AgentCardKey = ({edgeKey, agentName, agentId, agentVersion, canRegenerate = false}: AgentCardKeyProps) => {
     const [isCopiedKey, setIsCopiedKey] = useState(false);
     const [isCopiedCommand, setIsCopiedCommand] = useState(false);
     const [isVisible, setIsVisible] = useState(false);
@@ -28,6 +31,9 @@ export const AgentCardKey = ({edgeKey, agentName, canRegenerate = false}: AgentC
                         This agent uses the legacy shared key. Regenerate it to get an isolated key.
                     </CardDescription>
                 </CardHeader>
+                <CardContent className="px-4 pb-4">
+                    <AgentRegenerateKeyButton agentId={agentId} agentVersion={agentVersion}/>
+                </CardContent>
             </Card>
         );
     }
@@ -155,6 +161,7 @@ export const AgentCardKey = ({edgeKey, agentName, canRegenerate = false}: AgentC
                             </div>
                         </CardContent>
                     </Card>
+                    {canRegenerate && <AgentRegenerateKeyButton agentId={agentId} agentVersion={agentVersion}/>}
         </div>
     );
 };

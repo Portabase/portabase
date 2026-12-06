@@ -27,7 +27,7 @@ import {
 } from "@/features/settings/actions/storage.action";
 import {toast} from "sonner";
 import {Switch} from "@/components/ui/switch";
-import {downloadMasterKeyAction} from "@/features/agents/actions/keys.action";
+import {downloadBackupRootKeyAction, downloadMasterKeyAction} from "@/features/agents/actions/keys.action";
 
 export type SettingsStorageSectionProps = {
     settings: Setting;
@@ -61,8 +61,8 @@ export const SettingsStorageSection = ({settings, storageChannels}: SettingsStor
     });
 
 
-    const handleDownload = async () => {
-        const result = await downloadMasterKeyAction();
+    const handleDownload = async (download: typeof downloadMasterKeyAction, fileName: string) => {
+        const result = await download();
         const inner = result?.data;
 
         if (result?.serverError || !inner?.success) {
@@ -82,7 +82,7 @@ export const SettingsStorageSection = ({settings, storageChannels}: SettingsStor
         const url = window.URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = url;
-        a.download = "master_key.bin";
+        a.download = fileName;
         document.body.appendChild(a);
         a.click();
         a.remove();
@@ -165,10 +165,19 @@ export const SettingsStorageSection = ({settings, storageChannels}: SettingsStor
                     <span className="text-sm font-medium ">
                         Download instance <button
                         type="button"
-                        onClick={handleDownload}
+                        onClick={() => handleDownload(downloadMasterKeyAction, "master_key.bin")}
                         className="text-sm hover:text-muted-foreground underline underline-offset-4 transition-colors w-fit"
                     >
                         Master Key
+                    </button>
+                    </span>
+                    <span className="text-sm font-medium">
+                        Download instance <button
+                        type="button"
+                        onClick={() => handleDownload(downloadBackupRootKeyAction, "backup_root_key.bin")}
+                        className="hover:text-muted-foreground w-fit text-sm underline underline-offset-4 transition-colors"
+                    >
+                        Backup Root Key
                     </button>
                     </span>
                     <span className="text-sm text-muted-foreground">

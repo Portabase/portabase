@@ -56,7 +56,8 @@ export default async function RoutePage(
 
     const organizationIds = agent.organizations.map(org => org.organizationId)
 
-    const edgeKey = canViewEdgeKey(computeSystemPermissions(await currentUser()), agent, false)
+    const permissions = computeSystemPermissions(await currentUser());
+    const edgeKey = canViewEdgeKey(permissions, agent, false)
         ? await generateEdgeKey(agent.overrideUrl ?? getServerUrl(), agent)
         : null;
 
@@ -90,7 +91,7 @@ export default async function RoutePage(
                 </PageDescription>
             )}
             <PageContent className="flex flex-col w-full h-full justify-between gap-6">
-                <AgentContentPage agent={agent} edgeKey={edgeKey} canDeleteDatabases={true}/>
+                <AgentContentPage agent={agent} edgeKey={edgeKey} canDeleteDatabases={true} canRegenerateKey={permissions.isSuperAdmin || permissions.isAdmin}/>
             </PageContent>
         </Page>
     );

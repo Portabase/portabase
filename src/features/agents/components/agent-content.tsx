@@ -39,11 +39,12 @@ import {getDbmsFilter, livenessFilter, projectStateFilter} from "@/components/co
 
 type AgentContentPageProps = {
     edgeKey: string | null;
+    canRegenerateKey?: boolean;
     agent: AgentWithDatabases
     canDeleteDatabases?: boolean
 }
 
-export const AgentContentPage = ({edgeKey, agent: initialAgent, canDeleteDatabases = false}: AgentContentPageProps) => {
+export const AgentContentPage = ({edgeKey, agent: initialAgent, canDeleteDatabases = false, canRegenerateKey = false}: AgentContentPageProps) => {
     const now = useNow();
 
     const {data} = useQuery({
@@ -127,6 +128,9 @@ export const AgentContentPage = ({edgeKey, agent: initialAgent, canDeleteDatabas
                                 <AgentCardKey
                                     edgeKey={edgeKey}
                                     agentName={agent.name}
+                                    agentId={agent.id}
+                                    agentVersion={agent.version}
+                                    canRegenerate={canRegenerateKey}
                                 />
                             </div>
                         </AccordionContent>
