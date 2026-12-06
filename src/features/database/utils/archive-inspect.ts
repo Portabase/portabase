@@ -6,6 +6,7 @@ import { getArchiveEntryMatcher, getFileExtension } from "@/utils/common";
 import { logger } from "@/lib/logger";
 import { resolveKeyRef } from "@/features/agents/utils/keys.server";
 import { formatEncryptionKey, importKeyCandidates } from "@/utils/status-crypto";
+import { headerKid } from "@/lib/backup-crypto/stream";
 import type { Agent } from "@/db/schema/08_agent";
 
 const log = logger.child({ module: "features/database/archive-inspect" });
@@ -75,15 +76,6 @@ function decryptFirstChunk(buffer: Buffer, key: Buffer): Buffer | null {
   }
 }
 
-function encryptedHeaderKid(buffer: Buffer): string | undefined {
-  try {
-    const kid = JSON.parse(buffer.subarray(0, buffer.indexOf(0x0a)).toString("utf8")).kid;
-    return typeof kid === "string" ? kid : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 function listTarEntries(buffer: Buffer): Promise<string[]> {
   return new Promise<string[]>((resolve, reject) => {
     const names: string[] = [];
@@ -138,7 +130,7 @@ export async function inspectUpload(
   log.info({ dbms, size: buffer.length }, "Inspecting uploaded backup");
 
   if (isEncrypted(buffer)) {
-    for (const ref of importKeyCandidates(encryptedHeaderKid(buffer), agent, allowedGeneratedIds)) {
+    for (const ref of importKeyCandidates(headerKid(buffer), agent, allowedGeneratedIds)) {
       const firstChunk = decryptFirstChunk(buffer, await resolveKeyRef(ref));
       if (!firstChunk) continue;
       if (!isGzip(firstChunk)) {
