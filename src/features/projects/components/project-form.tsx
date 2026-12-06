@@ -59,7 +59,7 @@ export const ProjectForm = (props: projectFormProps) => {
     });
     useReportFormDirty(form, props.onDirtyChange);
 
-    const [slugMode, setSlugMode] = useState<"suggest" | "custom" | "keep">("suggest");
+    const [slugMode, setSlugMode] = useState<"suggest" | "custom" | "keep">(isCreate ? "suggest" : "keep");
     const [availability, setAvailability] = useState<{slug: string; conflict: string | null}>();
     const slug = form.watch("slug") ?? "";
     const currentSlug = props.defaultValues?.slug;
@@ -76,7 +76,6 @@ export const ProjectForm = (props: projectFormProps) => {
                 const result = await checkProjectSlugAction({organizationId: orgId, slug});
                 conflict = result?.data?.conflict ?? null;
             } catch {
-                // A failed preflight must not prevent a save. The server checks uniqueness.
             } finally {
                 if (active) setAvailability({slug, conflict});
             }
