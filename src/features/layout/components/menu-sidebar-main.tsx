@@ -53,12 +53,15 @@ export const SidebarMenuCustomMain = () => {
             type: "list",
             group_content: groupContentApplication,
         },
-        {
+    ];
+
+    if (session.session.activeOrganizationId) {
+        items.push({
             label: "Organization",
             type: "list",
             group_content: groupContent,
-        },
-    ];
+        });
+    }
 
 
     if (session?.user.role === "admin" || session?.user.role === "superadmin") {
