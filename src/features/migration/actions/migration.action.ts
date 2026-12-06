@@ -16,9 +16,12 @@ import {loadChain} from "@/features/database/services/physical-chain.service";
 import {migrationChainIds} from "@/features/database/utils/physical-chain";
 import type {BackupStorage} from "@/db/schema/14_storage-backup";
 import {Readable, pipeline} from "node:stream";
+import {logger} from "@/lib/logger";
 import {reencryptStream} from "@/lib/backup-crypto/stream";
 import {getDatabaseBackupKey, resolveKeyRef} from "@/features/agents/utils/keys.server";
 import {parseEncryptionKey} from "@/utils/status-crypto";
+
+const log = logger.child({module: "migration"});
 
 const isLive = (storage: BackupStorage) => storage.deletedAt === null;
 const isUsable = (storage: BackupStorage) => isLive(storage) && storage.status === "success" && storage.presence !== "missing";
@@ -29,17 +32,14 @@ const isEncryptedFile = (storage: BackupStorage) => storage.path?.endsWith(".enc
 
 async function reencryptCopy(storage: BackupStorage, pathTo: string, targetGeneratedId: string): Promise<boolean> {
     const metadata = {storageId: storage.storageChannelId, fileKind: "backups" as const};
+    const fromKey = await resolveKeyRef(parseEncryptionKey(storage.encryptionKey));
+    const toKey = await getDatabaseBackupKey(targetGeneratedId);
     const source = await dispatchStorage({action: "get", data: {path: storage.path ?? ""}, metadata}, undefined, storage.storageChannelId);
-    if (!source.success || !(source.file instanceof Readable)) return false;
-    const rekeyed = pipeline(
-        source.file,
-        reencryptStream(
-            await resolveKeyRef(parseEncryptionKey(storage.encryptionKey)),
-            await getDatabaseBackupKey(targetGeneratedId),
-            `db:${targetGeneratedId}`,
-        ),
-        () => undefined,
-    );
+    if (!source.success || !(source.file instanceof Readable)) {
+        log.error({path: storage.path, error: source.error}, "Migration source unreadable");
+        return false;
+    }
+    const rekeyed = pipeline(source.file, reencryptStream(fromKey, toKey, `db:${targetGeneratedId}`), () => undefined);
     const failed = new Promise<never>((_, reject) => rekeyed.once("error", reject));
     try {
         const result = await Promise.race([
@@ -47,9 +47,11 @@ async function reencryptCopy(storage: BackupStorage, pathTo: string, targetGener
             failed,
         ]);
         if (result.success) return true;
-    } catch {
-        rekeyed.destroy();
+        log.error({path: storage.path, error: result.error}, "Re-encrypted migration upload failed");
+    } catch (error) {
+        log.error({path: storage.path, error}, "Migration re-encryption failed");
     }
+    rekeyed.destroy();
     await dispatchStorage({action: "delete", data: {path: pathTo}, metadata}, undefined, storage.storageChannelId).catch(() => undefined);
     return false;
 }
@@ -159,86 +161,85 @@ export const migrationAction = userAction.inputSchema(
             });
         }
 
-        const copyFailures = await Promise.all(
-            migrations.map(async ({backup, migratedId}) => {
+        const copyMigration = async ({backup, migratedId}: (typeof migrations)[number]): Promise<boolean> => {
+            const storageResults = await Promise.allSettled(
+                backup.storages.filter(isUsable).map(async (storage) => {
 
-                const storageResults = await Promise.allSettled(
-                    backup.storages.filter(isUsable).map(async (storage) => {
+                    const [backupStorage] = await db
+                        .insert(drizzleDb.schemas.backupStorage)
+                        .values({
+                            backupId: migratedId,
+                            storageChannelId: storage.storageChannelId,
+                            status: "pending",
+                            engine: storage.engine,
+                            encryptionKey: isEncryptedFile(storage) ? `db:${targetGeneratedId}` : null,
+                        })
+                        .returning();
 
-                        const [backupStorage] = await db
-                            .insert(drizzleDb.schemas.backupStorage)
-                            .values({
-                                backupId: migratedId,
-                                storageChannelId: storage.storageChannelId,
-                                status: "pending",
-                                engine: storage.engine,
-                                encryptionKey: isEncryptedFile(storage) ? `db:${targetGeneratedId}` : null,
-                            })
-                            .returning();
+                    const fileName = `${uuidv4()}${getBackupExtension(storage.path ?? "")}`;
+                    const pathTo = `${getBackupFolderName()}/${getTodayISODate()}/${fileName}`;
 
-                        const fileName = `${uuidv4()}${getBackupExtension(storage.path ?? "")}`;
-                        const pathTo = `${getBackupFolderName()}/${getTodayISODate()}/${fileName}`;
-
-                        try {
-                            const result = isEncryptedFile(storage) && targetGeneratedId
-                                ? {success: await reencryptCopy(storage, pathTo, targetGeneratedId)}
-                                : await dispatchStorage(
-                                    {
-                                        action: "copy",
-                                        data: {
-                                            from: storage.path ?? "",
-                                            to: pathTo,
-                                        },
-                                        metadata: {
-                                            storageId: storage.storageChannelId,
-                                            fileKind: "backups",
-                                        },
+                    try {
+                        const result = isEncryptedFile(storage) && targetGeneratedId
+                            ? {success: await reencryptCopy(storage, pathTo, targetGeneratedId)}
+                            : await dispatchStorage(
+                                {
+                                    action: "copy",
+                                    data: {
+                                        from: storage.path ?? "",
+                                        to: pathTo,
                                     },
-                                    undefined,
-                                    storage.storageChannelId
-                                );
+                                    metadata: {
+                                        storageId: storage.storageChannelId,
+                                        fileKind: "backups",
+                                    },
+                                },
+                                undefined,
+                                storage.storageChannelId
+                            );
 
-                            if (!result.success) {
-                                hasError = true;
-                                throw new Error("dispatchStorage failed");
-                            }
-
-                            await db
-                                .update(drizzleDb.schemas.backupStorage)
-                                .set(
-                                    withUpdatedAt({
-                                        status: "success",
-                                        path: pathTo,
-                                        size: backup.fileSize,
-                                    })
-                                )
-                                .where(eq(drizzleDb.schemas.backupStorage.id, backupStorage.id));
-
-                            return {success: true};
-
-                        } catch (error) {
-
+                        if (!result.success) {
                             hasError = true;
-
-                            await db
-                                .update(drizzleDb.schemas.backupStorage)
-                                .set(
-                                    withUpdatedAt({
-                                        status: "failed",
-                                    })
-                                )
-                                .where(eq(drizzleDb.schemas.backupStorage.id, backupStorage.id));
-
-                            return {success: false};
+                            throw new Error("dispatchStorage failed");
                         }
-                    })
-                );
 
-                return storageResults.some(
-                    r => r.status === "rejected" || (r.status === "fulfilled" && !r.value.success)
-                );
-            })
-        );
+                        await db
+                            .update(drizzleDb.schemas.backupStorage)
+                            .set(
+                                withUpdatedAt({
+                                    status: "success",
+                                    path: pathTo,
+                                    size: backup.fileSize,
+                                })
+                            )
+                            .where(eq(drizzleDb.schemas.backupStorage.id, backupStorage.id));
+
+                        return {success: true};
+
+                    } catch (error) {
+
+                        hasError = true;
+
+                        await db
+                            .update(drizzleDb.schemas.backupStorage)
+                            .set(
+                                withUpdatedAt({
+                                    status: "failed",
+                                })
+                            )
+                            .where(eq(drizzleDb.schemas.backupStorage.id, backupStorage.id));
+
+                        return {success: false};
+                    }
+                })
+            );
+
+            return storageResults.some(
+                r => r.status === "rejected" || (r.status === "fulfilled" && !r.value.success)
+            );
+        };
+        const copyFailures: boolean[] = [];
+        for (const migration of migrations) copyFailures.push(await copyMigration(migration));
 
         const failedIds = new Set<string>();
         migrations.forEach(({backup, migratedId}, index) => {
