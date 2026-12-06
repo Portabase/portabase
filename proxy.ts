@@ -27,6 +27,10 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next({ request: { headers: forwarded } });
   }
 
+  if (url.pathname === "/api/agent/storage-auth") {
+    return NextResponse.next();
+  }
+
   if (url.pathname.startsWith("/dashboard")) {
     const session = await auth.api.getSession({
       headers: await headers(),
