@@ -8,6 +8,7 @@ import {desc, isNull} from "drizzle-orm";
 import * as drizzleDb from "@/db";
 import {StorageChannelWith} from "@/db/schema/12_storage-channel";
 import {NotificationChannelWith} from "@/db/schema/09_notification-channel";
+import {getMasterKeyRotationState} from "@/features/agents/utils/keys.server";
 
 const log = logger.child({module: "dashboard/admin/settings"});
 
@@ -36,6 +37,8 @@ export default async function RoutePage(props: PageParams<{}>) {
     }) as NotificationChannelWith[]
 
 
+    const rotation = await getMasterKeyRotationState();
+
     if (!settings || !storageChannels || !notificationChannels) {
         notFound()
     }
@@ -49,7 +52,7 @@ export default async function RoutePage(props: PageParams<{}>) {
             </PageHeader>
             <PageContent className="flex flex-col gap-5">
                 <SettingsTabs storageChannels={storageChannels} notificationChannels={notificationChannels}
-                              settings={settings}/>
+                              settings={settings} rotation={rotation}/>
             </PageContent>
         </Page>
     );

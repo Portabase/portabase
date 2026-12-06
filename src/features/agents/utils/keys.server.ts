@@ -5,10 +5,15 @@ import path from "path";
 import type {Agent} from "@/db/schema/08_agent";
 import {deriveAgentKey, deriveBackupRoot, deriveDatabaseBackupKey, type KeyRef} from "@/utils/status-crypto";
 import {buildCredentialKeyring, type CredentialKeyring} from "@/features/database/utils/credential-cipher";
+import {and, eq, isNull} from "drizzle-orm";
+import {db} from "@/db";
+import * as drizzleDb from "@/db";
+import type {MasterKeyRotationState} from "@/utils/master-key-rotation.plan";
 
 export const AGENT_ROOT_KEY_FILE = "agent_root_key.bin";
 export const LEGACY_MASTER_KEY_FILE = "legacy_master_key.bin";
 export const MASTER_KEY_NEXT_FILE = "master_key.next.bin";
+export const MASTER_KEY_ROTATION_FLAG = "rotate_master_key";
 
 export function keyFilePath(file: string): string {
     return path.join(env.PRIVATE_PATH!, "keys", file);
@@ -78,4 +83,16 @@ export async function getCredentialKeyring(): Promise<CredentialKeyring> {
         legacy: await readOptionalKey(LEGACY_MASTER_KEY_FILE),
         next: await readOptionalKey(MASTER_KEY_NEXT_FILE),
     });
+}
+
+export async function getMasterKeyRotationState(): Promise<MasterKeyRotationState> {
+    const legacyAgents = await db
+        .select({id: drizzleDb.schemas.agent.id, name: drizzleDb.schemas.agent.name})
+        .from(drizzleDb.schemas.agent)
+        .where(and(eq(drizzleDb.schemas.agent.keyGeneration, 0), isNull(drizzleDb.schemas.agent.deletedAt)));
+    return {
+        requested: await fs.promises.access(keyFilePath(MASTER_KEY_ROTATION_FLAG)).then(() => true, () => false),
+        hasLegacyKey: await hasLegacyMasterKey(),
+        legacyAgents,
+    };
 }
