@@ -4,8 +4,11 @@ import {env} from "@/env.mjs";
 import path from "path";
 import type {Agent} from "@/db/schema/08_agent";
 import {deriveAgentKey, deriveBackupRoot, deriveDatabaseBackupKey, type KeyRef} from "@/utils/status-crypto";
+import {buildCredentialKeyring, type CredentialKeyring} from "@/features/database/utils/credential-cipher";
 
 export const AGENT_ROOT_KEY_FILE = "agent_root_key.bin";
+export const LEGACY_MASTER_KEY_FILE = "legacy_master_key.bin";
+export const MASTER_KEY_NEXT_FILE = "master_key.next.bin";
 
 export function keyFilePath(file: string): string {
     return path.join(env.PRIVATE_PATH!, "keys", file);
@@ -46,4 +49,19 @@ export async function resolveKeyRef(ref: KeyRef): Promise<Buffer> {
     if (ref.type === "db") return getDatabaseBackupKey(ref.generatedId);
     if (ref.type === "agent") return getAgentKey({id: ref.agentId, keyGeneration: ref.generation});
     return getMasterServerKeyContent();
+}
+
+async function readOptionalKey(file: string): Promise<Buffer | undefined> {
+    return fs.promises.readFile(keyFilePath(file)).catch((error: NodeJS.ErrnoException) => {
+        if (error.code === "ENOENT") return undefined;
+        throw error;
+    });
+}
+
+export async function getCredentialKeyring(): Promise<CredentialKeyring> {
+    return buildCredentialKeyring({
+        current: await getMasterServerKeyContent(),
+        legacy: await readOptionalKey(LEGACY_MASTER_KEY_FILE),
+        next: await readOptionalKey(MASTER_KEY_NEXT_FILE),
+    });
 }
