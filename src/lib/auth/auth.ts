@@ -885,6 +885,7 @@ export const getActiveMember = async () => {
 
     return member as MemberWithUser;
   } catch (e) {
+    if (e instanceof APIError && e.body?.code === "NO_ACTIVE_ORGANIZATION") return;
     log.error({ error: e }, "Auth error");
   }
 };
