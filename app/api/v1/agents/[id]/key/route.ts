@@ -1,7 +1,8 @@
 import {withApiKey} from "@/lib/api-v1/middleware";
 import {ApiKeyContext} from "@/lib/api-v1/types";
 import {NextResponse} from "next/server";
-import {getAgent, resolveAgentAccess} from "@/lib/api-v1/services/agents";
+import {getAgent, getManagedOrganizationIds, resolveAgentAccess} from "@/lib/api-v1/services/agents";
+import {canViewEdgeKey} from "@/features/agents/utils/edge-key-access";
 import {logger} from "@/lib/logger";
 import {generateEdgeKey} from "@/utils/edge_key";
 import {getServerUrl} from "@/utils/get-server-url";
@@ -23,7 +24,13 @@ export const GET = withApiKey(
 
             if (!agent) return NextResponse.json({ error: "Agent not found" }, { status: 404 });
 
-            const edgeKey = await generateEdgeKey(agent.overrideUrl ?? getServerUrl(), agent.id);
+            const managedOrganizationIds = agent.organizationId ? await getManagedOrganizationIds(ctx.user.id) : [];
+            const managesOwningOrganization = !!agent.organizationId && managedOrganizationIds.includes(agent.organizationId);
+            if (!canViewEdgeKey(ctx.user.permissions, agent, managesOwningOrganization)) {
+                return NextResponse.json({ error: "Edge key not available: legacy shared key or shared system agent" }, { status: 403 });
+            }
+
+            const edgeKey = await generateEdgeKey(agent.overrideUrl ?? getServerUrl(), agent);
 
             return NextResponse.json({ data: edgeKey });
         } catch (error) {

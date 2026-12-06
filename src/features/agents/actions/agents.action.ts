@@ -63,7 +63,7 @@ export const createAgentAction = userAction.inputSchema(
     const createdAgent = await createAgentService(parsedInput);
     return {
         data: createdAgent,
-        edgeKey: await generateEdgeKey(getServerUrl(), createdAgent.id),
+        edgeKey: await generateEdgeKey(getServerUrl(), createdAgent),
     };
 });
 

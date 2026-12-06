@@ -8,14 +8,29 @@ import {copyToClipboardWithMeta} from "@/components/common/copy-button";
 import {Card, CardContent, CardDescription, CardHeader, CardTitle} from "@/components/ui/card";
 
 export type AgentCardKeyProps = {
-    edgeKey: string;
+    edgeKey: string | null;
     agentName: string;
+    canRegenerate?: boolean;
 };
 
-export const AgentCardKey = ({edgeKey, agentName}: AgentCardKeyProps) => {
+export const AgentCardKey = ({edgeKey, agentName, canRegenerate = false}: AgentCardKeyProps) => {
     const [isCopiedKey, setIsCopiedKey] = useState(false);
     const [isCopiedCommand, setIsCopiedCommand] = useState(false);
     const [isVisible, setIsVisible] = useState(false);
+
+    if (!edgeKey) {
+        if (!canRegenerate) return null;
+        return (
+            <Card className="border-muted/60 py-0 shadow-none">
+                <CardHeader className="px-4 py-4">
+                    <CardTitle className="text-sm font-semibold tracking-tight uppercase">Edge key</CardTitle>
+                    <CardDescription className="text-xs leading-relaxed">
+                        This agent uses the legacy shared key. Regenerate it to get an isolated key.
+                    </CardDescription>
+                </CardHeader>
+            </Card>
+        );
+    }
 
     const command = `portabase agent create "${agentName}" --key ${edgeKey}`;
     const maskedKey = "••••••••••••••••••••••••••••••••";

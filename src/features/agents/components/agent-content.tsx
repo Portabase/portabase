@@ -38,7 +38,7 @@ import {useNow} from "@/hooks/use-now";
 import {getDbmsFilter, livenessFilter, projectStateFilter} from "@/components/common/filters/presets";
 
 type AgentContentPageProps = {
-    edgeKey: string;
+    edgeKey: string | null;
     agent: AgentWithDatabases
     canDeleteDatabases?: boolean
 }
