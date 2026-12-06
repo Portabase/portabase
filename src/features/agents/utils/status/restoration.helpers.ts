@@ -7,7 +7,9 @@ import {sendNotificationsBackupRestore} from "@/features/notifications/utils/not
 import type {BackupStorage} from "@/db/schema/14_storage-backup";
 import type {Agent} from "@/db/schema/08_agent";
 import {agentSupportsPhysical, agentSupportsRestic, MIN_PHYSICAL_AGENT_VERSION, MIN_RESTIC_AGENT_VERSION} from "@/features/agents/utils/version";
-import {encryptStorages} from "@/utils/status-crypto";
+import {encryptJsonGcm, encryptStorages} from "@/utils/status-crypto";
+import {restoreKeyFor} from "@/features/agents/utils/restore-key";
+import {resolveKeyRef} from "@/features/agents/utils/keys.server";
 import {getBackupFolderName} from "@/utils/file-prefix";
 import type {PingDatabaseStorageChannels} from "./storage-channels.helpers";
 import {withUpdatedAt} from "@/db/utils";
@@ -91,10 +93,26 @@ export async function buildResticRestore(
 const missingBackupReason = (createdAt: Date) =>
     `The backup of ${createdAt.toISOString()} is missing on this storage; this restore cannot be rebuilt from it.`;
 
+async function restoreKeyCiphertext(
+    row: {path: string | null; encryptionKey: string | null},
+    backup: {migrated: boolean | null; imported: boolean | null},
+    agent: Agent,
+    agentVersion: string | undefined,
+    agentKey: Buffer | null,
+): Promise<{ keyCiphertext?: string } | { error: string }> {
+    const decision = restoreKeyFor(row, backup, {id: agent.id, keyGeneration: agent.keyGeneration, version: agentVersion});
+    if (decision.kind === "refuse") return {error: decision.reason};
+    if (decision.kind === "none") return {};
+    if (!agentKey) return {error: "Agent key unavailable; cannot send the decryption key"};
+    return {keyCiphertext: encryptJsonGcm((await resolveKeyRef(decision.ref)).toString("base64"), agentKey)};
+}
+
 export async function buildPhysicalRestore(
     databaseId: string,
     backupStorage: BackupStorage,
+    agent: Agent,
     agentVersion: string | undefined,
+    agentKey: Buffer | null,
 ): Promise<{ payload: Record<string, unknown> } | { error: string }> {
     if (!agentSupportsPhysical(agentVersion)) {
         return {error: `Agent too old for physical restore (needs ${MIN_PHYSICAL_AGENT_VERSION} or later)`};
@@ -115,7 +133,7 @@ export async function buildPhysicalRestore(
                 eq(drizzleDb.schemas.backupStorage.storageChannelId, channelId),
                 eq(drizzleDb.schemas.backupStorage.status, "success"),
             ));
-        const files: {url: string; size: number | null}[] = [];
+        const files: {url: string; size: number | null; keyCiphertext?: string}[] = [];
         for (const node of chain) {
             const chainRow = chainRows.find((row) => row.backupId === node.id && row.deletedAt === null && row.presence !== "missing" && row.path);
             if (!chainRow?.path) {
@@ -132,7 +150,11 @@ export async function buildPhysicalRestore(
             if (!signed.success || !signed.url) {
                 return {error: `Failed to get the download URL of the backup of ${node.createdAt.toISOString()}`};
             }
-            files.push({url: signed.url, size: chainRow.size});
+            const key = await restoreKeyCiphertext(chainRow, {migrated: node.migrated, imported: false}, agent, agentVersion, agentKey);
+            if ("error" in key) {
+                return {error: key.error};
+            }
+            files.push({url: signed.url, size: chainRow.size, ...key});
         }
         return {payload: {engine: "physical", files}};
     } catch (err) {
@@ -149,7 +171,8 @@ export async function prepareRestoration(
     const restoration = await dbClient.query.restoration.findFirst({
         where: and(eq(drizzleDb.schemas.restoration.databaseId, databaseId), eq(drizzleDb.schemas.restoration.status, "waiting")),
         with: {
-            backupStorage: true
+            backupStorage: true,
+            backup: {columns: {migrated: true, imported: true}},
         }
     })
 
@@ -182,11 +205,20 @@ export async function prepareRestoration(
     }
 
     if (restoration.backupStorage.engine === "physical") {
-        const built = await buildPhysicalRestore(databaseId, restoration.backupStorage, agentVersion);
+        const built = await buildPhysicalRestore(databaseId, restoration.backupStorage, agent, agentVersion, agentKey);
         if ("error" in built) return fail(built.error);
         await setStatus("ongoing");
         return {file: null, metaFile: null, size: null, enginePayload: built.payload};
     }
+
+    const key = await restoreKeyCiphertext(
+        restoration.backupStorage,
+        restoration.backup ?? {migrated: false, imported: false},
+        agent,
+        agentVersion,
+        agentKey,
+    );
+    if ("error" in key) return fail(key.error);
 
     const input: StorageInput = {
         action: "get",
@@ -241,5 +273,5 @@ export async function prepareRestoration(
 
     await setStatus("ongoing");
 
-    return {file, metaFile, size: restoration.backupStorage.size, enginePayload: null};
+    return {file, metaFile, size: restoration.backupStorage.size, enginePayload: key.keyCiphertext ? {keyCiphertext: key.keyCiphertext} : null};
 }
