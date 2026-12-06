@@ -39,20 +39,27 @@ export async function findFileByName(
 }
 
 
+async function listChildIds(client: any, parentIds: string[], name: string, foldersOnly: boolean): Promise<string[]> {
+    const parents = parentIds.map((parentId) => `'${parentId}' in parents`).join(" or ");
+    const folderFilter = foldersOnly ? " and mimeType='application/vnd.google-apps.folder'" : "";
+    const res = await client.files.list({
+        q: `(${parents}) and name='${name}'${folderFilter} and trashed=false`,
+        fields: "files(id)",
+        orderBy: "createdTime",
+        supportsAllDrives: true,
+        includeItemsFromAllDrives: true,
+    });
+    return (res.data.files ?? []).map((file: drive_v3.Schema$File) => file.id!);
+}
+
 export async function ensureFolderPath(client: any, path: string, rootFolderId: string): Promise<string> {
-    const parts = path.split("/").filter(Boolean); // ["backups", "project-1"]
+    const parts = path.split("/").filter(Boolean);
     let parentId = rootFolderId;
 
     for (const part of parts) {
-        const res = await client.files.list({
-            q: `'${parentId}' in parents and name='${part}' and mimeType='application/vnd.google-apps.folder' and trashed=false`,
-            fields: "files(id, name)",
-            supportsAllDrives: true,
-            includeItemsFromAllDrives: true,
-        });
-
-        if (res.data.files && res.data.files.length > 0) {
-            parentId = res.data.files[0].id!;
+        const [oldestFolderId] = await listChildIds(client, [parentId], part, true);
+        if (oldestFolderId) {
+            parentId = oldestFolderId;
         } else {
             const folder = await client.files.create({
                 requestBody: {
@@ -74,28 +81,13 @@ export async function ensureFolderPath(client: any, path: string, rootFolderId: 
 export async function resolveFilePath(client: any, fullPath: string, rootFolderId: string): Promise<string | null> {
     const parts = fullPath.split("/").filter(Boolean);
     const fileName = parts.pop()!;
-    let parentId = rootFolderId;
+    let parentIds = [rootFolderId];
 
     for (const part of parts) {
-        const res = await client.files.list({
-            q: `'${parentId}' in parents and name='${part}' and mimeType='application/vnd.google-apps.folder' and trashed=false`,
-            fields: "files(id, name)",
-            supportsAllDrives: true,
-            includeItemsFromAllDrives: true,
-        });
-        if (res.data.files && res.data.files.length > 0) {
-            parentId = res.data.files[0].id!;
-        } else {
-            return null;
-        }
+        parentIds = await listChildIds(client, parentIds, part, true);
+        if (parentIds.length === 0) return null;
     }
 
-    const fileRes = await client.files.list({
-        q: `'${parentId}' in parents and name='${fileName}' and trashed=false`,
-        fields: "files(id, name)",
-        supportsAllDrives: true,
-        includeItemsFromAllDrives: true,
-    });
-
-    return fileRes.data.files?.[0]?.id || null;
+    const [fileId] = await listChildIds(client, parentIds, fileName, false);
+    return fileId ?? null;
 }
