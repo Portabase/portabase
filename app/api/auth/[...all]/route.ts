@@ -82,8 +82,9 @@ async function enforceRoleHierarchy(
   }
 
   if (isRoleAssign) {
-    const requestedRole = body?.role ?? body?.data?.role;
-    if (roleContainsSuperadmin(requestedRole)) return forbidden();
+    if (roleContainsSuperadmin(body?.role) || roleContainsSuperadmin(body?.data?.role)) {
+      return forbidden();
+    }
   }
 
   if (isTargetGuard) {
