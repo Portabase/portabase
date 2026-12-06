@@ -42,7 +42,7 @@ export const AgentCardKey = ({edgeKey, agentName}: AgentCardKeyProps) => {
                                 <div className="relative flex-1">
                                     <Input
                                         readOnly
-                                        value={isVisible ? command : `portabase agent create"${agentName}" --key ${maskedKey}`}
+                                        value={isVisible ? command : `portabase agent create "${agentName}" --key ${maskedKey}`}
                                         onFocus={(e) => {
                                             setIsVisible(true);
                                             handleCopy(command, setIsCopiedCommand);
