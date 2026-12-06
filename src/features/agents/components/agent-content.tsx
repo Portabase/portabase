@@ -107,6 +107,7 @@ export const AgentContentPage = ({edgeKey, agent: initialAgent, canDeleteDatabas
                 <HealthCheckGraph logs={agentHealthLogs}/>
             )}
 
+            {(edgeKey || canRegenerateKey) && (
             <div className="space-y-6">
                 <Accordion type="single" collapsible defaultValue={!agent.lastContact ? "registration" : undefined}>
                     <AccordionItem value="registration"
@@ -137,6 +138,7 @@ export const AgentContentPage = ({edgeKey, agent: initialAgent, canDeleteDatabas
                     </AccordionItem>
                 </Accordion>
             </div>
+            )}
 
             <div className="space-y-6">
                 <div className="flex items-center justify-between px-1">
