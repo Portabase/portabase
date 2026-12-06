@@ -75,20 +75,6 @@ export const createUserAction = superAdminAction
                     }
                 }
 
-                const defaultOrganization = await db.query.organization.findFirst({
-                    where: eq(drizzleDb.schemas.organization.slug, "default"),
-                });
-
-                if (defaultOrganization) {
-                    await auth.api.addMember({
-                        body: {
-                            userId: newUser.id,
-                            organizationId: defaultOrganization.id,
-                            role: "admin",
-                        },
-                    });
-                }
-
                 return {
                     success: true,
                     value: {user: newUser, password: emailed ? undefined : password},
