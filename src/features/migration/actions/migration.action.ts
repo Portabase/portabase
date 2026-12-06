@@ -135,6 +135,7 @@ export const migrationAction = userAction.inputSchema(
                                 storageChannelId: storage.storageChannelId,
                                 status: "pending",
                                 engine: storage.engine,
+                                encryptionKey: storage.encryptionKey,
                             })
                             .returning();
 

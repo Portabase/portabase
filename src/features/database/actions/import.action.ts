@@ -63,7 +63,13 @@ export const uploadBackupAction = userAction
 
             let inspection;
             try {
-                inspection = await inspectUpload(buffer, database.dbms, file.name);
+                const agent = database.agentId
+                    ? await db.query.agent.findFirst({
+                        where: eq(drizzleDb.schemas.agent.id, database.agentId),
+                        columns: {id: true, keyGeneration: true},
+                    })
+                    : undefined;
+                inspection = await inspectUpload(buffer, database.dbms, file.name, agent ?? null);
             } catch (error) {
                 if (error instanceof InvalidUploadError) {
                     return {
@@ -96,7 +102,7 @@ export const uploadBackupAction = userAction
                 })
                 .returning();
 
-            await storeBackupFiles(backup, database, fileBuffer, fileName)
+            await storeBackupFiles(backup, database, fileBuffer, fileName, inspection.encryptionKey ?? null)
 
             return {
                 success: true,

@@ -28,7 +28,8 @@ export async function storeBackupFiles(
     backup: Backup,
     database: DatabaseWith,
     file: Buffer,
-    fileName: string
+    fileName: string,
+    encryptionKey: string | null = null,
 ): Promise<StorageResult[]> {
 
     const settings = await db.query.setting.findFirst({
@@ -78,6 +79,7 @@ export async function storeBackupFiles(
                     path,
                     size,
                     checksum,
+                    encryptionKey,
                 })
                 .returning();
 

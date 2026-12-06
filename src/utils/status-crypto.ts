@@ -173,3 +173,29 @@ export function buildBackupKeysPayload(
     resticFallback: previousAgentKeys.map((key) => deriveResticPassword(key, generatedId)),
   };
 }
+
+export function uploadEncryptionKey(
+  path: string | null | undefined,
+  bodyKey: string | undefined,
+  generatedId: string,
+  agent: { id: string; keyGeneration: number },
+): string | null {
+  if (!path?.endsWith(".enc")) return null;
+  if (bodyKey === `db:${generatedId}`) return bodyKey;
+  return formatEncryptionKey({ type: "agent", agentId: agent.id, generation: agent.keyGeneration });
+}
+
+export function importKeyCandidates(
+  kid: string | undefined,
+  agent: { id: string; keyGeneration: number } | null,
+): KeyRef[] {
+  if (kid?.startsWith("db:")) return [{ type: "db", generatedId: kid.slice(3) }];
+  const agentRefs: KeyRef[] = agent
+    ? Array.from({ length: agent.keyGeneration }, (_, index) => ({
+        type: "agent" as const,
+        agentId: agent.id,
+        generation: agent.keyGeneration - index,
+      }))
+    : [];
+  return [...agentRefs, { type: "master" }];
+}
