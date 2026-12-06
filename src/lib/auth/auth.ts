@@ -442,9 +442,18 @@ export const auth = betterAuth({
     },
     user: {
       update: {
-        async before(user) {
+        async before(user, context) {
           if ("role" in user && !isSystemRole(user.role)) {
             throw new APIError("BAD_REQUEST", { message: "Invalid role" });
+          }
+          if (
+            context &&
+            user.role === "superadmin" &&
+            context.context.session?.user.role !== "superadmin"
+          ) {
+            throw new APIError("FORBIDDEN", {
+              message: "You are not allowed to perform this action",
+            });
           }
           if (env.AUTH_EMAIL_PASSWORD_ENABLED !== "true") {
             if (user.password || user.lastChangedPasswordAt) {
