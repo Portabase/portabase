@@ -4,9 +4,9 @@ import { createGunzip, createGzip } from "node:zlib";
 import * as tar from "tar-stream";
 import { getArchiveEntryMatcher, getFileExtension } from "@/utils/common";
 import { logger } from "@/lib/logger";
-import { resolveKeyRef } from "@/features/agents/utils/keys.server";
+import { getDatabaseBackupKey, resolveKeyRef } from "@/features/agents/utils/keys.server";
 import { formatEncryptionKey, importKeyCandidates } from "@/utils/status-crypto";
-import { headerKid } from "@/lib/backup-crypto/stream";
+import { headerKid, reencryptBuffer } from "@/lib/backup-crypto/stream";
 import type { Agent } from "@/db/schema/08_agent";
 
 const log = logger.child({ module: "features/database/archive-inspect" });
@@ -18,6 +18,7 @@ export type InspectResult = {
   storeExtension: string;
   innerName?: string;
   encryptionKey?: string | null;
+  rewritten?: Buffer;
 };
 
 export class InvalidUploadError extends Error {
@@ -125,16 +126,27 @@ export async function inspectUpload(
   dbms: string,
   fileName: string,
   agent: Pick<Agent, "id" | "keyGeneration"> | null,
-  allowedGeneratedIds: string[],
+  generatedId: string | null,
 ): Promise<InspectResult> {
   log.info({ dbms, size: buffer.length }, "Inspecting uploaded backup");
 
   if (isEncrypted(buffer)) {
-    for (const ref of importKeyCandidates(headerKid(buffer), agent, allowedGeneratedIds)) {
-      const firstChunk = decryptFirstChunk(buffer, await resolveKeyRef(ref));
+    for (const ref of importKeyCandidates(headerKid(buffer), agent, generatedId)) {
+      const key = await resolveKeyRef(ref);
+      const firstChunk = decryptFirstChunk(buffer, key);
       if (!firstChunk) continue;
       if (!isGzip(firstChunk)) {
         throw new InvalidUploadError("Encrypted backup does not contain a tar.gz archive.");
+      }
+      if (ref.type === "master" && agent && agent.keyGeneration >= 1 && generatedId) {
+        log.info({ dbms }, "Legacy encrypted backup re-encrypted to the database backup key");
+        const kid = `db:${generatedId}`;
+        return {
+          kind: "encrypted",
+          storeExtension: ".tar.gz.enc",
+          encryptionKey: kid,
+          rewritten: reencryptBuffer(buffer, key, await getDatabaseBackupKey(generatedId), kid),
+        };
       }
       log.info({ dbms }, "Encrypted tar.gz backup detected, storing as is");
       return { kind: "encrypted", storeExtension: ".tar.gz.enc", encryptionKey: formatEncryptionKey(ref) };

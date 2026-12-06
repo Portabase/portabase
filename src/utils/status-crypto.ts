@@ -183,16 +183,13 @@ export function uploadEncryptionKey(
   return formatEncryptionKey({ type: "agent", agentId: agent.id, generation: agent.keyGeneration });
 }
 
-// A `db:` kid is honoured only for the target database's own key or one it already holds through a migration;
-// otherwise importing another database's file would make the dashboard hand that database's key to this agent.
 export function importKeyCandidates(
   kid: string | undefined,
   agent: { id: string; keyGeneration: number } | null,
-  allowedGeneratedIds: string[],
+  generatedId: string | null,
 ): KeyRef[] {
   if (kid?.startsWith("db:")) {
-    const generatedId = kid.slice(3);
-    return allowedGeneratedIds.includes(generatedId) ? [{ type: "db", generatedId }] : [];
+    return generatedId && kid.slice(3) === generatedId ? [{ type: "db", generatedId }] : [];
   }
   const agentRefs: KeyRef[] = agent
     ? Array.from({ length: agent.keyGeneration }, (_, index) => ({

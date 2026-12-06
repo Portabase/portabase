@@ -6,7 +6,7 @@ import {db} from "@/db";
 import * as drizzleDb from "@/db";
 import {Backup} from "@/db/schema/07_database";
 import {v4 as uuidv4} from "uuid";
-import {and, eq, isNull, like} from "drizzle-orm";
+import {and, eq, isNull} from "drizzle-orm";
 import {z} from "zod";
 import {storeBackupFiles} from "@/features/storages/utils/storages.helpers";
 import {inspectUpload, InvalidUploadError, packToTarGz} from "@/features/database/utils/archive-inspect";
@@ -69,19 +69,7 @@ export const uploadBackupAction = userAction
                         columns: {id: true, keyGeneration: true},
                     })
                     : undefined;
-                const heldKeys = await db
-                    .selectDistinct({encryptionKey: drizzleDb.schemas.backupStorage.encryptionKey})
-                    .from(drizzleDb.schemas.backupStorage)
-                    .innerJoin(drizzleDb.schemas.backup, eq(drizzleDb.schemas.backup.id, drizzleDb.schemas.backupStorage.backupId))
-                    .where(and(
-                        eq(drizzleDb.schemas.backup.databaseId, database.id),
-                        like(drizzleDb.schemas.backupStorage.encryptionKey, "db:%"),
-                    ));
-                const allowedGeneratedIds = [
-                    ...(database.agentDatabaseId ? [database.agentDatabaseId] : []),
-                    ...heldKeys.flatMap(({encryptionKey}) => encryptionKey ? [encryptionKey.slice(3)] : []),
-                ];
-                inspection = await inspectUpload(buffer, database.dbms, file.name, agent ?? null, allowedGeneratedIds);
+                inspection = await inspectUpload(buffer, database.dbms, file.name, agent ?? null, database.agentDatabaseId);
             } catch (error) {
                 if (error instanceof InvalidUploadError) {
                     return {
@@ -96,7 +84,7 @@ export const uploadBackupAction = userAction
                 throw error;
             }
 
-            let fileBuffer: Buffer = buffer;
+            let fileBuffer: Buffer = inspection.rewritten ?? buffer;
             if (inspection.kind === "wrap" && inspection.innerName) {
                 fileBuffer = await packToTarGz(buffer, inspection.innerName);
             }
