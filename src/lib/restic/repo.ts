@@ -1,11 +1,11 @@
 import {spawn} from "node:child_process";
-import {hkdfSync} from "node:crypto";
 import {mkdtemp, rm, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import path from "node:path";
 
 import {maxConnections} from "@/features/channel/components/storages/rclone/config";
 import type {RcloneConfig} from "@/features/channel/components/storages/rclone/types";
+import {deriveResticPassword} from "@/utils/status-crypto";
 
 export type ResticRun = { code: number; stdout: string; stderr: string };
 
@@ -18,14 +18,17 @@ export type ResticRepo = {
 
 const RETRY_LOCK = "1m";
 
-/**
- * hex(HKDF-SHA256(master key, salt = "", info = "portabase/restic/v1/<generatedId>", 32)).
- * The agent derives the same value (services/restic/password.rs).
- */
-export function resticPassword(masterKey: Buffer, generatedId: string): string {
-    return Buffer.from(
-        hkdfSync("sha256", masterKey, Buffer.alloc(0), `portabase/restic/v1/${generatedId}`, 32),
-    ).toString("hex");
+export class WrongPasswordError extends Error {}
+
+export async function firstAccepted<T>(passwords: string[], attempt: (password: string) => Promise<T>): Promise<T> {
+    for (const [index, password] of passwords.entries()) {
+        try {
+            return await attempt(password);
+        } catch (error) {
+            if (!(error instanceof WrongPasswordError) || index === passwords.length - 1) throw error;
+        }
+    }
+    throw new WrongPasswordError("restic: no repository password to try");
 }
 
 /** `<remote>:<base>/<rel>`, collapsing an empty base (P1 `remote_target`). */
@@ -64,7 +67,7 @@ function failure(op: string, run: ResticRun): Error {
         case 11:
             return new Error(`restic ${op}: repository is locked, try again later`);
         case 12:
-            return new Error(`restic ${op}: wrong repository password (did the master key change?)`);
+            return new WrongPasswordError(`restic ${op}: wrong repository password`);
         default:
             return new Error(`restic ${op} failed (exit ${run.code}): ${run.stderr.split("\n").slice(-5).join(" | ")}`);
     }
@@ -74,7 +77,7 @@ export async function withResticRepo<T>(
     rclone: RcloneConfig,
     folderName: string,
     generatedId: string,
-    masterKey: Buffer,
+    password: string,
     fn: (repo: ResticRepo) => Promise<T>,
 ): Promise<T> {
     const dir = await mkdtemp(path.join(tmpdir(), "portabase-restic-"));
@@ -85,7 +88,7 @@ export async function withResticRepo<T>(
         const env = {
             ...process.env,
             RESTIC_REPOSITORY: `rclone:${repoPath}`,
-            RESTIC_PASSWORD: resticPassword(masterKey, generatedId),
+            RESTIC_PASSWORD: password,
             RCLONE_CONFIG: config,
             // ponytail: lives as long as the container; prune re-downloads trees after a restart.
             RESTIC_CACHE_DIR: path.join(tmpdir(), "portabase-restic-cache"),

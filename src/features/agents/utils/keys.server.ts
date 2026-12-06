@@ -8,7 +8,7 @@ import {deriveAgentKey, deriveBackupRoot, deriveDatabaseBackupKey, type KeyRef} 
 export const AGENT_ROOT_KEY_FILE = "agent_root_key.bin";
 
 export function keyFilePath(file: string): string {
-    return path.join(env.PRIVATE_PATH, "keys", file);
+    return path.join(env.PRIVATE_PATH!, "keys", file);
 }
 
 function cachedKey(file: string): () => Promise<Buffer> {

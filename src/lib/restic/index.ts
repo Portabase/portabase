@@ -2,7 +2,8 @@ import "server-only";
 import {and, eq, inArray} from "drizzle-orm";
 import {db} from "@/db";
 import * as drizzleDb from "@/db";
-import {getMasterServerKeyContent} from "@/features/agents/utils/keys.server";
+import {getAgentKey, getDatabaseBackupKey, getMasterServerKeyContent} from "@/features/agents/utils/keys.server";
+import {deriveResticPassword} from "@/utils/status-crypto";
 import {toRcloneTarget} from "@/features/channel/components/storages/rclone/target";
 import type {StorageProviderKind} from "@/features/storages/types";
 import {getBackupFolderName} from "@/utils/file-prefix";
@@ -17,10 +18,26 @@ import {
     purge,
     snapshotRowIds,
     withResticRepo,
+    firstAccepted,
     type ResticRepo,
 } from "@/lib/restic/repo";
 
 const log = logger.child({module: "lib/restic"});
+
+async function resticPasswords(generatedId: string): Promise<string[]> {
+    const row = await db.query.database.findFirst({
+        where: eq(drizzleDb.schemas.database.agentDatabaseId, generatedId),
+        columns: {id: true},
+        with: {agent: {columns: {id: true, keyGeneration: true}}},
+    });
+    const agent = row?.agent;
+    const current = agent ? await getAgentKey(agent) : await getMasterServerKeyContent();
+    const older = agent
+        ? await Promise.all(Array.from({length: agent.keyGeneration}, (_, generation) => getAgentKey(agent, agent.keyGeneration - 1 - generation)))
+        : [];
+    const keys = [current, await getDatabaseBackupKey(generatedId), ...older];
+    return keys.map((key) => deriveResticPassword(key, generatedId));
+}
 
 async function onChannelRepo<T>(
     channelId: string,
@@ -33,8 +50,10 @@ async function onChannelRepo<T>(
     if (!channel) throw new Error(`storage channel ${channelId} not found`);
     const target = await toRcloneTarget(channel.provider as StorageProviderKind, channel.config);
     try {
-        const masterKey = await getMasterServerKeyContent();
-        return await withResticRepo(target.rclone, getBackupFolderName(), generatedId, masterKey, fn);
+        const passwords = await resticPasswords(generatedId);
+        return await firstAccepted(passwords, (password) =>
+            withResticRepo(target.rclone, getBackupFolderName(), generatedId, password, fn),
+        );
     } finally {
         target.cleanup();
     }

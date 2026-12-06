@@ -21,6 +21,8 @@ export const MIN_AGENT_VERSION_DB_CONFIG = "1.19.0";
  */
 export const MIN_AGENT_VERSION_SIGNED_REQUESTS = "1.24.0";
 
+export const MIN_AGENT_VERSION_BACKUP_KEY = "1.29.0";
+
 const AGENT_SIGNATURE_MAX_SKEW_SECONDS = 300;
 
 /**
@@ -159,4 +161,15 @@ export function formatEncryptionKey(ref: KeyRef): string | null {
   if (ref.type === "db") return `db:${ref.generatedId}`;
   if (ref.type === "agent" && ref.generation > 0) return `agent:${ref.agentId}:${ref.generation}`;
   return null;
+}
+
+export function buildBackupKeysPayload(
+  databaseKey: Buffer,
+  previousAgentKeys: Buffer[],
+  generatedId: string,
+): { backupKey: string; resticFallback: string[] } {
+  return {
+    backupKey: databaseKey.toString("base64"),
+    resticFallback: previousAgentKeys.map((key) => deriveResticPassword(key, generatedId)),
+  };
 }

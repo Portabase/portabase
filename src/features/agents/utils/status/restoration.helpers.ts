@@ -5,6 +5,7 @@ import {and, eq, inArray} from "drizzle-orm";
 import {logger} from "@/lib/logger";
 import {sendNotificationsBackupRestore} from "@/features/notifications/utils/notifications.helpers";
 import type {BackupStorage} from "@/db/schema/14_storage-backup";
+import type {Agent} from "@/db/schema/08_agent";
 import {agentSupportsPhysical, agentSupportsRestic, MIN_PHYSICAL_AGENT_VERSION, MIN_RESTIC_AGENT_VERSION} from "@/features/agents/utils/version";
 import {encryptStorages} from "@/utils/status-crypto";
 import {getBackupFolderName} from "@/utils/file-prefix";
@@ -54,13 +55,13 @@ export async function handleFailedRestoration(restorationId: string, databaseId:
 export async function buildResticRestore(
     backupStorage: BackupStorage,
     agentVersion: string | undefined,
-    masterKey: Buffer | null,
+    agentKey: Buffer | null,
 ): Promise<{ payload: Record<string, unknown> } | { error: string }> {
     if (!agentSupportsRestic(agentVersion)) {
         return {error: `Agent too old for snapshot restore (needs ${MIN_RESTIC_AGENT_VERSION} or later)`};
     }
-    if (!masterKey) {
-        return {error: "Master key unavailable; cannot send the snapshot restore"};
+    if (!agentKey) {
+        return {error: "Agent key unavailable; cannot send the snapshot restore"};
     }
     try {
         const channel = await dbClient.query.storageChannel.findFirst({
@@ -79,7 +80,7 @@ export async function buildResticRestore(
             payload: {
                 engine: "restic",
                 snapshotId: backupStorage.path,
-                storageCiphertext: encryptStorages([storage], masterKey),
+                storageCiphertext: encryptStorages([storage], agentKey),
             },
         };
     } catch (err) {
@@ -141,8 +142,9 @@ export async function buildPhysicalRestore(
 
 export async function prepareRestoration(
     databaseId: string,
+    agent: Agent,
     agentVersion: string | undefined,
-    masterKey: Buffer | null,
+    agentKey: Buffer | null,
 ): Promise<{file: string | null; metaFile: string | null; size: number | null; enginePayload: Record<string, unknown> | null} | null> {
     const restoration = await dbClient.query.restoration.findFirst({
         where: and(eq(drizzleDb.schemas.restoration.databaseId, databaseId), eq(drizzleDb.schemas.restoration.status, "waiting")),
@@ -173,7 +175,7 @@ export async function prepareRestoration(
     }
 
     if (restoration.backupStorage.engine === "restic") {
-        const built = await buildResticRestore(restoration.backupStorage, agentVersion, masterKey);
+        const built = await buildResticRestore(restoration.backupStorage, agentVersion, agentKey);
         if ("error" in built) return fail(built.error);
         await setStatus("ongoing");
         return {file: null, metaFile: null, size: null, enginePayload: built.payload};
