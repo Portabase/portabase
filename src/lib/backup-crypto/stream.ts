@@ -201,7 +201,22 @@ export function decryptBuffer(enc: Buffer, key: Buffer): Buffer {
 }
 
 export function reencryptBuffer(enc: Buffer, fromKey: Buffer, toKey: Buffer, kid: string): Buffer {
-    return encryptBuffer(decryptBuffer(enc, fromKey), toKey, kid, splitHeader(enc).header.chunkSize);
+    const {header, body} = splitHeader(enc);
+    const baseNonce = crypto.randomBytes(BASE_NONCE_BYTES);
+    const head = headerLine(header.chunkSize, baseNonce, kid);
+    const out = Buffer.allocUnsafe(head.length + body.length);
+    let written = head.copy(out);
+    let offset = 0;
+    for (let index = 0; offset < body.length; index += 1) {
+        if (body.length - offset < LENGTH_BYTES) throw new Error("Encrypted backup is truncated");
+        const length = checkedChunkLength(body.readUInt32BE(offset), header.chunkSize, index);
+        const end = offset + LENGTH_BYTES + length;
+        if (end > body.length) throw new Error("Encrypted backup is truncated");
+        const plain = openChunk(fromKey, header.baseNonce, index, body.subarray(offset + LENGTH_BYTES, end));
+        for (const part of sealChunk(toKey, baseNonce, index, plain)) written += part.copy(out, written);
+        offset = end;
+    }
+    return out;
 }
 
 export function headerKid(enc: Buffer): string | undefined {
