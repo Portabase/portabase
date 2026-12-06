@@ -121,3 +121,42 @@ export function isAgentVersionAtLeast(
   }
   return true;
 }
+
+export type KeyRef =
+  | { type: "master" }
+  | { type: "agent"; agentId: string; generation: number }
+  | { type: "db"; generatedId: string };
+
+function hkdf32(key: Buffer, info: string): Buffer {
+  return Buffer.from(crypto.hkdfSync("sha256", key, Buffer.alloc(0), info, 32));
+}
+
+export function deriveAgentKey(root: Buffer, master: Buffer, agentId: string, generation: number): Buffer {
+  return generation === 0 ? master : hkdf32(root, `portabase/agent-key/v1:${agentId}:${generation}`);
+}
+
+export function deriveBackupRoot(root: Buffer): Buffer {
+  return hkdf32(root, "portabase/backup-root/v1");
+}
+
+export function deriveDatabaseBackupKey(backupRoot: Buffer, generatedId: string): Buffer {
+  return hkdf32(backupRoot, `portabase/backup-key/v1:${generatedId}`);
+}
+
+export function deriveResticPassword(key: Buffer, generatedId: string): string {
+  return hkdf32(key, `portabase/restic/v1/${generatedId}`).toString("hex");
+}
+
+export function parseEncryptionKey(value: string | null): KeyRef {
+  const agent = value?.match(/^agent:([^:]+):(\d+)$/);
+  if (agent) return { type: "agent", agentId: agent[1], generation: Number(agent[2]) };
+  const database = value?.match(/^db:(.+)$/);
+  if (database) return { type: "db", generatedId: database[1] };
+  return { type: "master" };
+}
+
+export function formatEncryptionKey(ref: KeyRef): string | null {
+  if (ref.type === "db") return `db:${ref.generatedId}`;
+  if (ref.type === "agent" && ref.generation > 0) return `agent:${ref.agentId}:${ref.generation}`;
+  return null;
+}
