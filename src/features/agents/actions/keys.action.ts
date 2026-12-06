@@ -4,7 +4,7 @@ import {eq} from "drizzle-orm";
 import {ActionError, superAdminAction, userAction} from "@/lib/safe-actions/actions";
 import {db} from "@/db";
 import * as drizzleDb from "@/db";
-import {getBackupRootKey, getDatabaseBackupKey, getMasterServerKeyContent} from "@/features/agents/utils/keys.server";
+import {getBackupRootKey, getDatabaseBackupKey, getLegacyMasterKey, getMasterServerKeyContent, hasLegacyMasterKey} from "@/features/agents/utils/keys.server";
 import {assertCanOperateDatabase} from "@/features/database/utils/database-acl";
 import {slugify} from "@/utils/slugify";
 
@@ -53,6 +53,23 @@ export const downloadBackupRootKeyAction = superAdminAction.action(async () => {
         return {
             success: false,
             message: "Unable to download backup root key",
+        };
+    }
+});
+
+export const downloadLegacyMasterKeyAction = superAdminAction.action(async () => {
+    try {
+        if (!(await hasLegacyMasterKey())) {
+            return {success: false, message: "No legacy key: the master key was never rotated"};
+        }
+        return {
+            success: true,
+            data: (await getLegacyMasterKey()).toString("base64"),
+        };
+    } catch {
+        return {
+            success: false,
+            message: "Unable to download legacy key",
         };
     }
 });

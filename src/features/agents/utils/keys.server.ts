@@ -32,9 +32,23 @@ export async function getPublicServerKeyContent(): Promise<string> {
 export const getMasterServerKeyContent = cachedKey("master_key.bin");
 export const getAgentRootKey = cachedKey(AGENT_ROOT_KEY_FILE);
 
+let legacyMasterKey: Buffer | null = null;
+
+export async function getLegacyMasterKey(): Promise<Buffer> {
+    if (legacyMasterKey) return legacyMasterKey;
+    const legacy = await readOptionalKey(LEGACY_MASTER_KEY_FILE);
+    if (!legacy) return getMasterServerKeyContent();
+    legacyMasterKey = legacy;
+    return legacy;
+}
+
+export async function hasLegacyMasterKey(): Promise<boolean> {
+    return (await readOptionalKey(LEGACY_MASTER_KEY_FILE)) !== undefined;
+}
+
 export async function getAgentKey(agent: Pick<Agent, "id" | "keyGeneration">, generation = agent.keyGeneration): Promise<Buffer> {
-    const master = await getMasterServerKeyContent();
-    return generation === 0 ? master : deriveAgentKey(await getAgentRootKey(), master, agent.id, generation);
+    const legacy = await getLegacyMasterKey();
+    return generation === 0 ? legacy : deriveAgentKey(await getAgentRootKey(), legacy, agent.id, generation);
 }
 
 export async function getBackupRootKey(): Promise<Buffer> {
@@ -48,7 +62,7 @@ export async function getDatabaseBackupKey(generatedId: string): Promise<Buffer>
 export async function resolveKeyRef(ref: KeyRef): Promise<Buffer> {
     if (ref.type === "db") return getDatabaseBackupKey(ref.generatedId);
     if (ref.type === "agent") return getAgentKey({id: ref.agentId, keyGeneration: ref.generation});
-    return getMasterServerKeyContent();
+    return getLegacyMasterKey();
 }
 
 async function readOptionalKey(file: string): Promise<Buffer | undefined> {

@@ -2,7 +2,7 @@ import "server-only";
 import {and, eq, inArray} from "drizzle-orm";
 import {db} from "@/db";
 import * as drizzleDb from "@/db";
-import {getAgentKey, getDatabaseBackupKey, getMasterServerKeyContent} from "@/features/agents/utils/keys.server";
+import {getAgentKey, getDatabaseBackupKey, getLegacyMasterKey} from "@/features/agents/utils/keys.server";
 import {deriveResticPassword} from "@/utils/status-crypto";
 import {toRcloneTarget} from "@/features/channel/components/storages/rclone/target";
 import type {StorageProviderKind} from "@/features/storages/types";
@@ -31,7 +31,7 @@ async function resticPasswords(generatedId: string): Promise<string[]> {
         with: {agent: {columns: {id: true, keyGeneration: true}}},
     });
     const agent = row?.agent;
-    const current = agent ? await getAgentKey(agent) : await getMasterServerKeyContent();
+    const current = agent ? await getAgentKey(agent) : await getLegacyMasterKey();
     const older = agent
         ? await Promise.all(Array.from({length: agent.keyGeneration}, (_, generation) => getAgentKey(agent, agent.keyGeneration - 1 - generation)))
         : [];
