@@ -21,7 +21,7 @@ export async function init() {
     await generateRSAKeys();
     await makeMigration();
     await ensureAgentRootKey();
-    await rotateMasterKeyIfRequested();
+    await rotateMasterKeyIfRequested().catch((error) => log.error({error}, "Master key rotation failed; starting with the current master key"));
     startLocalStorageServers(await getOrCreateMasterKey());
     await syncApiKeyRateLimit();
     await createDefaultOrganization();

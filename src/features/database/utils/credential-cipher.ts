@@ -135,3 +135,20 @@ export function reencryptConfigSecrets(config: Record<string, unknown>, keyring:
     }
     return changed;
 }
+
+export function reencryptStoredConfigs<Row extends {id: string; config: unknown}>(
+    rows: Row[],
+    keyring: CredentialKeyring,
+): {updated: (Row & {config: Record<string, unknown>})[]; failed: string[]} {
+    const updated: (Row & {config: Record<string, unknown>})[] = [];
+    const failed: string[] = [];
+    for (const row of rows) {
+        const config = {...(row.config as Record<string, unknown>)};
+        try {
+            if (reencryptConfigSecrets(config, keyring)) updated.push({...row, config});
+        } catch {
+            failed.push(row.id);
+        }
+    }
+    return {updated, failed};
+}

@@ -1,4 +1,4 @@
-import {access, chmod, constants, copyFile, readFile, rename, unlink} from "node:fs/promises";
+import {access, chmod, constants, copyFile, open, readFile, rename, unlink} from "node:fs/promises";
 import path from "node:path";
 import {eq, isNotNull, isNull, and} from "drizzle-orm";
 import {db} from "@/db";
@@ -6,7 +6,7 @@ import * as drizzleDb from "@/db";
 import {env} from "@/env.mjs";
 import {logger} from "@/lib/logger";
 import {getOrCreateMasterKey} from "@/utils/rsa-keys";
-import {buildCredentialKeyring, reencryptConfigSecrets} from "@/features/database/utils/credential-cipher";
+import {buildCredentialKeyring, reencryptStoredConfigs} from "@/features/database/utils/credential-cipher";
 import {rotationStep} from "@/utils/master-key-rotation.plan";
 
 const log = logger.child({module: "init/master-key-rotation"});
@@ -18,6 +18,17 @@ async function readOptional(file: string): Promise<Buffer | undefined> {
         if (error.code === "ENOENT") return undefined;
         throw error;
     });
+}
+
+async function syncToDisk(target: string) {
+    const handle = await open(target, "r");
+    try {
+        await handle.sync();
+    } catch (error) {
+        if (!["EINVAL", "EISDIR", "EPERM", "EBADF"].includes((error as NodeJS.ErrnoException).code ?? "")) throw error;
+    } finally {
+        await handle.close();
+    }
 }
 
 export async function rotateMasterKeyIfRequested(): Promise<void> {
@@ -44,31 +55,42 @@ export async function rotateMasterKeyIfRequested(): Promise<void> {
         return;
     }
 
+    const legacy = await readOptional(files.legacy);
+    if (legacy && legacy.length !== 32) {
+        throw new Error("legacy_master_key.bin is not a 32-byte key; restore it from backup before rotating");
+    }
     const next = await getOrCreateMasterKey(files.next);
+    await syncToDisk(files.next);
+    await syncToDisk(dir);
     const keyring = buildCredentialKeyring({
         current: await readFile(files.master),
-        legacy: await readOptional(files.legacy),
+        legacy,
         next,
     });
-    await db.transaction(async (tx) => {
+    const failed = await db.transaction(async (tx) => {
         const rows = await tx
             .select({id: drizzleDb.schemas.database.id, config: drizzleDb.schemas.database.config})
             .from(drizzleDb.schemas.database)
             .where(isNotNull(drizzleDb.schemas.database.config));
-        for (const row of rows) {
-            const config = {...(row.config as Record<string, unknown>)};
-            if (reencryptConfigSecrets(config, keyring)) {
-                await tx.update(drizzleDb.schemas.database).set({config}).where(eq(drizzleDb.schemas.database.id, row.id));
-            }
+        const result = reencryptStoredConfigs(rows, keyring);
+        for (const row of result.updated) {
+            await tx.update(drizzleDb.schemas.database).set({config: row.config}).where(eq(drizzleDb.schemas.database.id, row.id));
         }
+        return result.failed;
     });
+    if (failed.length > 0) {
+        log.error({databaseIds: failed}, "Stored credentials unreadable with the known keys; left unchanged");
+    }
     log.info("Stored credentials re-encrypted with the next master key");
 
-    if (!(await exists(files.legacy))) {
+    if (!legacy) {
         await copyFile(files.master, files.legacy, constants.COPYFILE_EXCL);
         await chmod(files.legacy, 0o600);
+        await syncToDisk(files.legacy);
+        await syncToDisk(dir);
     }
     await rename(files.next, files.master);
+    await syncToDisk(dir);
     await unlink(files.flag).catch((error: NodeJS.ErrnoException) => {
         if (error.code !== "ENOENT") throw error;
     });
