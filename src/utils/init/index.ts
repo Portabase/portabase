@@ -9,6 +9,7 @@ import {createDefaultUser} from "@/utils/init/user";
 import {markOnboardingDoneIfSkipped} from "@/utils/init/onboarding";
 import {syncApiKeyRateLimit} from "@/utils/init/api-key";
 import {ensureAgentRootKey} from "@/utils/init/agent-root-key";
+import {rotateMasterKeyIfRequested} from "@/utils/init/master-key-rotation";
 import {startLocalStorageServers} from "@/lib/local-storage/servers";
 
 const log = logger.child({module: "init"});
@@ -16,11 +17,12 @@ const log = logger.child({module: "init"});
 export async function init() {
     consoleAscii();
     log.info("====Init Functions====");
-    const masterKey = await getOrCreateMasterKey();
-    startLocalStorageServers(masterKey);
+    await getOrCreateMasterKey();
     await generateRSAKeys();
     await makeMigration();
     await ensureAgentRootKey();
+    await rotateMasterKeyIfRequested();
+    startLocalStorageServers(await getOrCreateMasterKey());
     await syncApiKeyRateLimit();
     await createDefaultOrganization();
     await createSettingsIfNotExist();
