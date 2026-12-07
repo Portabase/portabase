@@ -29,6 +29,7 @@ import {Alert, AlertDescription, AlertTitle} from "@/components/ui/alert";
 import {AlertCircleIcon} from "lucide-react";
 import {agentSupportsPhysical, MIN_PHYSICAL_AGENT_VERSION} from "@/features/agents/utils/version";
 import {EncryptionToggleButton} from "@/features/database/components/encryption-switch";
+import {DownloadBackupKeyButton} from "@/features/database/components/download-backup-key-button";
 import type {EncryptionLevel} from "@/features/database/utils/policy-resolution";
 
 export type DatabaseContentProps = {
@@ -166,12 +167,15 @@ export const DatabaseContent = (props: DatabaseContentProps) => {
                                     queryKey={["database-data", database.id]}
                                 />
                                 {isEncryptable(database.backupEngine) && (
-                                    <EncryptionToggleButton
-                                        scope={{type: "database", id: database.id}}
-                                        enabled={database.encryption}
-                                        enforcedBy={props.encryptionEnforcedBy}
-                                        queryKey={["database-data", database.id]}
-                                    />
+                                    <>
+                                        <EncryptionToggleButton
+                                            scope={{type: "database", id: database.id}}
+                                            enabled={database.encryption}
+                                            enforcedBy={props.encryptionEnforcedBy}
+                                            queryKey={["database-data", database.id]}
+                                        />
+                                        <DownloadBackupKeyButton databaseId={database.id}/>
+                                    </>
                                 )}
                                 {/* A physical backup only restores as part of its chain: nothing to import. */}
                                 {database.dbms !== "docker-volume" && database.dbms !== "files" && database.backupEngine !== "physical" && (

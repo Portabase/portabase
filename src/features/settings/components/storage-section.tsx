@@ -27,15 +27,38 @@ import {
 } from "@/features/settings/actions/storage.action";
 import {toast} from "sonner";
 import {Switch} from "@/components/ui/switch";
-import {downloadMasterKeyAction} from "@/features/agents/actions/keys.action";
+import {
+    cancelMasterKeyRotationAction,
+    downloadBackupRootKeyAction,
+    downloadLegacyMasterKeyAction,
+    downloadMasterKeyAction,
+    requestMasterKeyRotationAction,
+} from "@/features/agents/actions/keys.action";
+import type {MasterKeyRotationState} from "@/utils/master-key-rotation.plan";
+import Link from "next/link";
+import {Button} from "@/components/ui/button";
 
 export type SettingsStorageSectionProps = {
     settings: Setting;
     storageChannels: StorageChannelWith[];
+    rotation: MasterKeyRotationState;
 };
 
-export const SettingsStorageSection = ({settings, storageChannels}: SettingsStorageSectionProps) => {
+export const SettingsStorageSection = ({settings, storageChannels, rotation}: SettingsStorageSectionProps) => {
     const router = useRouter();
+
+    const rotationMutation = useMutation({
+        mutationFn: async (request: boolean) => {
+            const result = await (request ? requestMasterKeyRotationAction() : cancelMasterKeyRotationAction());
+            const inner = result?.data;
+            if (result?.serverError || !inner?.success) {
+                toast.error(result?.serverError ?? inner?.message ?? "Request failed");
+                return;
+            }
+            toast.success(inner.message);
+            router.refresh();
+        },
+    });
 
     const form = useZodForm({
         schema: DefaultStorageSchema,
@@ -61,8 +84,8 @@ export const SettingsStorageSection = ({settings, storageChannels}: SettingsStor
     });
 
 
-    const handleDownload = async () => {
-        const result = await downloadMasterKeyAction();
+    const handleDownload = async (download: typeof downloadMasterKeyAction, fileName: string) => {
+        const result = await download();
         const inner = result?.data;
 
         if (result?.serverError || !inner?.success) {
@@ -82,7 +105,7 @@ export const SettingsStorageSection = ({settings, storageChannels}: SettingsStor
         const url = window.URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = url;
-        a.download = "master_key.bin";
+        a.download = fileName;
         document.body.appendChild(a);
         a.click();
         a.remove();
@@ -165,12 +188,63 @@ export const SettingsStorageSection = ({settings, storageChannels}: SettingsStor
                     <span className="text-sm font-medium ">
                         Download instance <button
                         type="button"
-                        onClick={handleDownload}
+                        onClick={() => handleDownload(downloadMasterKeyAction, "master_key.bin")}
                         className="text-sm hover:text-muted-foreground underline underline-offset-4 transition-colors w-fit"
                     >
                         Master Key
                     </button>
                     </span>
+                    <span className="text-sm font-medium">
+                        Download instance <button
+                        type="button"
+                        onClick={() => handleDownload(downloadBackupRootKeyAction, "backup_root_key.bin")}
+                        className="hover:text-muted-foreground w-fit text-sm underline underline-offset-4 transition-colors"
+                    >
+                        Backup Root Key
+                    </button>
+                    </span>
+                    {rotation.hasLegacyKey && (
+                        <span className="text-sm font-medium">
+                            Download instance <button
+                            type="button"
+                            onClick={() => handleDownload(downloadLegacyMasterKeyAction, "legacy_master_key.bin")}
+                            className="hover:text-muted-foreground w-fit text-sm underline underline-offset-4 transition-colors"
+                        >
+                            Legacy Key
+                        </button>
+                        </span>
+                    )}
+                    <div className="flex flex-col gap-2 pt-2">
+                        {rotation.requested ? (
+                            <div className="flex items-center gap-3">
+                                <span className="text-sm">The master key will be rotated at the next restart.</span>
+                                <Button type="button" variant="outline" size="sm" disabled={rotationMutation.isPending} onClick={() => rotationMutation.mutate(false)}>
+                                    Cancel
+                                </Button>
+                            </div>
+                        ) : (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                className="w-fit"
+                                disabled={rotation.legacyAgents.length > 0 || rotationMutation.isPending}
+                                onClick={() => rotationMutation.mutate(true)}
+                            >
+                                Rotate master key
+                            </Button>
+                        )}
+                        {!rotation.requested && rotation.legacyAgents.length > 0 && (
+                            <div className="text-muted-foreground text-sm">
+                                Legacy agents to regenerate first:{" "}
+                                {rotation.legacyAgents.map((agent, index) => (
+                                    <span key={agent.id}>
+                                        {index > 0 && ", "}
+                                        <Link href={`/dashboard/agents/${agent.id}`} className="underline underline-offset-4">{agent.name}</Link>
+                                    </span>
+                                ))}
+                            </div>
+                        )}
+                    </div>
                     <span className="text-sm text-muted-foreground">
                         Learn how to decrypt your backups in the{" "}
                         <a

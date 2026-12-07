@@ -38,12 +38,13 @@ import {useNow} from "@/hooks/use-now";
 import {getDbmsFilter, livenessFilter, projectStateFilter} from "@/components/common/filters/presets";
 
 type AgentContentPageProps = {
-    edgeKey: string;
+    edgeKey: string | null;
+    canRegenerateKey?: boolean;
     agent: AgentWithDatabases
     canDeleteDatabases?: boolean
 }
 
-export const AgentContentPage = ({edgeKey, agent: initialAgent, canDeleteDatabases = false}: AgentContentPageProps) => {
+export const AgentContentPage = ({edgeKey, agent: initialAgent, canDeleteDatabases = false, canRegenerateKey = false}: AgentContentPageProps) => {
     const now = useNow();
 
     const {data} = useQuery({
@@ -106,6 +107,7 @@ export const AgentContentPage = ({edgeKey, agent: initialAgent, canDeleteDatabas
                 <HealthCheckGraph logs={agentHealthLogs}/>
             )}
 
+            {(edgeKey || canRegenerateKey) && (
             <div className="space-y-6">
                 <Accordion type="single" collapsible defaultValue={!agent.lastContact ? "registration" : undefined}>
                     <AccordionItem value="registration"
@@ -127,12 +129,16 @@ export const AgentContentPage = ({edgeKey, agent: initialAgent, canDeleteDatabas
                                 <AgentCardKey
                                     edgeKey={edgeKey}
                                     agentName={agent.name}
+                                    agentId={agent.id}
+                                    agentVersion={agent.version}
+                                    canRegenerate={canRegenerateKey}
                                 />
                             </div>
                         </AccordionContent>
                     </AccordionItem>
                 </Accordion>
             </div>
+            )}
 
             <div className="space-y-6">
                 <div className="flex items-center justify-between px-1">

@@ -11,6 +11,7 @@ export async function getOrganizationAgents(organizationId: string) {
       id: agent.id,
       name: agent.name,
       organizationId: agent.organizationId,
+      keyGeneration: agent.keyGeneration,
       slug: agent.slug,
       healthErrorCount: agent.healthErrorCount,
       description: agent.description,

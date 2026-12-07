@@ -17,3 +17,20 @@ export function localStorageCredential(masterKey: Buffer): {user: string; pass: 
 export function localStorageRoot(privatePath: string): string {
     return path.resolve(privatePath, "uploads");
 }
+
+const STORAGE_PATH = /^\/storage\/(restic|sync)\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(\/.*)?$/i;
+
+export function parseStoragePath(uri: string): {kind: "restic" | "sync"; generatedId: string} | null {
+    const match = STORAGE_PATH.exec(uri.split("?")[0]);
+    if (!match) return null;
+    for (const segment of (match[3] ?? "").split("/")) {
+        let decoded: string;
+        try {
+            decoded = decodeURIComponent(segment);
+        } catch {
+            return null;
+        }
+        if (decoded === "." || decoded === ".." || /[/\\\0]/.test(decoded)) return null;
+    }
+    return {kind: match[1] as "restic" | "sync", generatedId: match[2].toLowerCase()};
+}

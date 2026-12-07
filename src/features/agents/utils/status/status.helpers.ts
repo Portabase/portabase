@@ -10,7 +10,9 @@ import {withUpdatedAt} from "@/db/utils";
 import {Setting} from "@/db/schema/01_setting";
 import {logger} from "@/lib/logger";
 import {isUUID} from "@/utils/text";
-import {getMasterServerKeyContent} from "@/features/agents/utils/keys.server";
+import {getAgentKey, getCredentialKeyring} from "@/features/agents/utils/keys.server";
+import type {CredentialKeyring} from "@/features/database/utils/credential-cipher";
+import {applyBackupKeys} from "./backup-keys.helpers";
 import {getDatabaseStorageChannels, PingDatabaseStorageChannels} from "./storage-channels.helpers";
 import {applyStorageEncryption} from "./storage-encryption.helpers";
 import {applyConfigEncryption} from "./config-encryption.helpers";
@@ -25,11 +27,13 @@ const log = logger.child({module: "api/agent/status/helpers"});
 export async function handleDatabases(body: Body, agent: Agent, lastContact: Date, settings: Setting) {
     const databasesResponse = [];
 
-    let masterKey: Buffer | null = null;
+    let keyring: CredentialKeyring | null = null;
+    let agentKey: Buffer | null = null;
     try {
-        masterKey = await getMasterServerKeyContent();
+        keyring = await getCredentialKeyring();
+        agentKey = await getAgentKey(agent);
     } catch {
-        log.error({name: "handleDatabases"}, "Master key unavailable; storages withheld");
+        log.error({name: "handleDatabases"}, "Master or agent key unavailable; storages withheld");
     }
 
     const isPhysicalUnsupported = (database: DatabaseWith) => database.backupEngine === "physical" && !agentSupportsPhysical(body.version);
@@ -160,8 +164,9 @@ export async function handleDatabases(body: Body, agent: Agent, lastContact: Dat
                 const storages = await getDatabaseStorageChannels(databaseCreated.id)
 
                 const entry = formatDatabase(databaseCreated, backupAction, restoreAction, urlBackup, storages, null, null, databaseCreated.backupPolicy ?? null);
-                applyStorageEncryption(entry, body.version, masterKey, agent.id);
-                applyConfigEncryption(entry, body.version, masterKey, agent.id);
+                applyStorageEncryption(entry, body.version, agentKey, agent.id);
+                applyConfigEncryption(entry, body.version, keyring, agentKey, agent.id);
+                await applyBackupKeys(entry, body.version, agent, agentKey, entry.generatedId);
                 databasesResponse.push(entry);
             }
         } else {
@@ -251,7 +256,7 @@ export async function handleDatabases(body: Body, agent: Agent, lastContact: Dat
                 }
             }
 
-            const restore = await prepareRestoration(databaseUpdated.id, body.version, masterKey);
+            const restore = await prepareRestoration(databaseUpdated.id, agent, body.version, agentKey);
             if (restore) {
                 restoreAction = true
                 urlBackup = restore.file
@@ -267,8 +272,9 @@ export async function handleDatabases(body: Body, agent: Agent, lastContact: Dat
             const storages = await getDatabaseStorageChannels(databaseUpdated.id)
             const entry = formatDatabase(databaseWithProject, backupAction, restoreAction, urlBackup, storages, urlMeta, backupSize, methodConflict ? null : resolvedCron);
             if (enginePayload) Object.assign(entry.data.restore, enginePayload);
-            applyStorageEncryption(entry, body.version, masterKey, agent.id);
-            applyConfigEncryption(entry, body.version, masterKey, agent.id);
+            applyStorageEncryption(entry, body.version, agentKey, agent.id);
+            applyConfigEncryption(entry, body.version, keyring, agentKey, agent.id);
+            await applyBackupKeys(entry, body.version, agent, agentKey, entry.generatedId);
             databasesResponse.push(entry);
         }
     }
@@ -291,8 +297,9 @@ export async function handleDatabases(body: Body, agent: Agent, lastContact: Dat
             const storages = await getDatabaseStorageChannels(dashDb.id);
             const resolvedCron = resolveBackupCron(dashDb as DatabaseWith);
             const entry = formatDatabase(dashDb, false, false, null, storages, null, null, resolvedCron);
-            applyStorageEncryption(entry, body.version, masterKey, agent.id);
-            applyConfigEncryption(entry, body.version, masterKey, agent.id);
+            applyStorageEncryption(entry, body.version, agentKey, agent.id);
+            applyConfigEncryption(entry, body.version, keyring, agentKey, agent.id);
+            await applyBackupKeys(entry, body.version, agent, agentKey, entry.generatedId);
             databasesResponse.push(entry);
         }
     }

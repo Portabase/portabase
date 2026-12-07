@@ -4,7 +4,10 @@ import { createGunzip, createGzip } from "node:zlib";
 import * as tar from "tar-stream";
 import { getArchiveEntryMatcher, getFileExtension } from "@/utils/common";
 import { logger } from "@/lib/logger";
-import { getMasterServerKeyContent } from "@/features/agents/utils/keys.server";
+import { getDatabaseBackupKey, resolveKeyRef } from "@/features/agents/utils/keys.server";
+import { formatEncryptionKey, importKeyCandidates } from "@/utils/status-crypto";
+import { headerKid, reencryptBuffer } from "@/lib/backup-crypto/stream";
+import type { Agent } from "@/db/schema/08_agent";
 
 const log = logger.child({ module: "features/database/archive-inspect" });
 
@@ -14,6 +17,8 @@ export type InspectResult = {
   kind: UploadKind;
   storeExtension: string;
   innerName?: string;
+  encryptionKey?: string | null;
+  rewritten?: Buffer;
 };
 
 export class InvalidUploadError extends Error {
@@ -42,7 +47,7 @@ function isEncrypted(buffer: Buffer): boolean {
   return buffer.subarray(0, ENCRYPTED_HEADER_PREFIX.length).equals(ENCRYPTED_HEADER_PREFIX);
 }
 
-function decryptFirstChunk(buffer: Buffer, masterKey: Buffer): Buffer {
+function decryptFirstChunk(buffer: Buffer, key: Buffer): Buffer | null {
   const headerEnd = buffer.indexOf(0x0a);
   let baseNonce: unknown;
   try {
@@ -63,12 +68,12 @@ function decryptFirstChunk(buffer: Buffer, masterKey: Buffer): Buffer {
   }
 
   const nonce = Buffer.concat([Buffer.from(baseNonce), Buffer.alloc(4)]);
-  const decipher = createDecipheriv("aes-256-gcm", masterKey, nonce);
+  const decipher = createDecipheriv("aes-256-gcm", key, nonce);
   decipher.setAuthTag(chunk.subarray(chunk.length - GCM_TAG_BYTES));
   try {
     return Buffer.concat([decipher.update(chunk.subarray(0, chunk.length - GCM_TAG_BYTES)), decipher.final()]);
   } catch {
-    throw new InvalidUploadError("Encrypted backup is corrupted or was encrypted with another instance's master key.");
+    return null;
   }
 }
 
@@ -120,16 +125,33 @@ export async function inspectUpload(
   buffer: Buffer,
   dbms: string,
   fileName: string,
+  agent: Pick<Agent, "id" | "keyGeneration"> | null,
+  generatedId: string | null,
 ): Promise<InspectResult> {
   log.info({ dbms, size: buffer.length }, "Inspecting uploaded backup");
 
   if (isEncrypted(buffer)) {
-    const firstChunk = decryptFirstChunk(buffer, await getMasterServerKeyContent());
-    if (!isGzip(firstChunk)) {
-      throw new InvalidUploadError("Encrypted backup does not contain a tar.gz archive.");
+    for (const ref of importKeyCandidates(headerKid(buffer), agent, generatedId)) {
+      const key = await resolveKeyRef(ref);
+      const firstChunk = decryptFirstChunk(buffer, key);
+      if (!firstChunk) continue;
+      if (!isGzip(firstChunk)) {
+        throw new InvalidUploadError("Encrypted backup does not contain a tar.gz archive.");
+      }
+      if (ref.type === "master" && agent && agent.keyGeneration >= 1 && generatedId) {
+        log.info({ dbms }, "Legacy encrypted backup re-encrypted to the database backup key");
+        const kid = `db:${generatedId}`;
+        return {
+          kind: "encrypted",
+          storeExtension: ".tar.gz.enc",
+          encryptionKey: kid,
+          rewritten: reencryptBuffer(buffer, key, await getDatabaseBackupKey(generatedId), kid),
+        };
+      }
+      log.info({ dbms }, "Encrypted tar.gz backup detected, storing as is");
+      return { kind: "encrypted", storeExtension: ".tar.gz.enc", encryptionKey: formatEncryptionKey(ref) };
     }
-    log.info({ dbms }, "Encrypted tar.gz backup detected, storing as is");
-    return { kind: "encrypted", storeExtension: ".tar.gz.enc" };
+    throw new InvalidUploadError("Encrypted with another key: decrypt it with the CLI, then import the plain archive.");
   }
 
   if (!isGzip(buffer)) {

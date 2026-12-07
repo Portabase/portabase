@@ -3,6 +3,8 @@
  */
 export const MIN_DATABASE_CONFIG_AGENT_VERSION = "1.19.0";
 
+export const MIN_AGENT_VERSION_BACKUP_KEY = "1.29.0";
+
 type Semver = { major: number; minor: number; patch: number };
 
 function parse(version: string): Semver | null {
