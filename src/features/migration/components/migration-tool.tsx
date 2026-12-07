@@ -95,17 +95,21 @@ export const MigrationTool = ({projects}: MigrationToolProps) => {
             if (selectedBackups.length === 0 || !targetDatabase) return
             setMigrationStatus("migrating")
 
-            const result = await migrationAction({
-                targetDatabaseId: targetDatabase?.id,
-                backupIds: selectedBackups.map((backup) => backup.id)
-            })
-            const inner = result?.data;
-            if (inner?.success) {
-                toast.success(inner.actionSuccess?.message);
-                handleReset()
-                router.refresh();
-            } else {
-                toast.error(inner?.actionError?.message);
+            try {
+                const result = await migrationAction({
+                    targetDatabaseId: targetDatabase?.id,
+                    backupIds: selectedBackups.map((backup) => backup.id)
+                })
+                const inner = result?.data;
+                if (inner?.success) {
+                    toast.success(inner.actionSuccess?.message);
+                    handleReset()
+                    router.refresh();
+                } else {
+                    toast.error(inner?.actionError?.message ?? result?.serverError ?? "Migration failed.");
+                }
+            } finally {
+                setMigrationStatus("idle")
             }
         },
     });
