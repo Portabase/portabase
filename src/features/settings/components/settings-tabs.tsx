@@ -10,16 +10,18 @@ import { StorageChannelWith } from "@/db/schema/12_storage-channel";
 import {AlarmClock, AlertTriangle, MailboxIcon, Save} from "lucide-react";
 import { SettingsNotificationSection } from "@/features/settings/components/notification-section";
 import { NotificationChannelWith } from "@/db/schema/09_notification-channel";
+import type { MasterKeyRotationState } from "@/utils/master-key-rotation.plan";
 import {useAcl} from "@/lib/acl/acl-context";
 import {Alert, AlertDescription} from "@/components/ui/alert";
 
 export type SettingsTabsProps = {
     settings: Setting;
     storageChannels: StorageChannelWith[];
+    rotation: MasterKeyRotationState;
     notificationChannels: NotificationChannelWith[];
 };
 
-export const SettingsTabs = ({ settings, storageChannels, notificationChannels }: SettingsTabsProps) => {
+export const SettingsTabs = ({ settings, storageChannels, notificationChannels, rotation }: SettingsTabsProps) => {
     const {isDemoEnabled} = useAcl();
 
     const router = useRouter();
@@ -47,7 +49,7 @@ export const SettingsTabs = ({ settings, storageChannels, notificationChannels }
             name: "Storage",
             value: "storage",
             icon: Save,
-            content: <SettingsStorageSection storageChannels={storageChannels} settings={settings} />,
+            content: <SettingsStorageSection storageChannels={storageChannels} settings={settings} rotation={rotation} />,
         },
         {
             name: "Notification",

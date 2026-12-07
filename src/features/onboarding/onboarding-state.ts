@@ -27,6 +27,8 @@ import type {
 import { getOAuthProviders } from "@/lib/auth/oauth";
 import { getOidcProviders } from "@/lib/auth/oidc";
 import { generateEdgeKey } from "@/utils/edge_key";
+import { canViewEdgeKey } from "@/features/agents/utils/edge-key-access";
+import { computeSystemPermissions } from "@/lib/acl/system-acl";
 import { getServerUrl } from "@/utils/get-server-url";
 
 export type ResolvedOnboardingState =
@@ -128,7 +130,9 @@ export async function resolveOnboardingState(): Promise<ResolvedOnboardingState>
     (agents ?? []).map(async (a) => ({
       id: a.id,
       name: a.name,
-      edgeKey: await generateEdgeKey(getServerUrl(), a.id),
+      edgeKey: canViewEdgeKey(computeSystemPermissions(user), a, a.organizationId === org.id)
+        ? await generateEdgeKey(getServerUrl(), a)
+        : undefined,
       connected: !!a.lastContact,
     })),
   );

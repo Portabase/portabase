@@ -8,6 +8,7 @@ import { eventEmitter } from "@/lib/event";
 import { logger } from "@/lib/logger";
 import { isSnapshotId } from "@/lib/restic/repo";
 import { isReplica, type BackupEngine } from "@/features/database/utils/backup-method";
+import { uploadEncryptionKey } from "@/utils/status-crypto";
 import {
   snapshotStatsSchema,
   syncStatsSchema,
@@ -25,6 +26,7 @@ export type Body = {
   size: number;
   backupId: string;
   stats?: unknown;
+  encryptionKey?: string;
 };
 
 async function runStats(
@@ -128,6 +130,7 @@ export const PATCH = withAgentCheck(
             path: filePath,
             size: fileSize,
             stats,
+            encryptionKey: uploadEncryptionKey(filePath, body.encryptionKey, generatedId, agent),
           }),
         )
         .where(
