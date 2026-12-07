@@ -14,6 +14,7 @@ import {assertCanManageOrganization} from "@/lib/acl/organization-guard";
 import {withUpdatedAt} from "@/db/utils";
 import {logger} from "@/lib/logger";
 import {clearLocalStorageAuth} from "@/lib/local-storage/agent-auth";
+import {getOrganization} from "@/lib/auth/auth";
 
 const log = logger.child({module: "agents/actions"});
 
@@ -99,7 +100,7 @@ export const updateAgentAction = userAction
         };
     });
 
-export const getAgentAction = userAction.inputSchema(z.string()).action(async ({parsedInput}) => {
+export const getAgentAction = userAction.inputSchema(z.string()).action(async ({parsedInput, ctx}) => {
     const agent = await db.query.agent.findFirst({
         where: eq(drizzleDb.schemas.agent.id, parsedInput),
         with: {
@@ -110,6 +111,18 @@ export const getAgentAction = userAction.inputSchema(z.string()).action(async ({
     });
 
     if (agent) {
+        const organization = await getOrganization({});
+        const linked = !!organization && (
+            agent.organizationId === organization.id ||
+            !!await db.query.organizationAgent.findFirst({
+                where: and(
+                    eq(drizzleDb.schemas.organizationAgent.agentId, agent.id),
+                    eq(drizzleDb.schemas.organizationAgent.organizationId, organization.id),
+                ),
+                columns: {agentId: true},
+            })
+        );
+        await assertCanManageOrganization(ctx.user, linked ? organization?.id : null, "canManageAgents");
         agent.databases = maskDatabasesSecretsForClient(agent.databases);
     }
 
