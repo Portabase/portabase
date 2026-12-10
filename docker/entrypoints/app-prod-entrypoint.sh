@@ -1,6 +1,5 @@
 #!/bin/bash
 
-# POSIX sh: the image runs this script with `sh` (dash), not bash.
 for file_var in $(env | sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*_FILE\)=.*/\1/p'); do
     [ "$file_var" = "SSL_CERT_FILE" ] && continue
     var="${file_var%_FILE}"
