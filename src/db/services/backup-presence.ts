@@ -87,11 +87,18 @@ async function applyPresence(
     now,
     errorMessage,
   );
-  await db
+  const updated = await db
     .update(drizzleDb.schemas.backupStorage)
     .set(update)
-    .where(eq(drizzleDb.schemas.backupStorage.id, row.id));
-  return { row, flip };
+    .where(
+      and(
+        eq(drizzleDb.schemas.backupStorage.id, row.id),
+        isNull(drizzleDb.schemas.backupStorage.deletedAt),
+        eligibleForPresenceCheck,
+      ),
+    )
+    .returning({ id: drizzleDb.schemas.backupStorage.id });
+  return { row, flip: updated.length > 0 ? flip : null };
 }
 
 async function checkOnePresence(row: DueRow, now: Date) {
