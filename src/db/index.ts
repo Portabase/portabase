@@ -11,7 +11,6 @@ import * as database from "./schema/07_database";
 import * as notificationChannel from "./schema/09_notification-channel";
 import * as organizationNotificationChannel from "./schema/09_notification-channel";
 import * as alertPolicy from "./schema/10_alert-policy";
-import * as notificationLog from "./schema/11_notification-log";
 import * as storageChannel from "./schema/12_storage-channel";
 import * as storagePolicy from "@/db/schema/13_storage-policy";
 import * as backupStorage from "@/db/schema/14_storage-backup";
@@ -56,7 +55,6 @@ export const schemas = {
     ...notificationChannel,
     ...organizationNotificationChannel,
     ...alertPolicy,
-    ...notificationLog,
     ...storageChannel,
     ...storagePolicy,
     ...backupStorage,

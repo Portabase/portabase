@@ -1,11 +1,8 @@
 import "server-only";
 
-import { and, count, desc, eq, gte, inArray, lte, type SQL } from "drizzle-orm";
-import {
-  NotificationLevel,
-  notificationLog,
-} from "@/db/schema/11_notification-log";
-import { notificationChannel } from "@/db/schema/09_notification-channel";
+import { and, count, desc, eq, gte, inArray, lte, sql, type SQL } from "drizzle-orm";
+import { auditEvent, type AuditEvent, type NotificationLevel } from "@/db/schema/18_audit-event";
+import { NOTIFICATION_CODES } from "@/features/audit/catalog";
 import { db } from "@/db";
 import { Json } from "drizzle-zod";
 
@@ -30,6 +27,35 @@ export type NotificationLogWithRelations = {
   } | null;
 };
 
+type Delivery = {
+  event?: string | null;
+  provider?: string;
+  title?: string;
+  message?: string;
+  payload?: Json | null;
+  policyId?: string | null;
+};
+
+export const notificationField = (field: keyof Delivery) => sql<string>`(${auditEvent.data}->'notification'->>${field})`;
+
+export const deliveriesOnly = inArray(auditEvent.code, [...NOTIFICATION_CODES]);
+
+function toNotificationLog(row: AuditEvent): NotificationLogWithRelations {
+  const delivery = ((row.data as { notification?: Delivery }).notification ?? {}) as Delivery;
+  return {
+    id: row.id,
+    title: delivery.title ?? "",
+    level: row.severity,
+    success: row.code === 8501,
+    error: ((row.data as { error?: string | null }).error) ?? null,
+    sentAt: row.occurredAt,
+    payload: delivery.payload ?? null,
+    content: { title: delivery.title ?? "", message: delivery.message ?? "" },
+    channel: { name: row.targetLabel ?? "", provider: delivery.provider ?? "" },
+    policy: { event: delivery.event ?? null },
+  };
+}
+
 export async function getNotificationHistory(filters?: {
   channelId?: string;
   policyId?: string;
@@ -43,64 +69,32 @@ export async function getNotificationHistory(filters?: {
   offset?: number;
   conditions?: SQL[];
 }): Promise<NotificationLogWithRelations[]> {
-  const where = [];
-  if (filters?.channelId)
-    where.push(eq(notificationLog.channelId, filters.channelId));
-  if (filters?.policyId)
-    where.push(eq(notificationLog.policyId, filters.policyId));
-  if (filters?.organizationId)
-    where.push(eq(notificationLog.organizationId, filters.organizationId));
-  if (filters?.organizationIds)
-    where.push(inArray(notificationLog.organizationId, filters.organizationIds));
-  if (filters?.level) where.push(eq(notificationLog.level, filters.level));
-  if (typeof filters?.success === "boolean")
-    where.push(eq(notificationLog.success, filters.success));
-  if (filters?.from) where.push(gte(notificationLog.sentAt, filters.from));
-  if (filters?.to) where.push(lte(notificationLog.sentAt, filters.to));
+  const where: (SQL | undefined)[] = [deliveriesOnly];
+  if (filters?.channelId) where.push(eq(auditEvent.targetId, filters.channelId));
+  if (filters?.policyId) where.push(eq(notificationField("policyId"), filters.policyId));
+  if (filters?.organizationId) where.push(eq(auditEvent.organizationId, filters.organizationId));
+  if (filters?.organizationIds) where.push(inArray(auditEvent.organizationId, filters.organizationIds));
+  if (filters?.level) where.push(eq(auditEvent.severity, filters.level));
+  if (typeof filters?.success === "boolean") where.push(eq(auditEvent.code, filters.success ? 8501 : 8502));
+  if (filters?.from) where.push(gte(auditEvent.occurredAt, filters.from));
+  if (filters?.to) where.push(lte(auditEvent.occurredAt, filters.to));
   if (filters?.conditions) where.push(...filters.conditions);
 
   const rows = await db
-    .select({
-      id: notificationLog.id,
-      title: notificationLog.title,
-      level: notificationLog.level,
-      success: notificationLog.success,
-      error: notificationLog.error,
-      sentAt: notificationLog.sentAt,
-      payload: notificationLog.payload,
-      content: {
-        title: notificationLog.title,
-        message: notificationLog.message,
-      },
-      channel: {
-        name: notificationLog.providerName,
-        provider: notificationLog.provider,
-      },
-      policy: {
-        event: notificationLog.event,
-      },
-    })
-    .from(notificationLog)
-    .leftJoin(
-      notificationChannel,
-      eq(notificationLog.channelId, notificationChannel.id),
-    )
-    // .leftJoin(alertPolicy, eq(notificationLog.policyId, alertPolicy.id))
+    .select()
+    .from(auditEvent)
     .where(and(...where))
-    .orderBy(desc(notificationLog.sentAt), desc(notificationLog.id))
+    .orderBy(desc(auditEvent.occurredAt), desc(auditEvent.id))
     .limit(filters?.limit || 100)
     .offset(filters?.offset ?? 0);
 
-  return rows.map((row) => ({
-    ...row,
-    payload: row.payload as Json,
-  }));
+  return rows.map(toNotificationLog);
 }
 
 export async function countNotificationHistory(conditions: SQL[]): Promise<number> {
   const [result] = await db
     .select({ count: count() })
-    .from(notificationLog)
-    .where(and(...conditions));
+    .from(auditEvent)
+    .where(and(deliveriesOnly, ...conditions));
   return result?.count ?? 0;
 }

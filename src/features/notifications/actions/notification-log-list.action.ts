@@ -1,9 +1,14 @@
 "use server";
-import type { SQL } from "drizzle-orm";
+import { sql, type SQL } from "drizzle-orm";
 import { systemAdminAction } from "@/lib/safe-actions/actions";
-import { notificationLog } from "@/db/schema/11_notification-log";
-import { countNotificationHistory, getNotificationHistory } from "@/db/services/notification-log";
-import { filterCondition } from "@/db/utils";
+import { inArray, not } from "drizzle-orm";
+import { auditEvent } from "@/db/schema/18_audit-event";
+import { countNotificationHistory, getNotificationHistory, notificationField } from "@/db/services/notification-log";
+
+function textCondition(expression: SQL, values: readonly string[] | undefined, operator: "is" | "is_not" | undefined): SQL | undefined {
+    if (!values || values.length === 0) return undefined;
+    return operator === "is_not" ? not(inArray(expression, [...values])) : inArray(expression, [...values]);
+}
 import { FetchNotificationLogsSchema } from "@/features/notifications/actions/notification-log-list.schema";
 
 export const fetchNotificationLogsAction = systemAdminAction
@@ -13,9 +18,9 @@ export const fetchNotificationLogsAction = systemAdminAction
         const { page, pageSize } = parsedInput;
 
         const conditions = [
-            filterCondition(notificationLog.success, parsedInput.status?.map((status) => status === "delivered"), parsedInput.statusOperator),
-            filterCondition(notificationLog.event, parsedInput.event, parsedInput.eventOperator),
-            filterCondition(notificationLog.provider, parsedInput.provider, parsedInput.providerOperator),
+            textCondition(sql`${auditEvent.code}::text`, parsedInput.status?.map((status) => status === "delivered" ? "8501" : "8502"), parsedInput.statusOperator),
+            textCondition(notificationField("event"), parsedInput.event, parsedInput.eventOperator),
+            textCondition(notificationField("provider"), parsedInput.provider, parsedInput.providerOperator),
         ].filter((condition): condition is SQL => condition !== undefined);
 
         const [data, total] = await Promise.all([

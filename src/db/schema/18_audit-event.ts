@@ -1,7 +1,7 @@
 import {date, index, integer, jsonb, pgEnum, pgTable, text, timestamp, uuid} from "drizzle-orm/pg-core";
 import {sql} from "drizzle-orm";
-import {levelEnum} from "@/db/schema/11_notification-log";
 
+export const levelEnum = pgEnum("level", ["critical", "warning", "info"]);
 export const auditOutcomeEnum = pgEnum("audit_outcome", ["started", "success", "failure", "denied", "interrupted"]);
 export const auditActorEnum = pgEnum("audit_actor", ["user", "api_key", "agent", "system", "anonymous"]);
 export const auditSourceEnum = pgEnum("audit_source", ["ui", "api", "mcp", "agent", "system"]);
@@ -48,3 +48,4 @@ export const auditSeal = pgTable("audit_seal", {
 export type AuditEvent = typeof auditEvent.$inferSelect;
 export type NewAuditEvent = typeof auditEvent.$inferInsert;
 export type AuditSeal = typeof auditSeal.$inferSelect;
+export type NotificationLevel = (typeof levelEnum.enumValues)[number];
