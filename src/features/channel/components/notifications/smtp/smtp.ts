@@ -1,6 +1,6 @@
 import "server-only";
 import { render } from "react-email";
-import nodemailer from "nodemailer";
+import { createTransporter } from "@/lib/email/helpers";
 import type { EventPayload, DispatchResult } from '@/features/notifications/types';
 import EmailNotification from "@/components/emails/email-notification";
 
@@ -8,21 +8,24 @@ export async function sendSmtp(
     config: {
         host: string;
         port: number;
-        secure: boolean;
-        user: string;
-        password: string;
+        secure?: boolean;
+        user?: string;
+        password?: string;
         from: string;
         to: string | string[];
+        allowSelfSigned?: boolean;
     },
     payload: EventPayload
 ): Promise<DispatchResult> {
 
-    const transporter = nodemailer.createTransport({
-        pool: true,
+    const transporter = createTransporter({
         host: config.host,
         port: config.port,
         secure: config.secure,
-        auth: { user: config.user, pass: config.password },
+        user: config.user,
+        pass: config.password,
+        from: config.from,
+        allowSelfSigned: config.allowSelfSigned,
     });
 
     await transporter.verify();

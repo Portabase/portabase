@@ -8,6 +8,7 @@ import {ActionError, systemAdminAction} from "@/lib/safe-actions/actions";
 import {withUpdatedAt} from "@/db/utils";
 import {getSettings} from "@/db/services/setting";
 import {sendEmail} from "@/lib/email";
+import {isSmtpConfigured} from "@/lib/email/helpers";
 import {render} from "react-email";
 import EmailSettingsTest from "@/components/emails/email-settings-test";
 
@@ -36,13 +37,13 @@ export const updateEmailSettingsAction = systemAdminAction
 
 export const sendTestEmailAction = systemAdminAction.action(async () => {
     const settings = await getSettings();
-    if (!settings?.smtpUser || !settings?.smtpFrom) {
+    if (!isSmtpConfigured(settings)) {
         throw new ActionError("SMTP is not configured");
     }
 
     try {
         const email = await sendEmail({
-            to: settings.smtpUser,
+            to: settings.smtpUser || settings.smtpFrom,
             subject: "Portabase",
             html: await render(EmailSettingsTest(), {}),
         });
