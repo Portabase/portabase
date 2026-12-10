@@ -105,6 +105,7 @@ export function getFileHeadersBasedOnDbms(
       break;
     case "db2":
       base = { "application/octet-stream": [".001"] };
+      break;
     case "supabase":
       base = {};
       break;
