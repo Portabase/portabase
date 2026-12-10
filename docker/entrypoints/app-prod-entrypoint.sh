@@ -1,5 +1,24 @@
 #!/bin/bash
 
+# POSIX sh: the image runs this script with `sh` (dash), not bash.
+for file_var in $(env | sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*_FILE\)=.*/\1/p'); do
+    [ "$file_var" = "SSL_CERT_FILE" ] && continue
+    var="${file_var%_FILE}"
+    eval "secret_file=\${$file_var}; current_value=\${$var:-}"
+    if [ -n "$current_value" ]; then
+        echo "[ERROR] Both $var and $file_var are set: keep only one" >&2
+        exit 1
+    fi
+    if [ ! -r "$secret_file" ]; then
+        echo "[ERROR] $file_var points to a file that cannot be read: $secret_file" >&2
+        exit 1
+    fi
+    secret_value=$(cat "$secret_file")
+    export "$var=$secret_value"
+    unset "$file_var"
+done
+unset secret_file current_value secret_value
+
 if [ -n "$TZ" ]; then
     echo "[INFO] Application timezone set to $TZ (environment only)"
     export TZ="$TZ"
