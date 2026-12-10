@@ -81,6 +81,7 @@ tusd \
     --base-path /tus/files/ \
     --upload-dir /data/private/uploads/tmp \
     --hooks-http http://127.0.0.1:3000/api/tus/hooks \
+    --hooks-enabled-events pre-finish \
     --port 1080 \
     --max-size "${TUSD_MAX_SIZE:-0}" \
     $TUSD_BEHIND_PROXY_FLAG &

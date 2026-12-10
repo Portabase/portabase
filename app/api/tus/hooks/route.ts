@@ -28,7 +28,7 @@ export async function POST(request: Request) {
 
         if (status === "success") {
             if (
-                body.Type === "post-receive" &&
+                body.Type === "pre-finish" &&
                 event.Upload.SizeIsDeferred === false &&
                 event.Upload.Offset === event.Upload.Size
             ) {
