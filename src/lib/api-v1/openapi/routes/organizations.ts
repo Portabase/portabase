@@ -153,7 +153,7 @@ export function registerOrganizationRoutes(registry: OpenAPIRegistry) {
         content: { "application/json": { schema: ErrorSchema } },
       },
       403: {
-        description: "Forbidden",
+        description: "Forbidden, or the default organization, which cannot be deleted",
         content: { "application/json": { schema: ErrorSchema } },
       },
       404: {

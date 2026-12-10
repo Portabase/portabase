@@ -46,6 +46,7 @@ import { apiKey } from "@better-auth/api-key";
 import { isSystemRole } from "@/lib/acl/role";
 import { hasUsers } from "@/db/services/user";
 import { randomUUID } from "crypto";
+import { DEFAULT_ORGANIZATION_SLUG, DEFAULT_ORGANIZATION_SLUG_LOCKED } from "@/features/organizations/constants";
 
 const log = logger.child({ module: "lib/auth" });
 
@@ -366,6 +367,19 @@ export const auth = betterAuth({
         owner: orgOwner,
         admin: orgAdmin,
         member: orgMember,
+      },
+      disableOrganizationDeletion: true,
+      organizationHooks: {
+        beforeUpdateOrganization: async ({ organization: data, member }) => {
+          if (data.slug === undefined || data.slug === DEFAULT_ORGANIZATION_SLUG) return;
+          const current = await db.query.organization.findFirst({
+            where: eq(drizzleDb.schemas.organization.id, member.organizationId),
+            columns: { slug: true },
+          });
+          if (current?.slug === DEFAULT_ORGANIZATION_SLUG) {
+            throw new APIError("BAD_REQUEST", { message: DEFAULT_ORGANIZATION_SLUG_LOCKED });
+          }
+        },
       },
     }),
     adminPlugin({
@@ -838,34 +852,6 @@ export const createOrganization = async (name: string, slug: string) => {
 
     throw {
       name: "AuthCreateOrganizationError",
-      message: errorMessage,
-      status,
-      cause: e,
-    };
-  }
-};
-
-export const deleteOrganization = async (organizationId: string) => {
-  try {
-    return await auth.api.deleteOrganization({
-      body: {
-        organizationId,
-      },
-      headers: await headers(),
-    });
-  } catch (e: any) {
-    const errorMessage =
-      e?.response?.data?.message || e?.message || "Unknown auth error";
-    const status = e?.response?.status || 500;
-
-    console.error("Auth API deleteOrganization error:", {
-      message: errorMessage,
-      status,
-      raw: e,
-    });
-
-    throw {
-      name: "AuthDeleteOrganizationError",
       message: errorMessage,
       status,
       cause: e,
