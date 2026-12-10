@@ -5,6 +5,14 @@ export type RestoreKey = {kind: "none"} | {kind: "send"; ref: KeyRef} | {kind: "
 
 const TOO_OLD = `Agent too old to restore this backup (needs ${MIN_AGENT_VERSION_BACKUP_KEY} or later).`;
 
+export function backupKeyFor(
+    agent: {id: string; keyGeneration: number; version: string | null},
+    generatedId: string,
+): KeyRef {
+    if (isAgentVersionAtLeast(agent.version ?? undefined, MIN_AGENT_VERSION_BACKUP_KEY)) return {type: "db", generatedId};
+    return agent.keyGeneration === 0 ? {type: "master"} : {type: "agent", agentId: agent.id, generation: agent.keyGeneration};
+}
+
 export function restoreKeyFor(
     row: {path: string | null; encryptionKey: string | null},
     backup: {migrated: boolean | null; imported: boolean | null},

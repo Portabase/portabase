@@ -127,7 +127,7 @@ class ByteQueue {
     }
 }
 
-export function reencryptStream(fromKey: Buffer, toKey: Buffer, kid: string): Transform {
+export function reencryptStream(fromKey: Buffer, toKey: Buffer, kid: string | null): Transform {
     const queue = new ByteQueue();
     const targetNonce = crypto.randomBytes(BASE_NONCE_BYTES);
     let source: Header | null = null;
@@ -141,7 +141,7 @@ export function reencryptStream(fromKey: Buffer, toKey: Buffer, kid: string): Tr
                 return;
             }
             source = parseHeader(queue.take(end + 1).subarray(0, end));
-            push(headerLine(source.chunkSize, targetNonce, kid));
+            push(headerLine(source.chunkSize, targetNonce, kid ?? undefined));
         }
         while (queue.length >= LENGTH_BYTES) {
             const length = checkedChunkLength(queue.peek(LENGTH_BYTES).readUInt32BE(0), source.chunkSize, index);
@@ -200,10 +200,10 @@ export function decryptBuffer(enc: Buffer, key: Buffer): Buffer {
     return Buffer.concat(parts);
 }
 
-export function reencryptBuffer(enc: Buffer, fromKey: Buffer, toKey: Buffer, kid: string): Buffer {
+export function reencryptBuffer(enc: Buffer, fromKey: Buffer, toKey: Buffer, kid: string | null): Buffer {
     const {header, body} = splitHeader(enc);
     const baseNonce = crypto.randomBytes(BASE_NONCE_BYTES);
-    const head = headerLine(header.chunkSize, baseNonce, kid);
+    const head = headerLine(header.chunkSize, baseNonce, kid ?? undefined);
     const out = Buffer.allocUnsafe(head.length + body.length);
     let written = head.copy(out);
     let offset = 0;

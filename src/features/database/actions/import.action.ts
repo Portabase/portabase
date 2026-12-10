@@ -66,7 +66,7 @@ export const uploadBackupAction = userAction
                 const agent = database.agentId
                     ? await db.query.agent.findFirst({
                         where: eq(drizzleDb.schemas.agent.id, database.agentId),
-                        columns: {id: true, keyGeneration: true},
+                        columns: {id: true, keyGeneration: true, version: true},
                     })
                     : undefined;
                 inspection = await inspectUpload(buffer, database.dbms, file.name, agent ?? null, database.agentDatabaseId);

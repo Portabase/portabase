@@ -4,7 +4,8 @@ import { createGunzip, createGzip } from "node:zlib";
 import * as tar from "tar-stream";
 import { getArchiveEntryMatcher, getFileExtension } from "@/utils/common";
 import { logger } from "@/lib/logger";
-import { getDatabaseBackupKey, resolveKeyRef } from "@/features/agents/utils/keys.server";
+import { resolveKeyRef } from "@/features/agents/utils/keys.server";
+import { backupKeyFor } from "@/features/agents/utils/restore-key";
 import { formatEncryptionKey, importKeyCandidates } from "@/utils/status-crypto";
 import { headerKid, reencryptBuffer } from "@/lib/backup-crypto/stream";
 import type { Agent } from "@/db/schema/08_agent";
@@ -125,7 +126,7 @@ export async function inspectUpload(
   buffer: Buffer,
   dbms: string,
   fileName: string,
-  agent: Pick<Agent, "id" | "keyGeneration"> | null,
+  agent: Pick<Agent, "id" | "keyGeneration" | "version"> | null,
   generatedId: string | null,
 ): Promise<InspectResult> {
   log.info({ dbms, size: buffer.length }, "Inspecting uploaded backup");
@@ -138,14 +139,15 @@ export async function inspectUpload(
       if (!isGzip(firstChunk)) {
         throw new InvalidUploadError("Encrypted backup does not contain a tar.gz archive.");
       }
-      if (ref.type === "master" && agent && agent.keyGeneration >= 1 && generatedId) {
-        log.info({ dbms }, "Legacy encrypted backup re-encrypted to the database backup key");
-        const kid = `db:${generatedId}`;
+      const target = agent && generatedId ? backupKeyFor(agent, generatedId) : null;
+      if (ref.type === "master" && target && target.type !== "master") {
+        log.info({ dbms, target: target.type }, "Legacy encrypted backup re-encrypted to the target key");
+        const kid = formatEncryptionKey(target);
         return {
           kind: "encrypted",
           storeExtension: ".tar.gz.enc",
           encryptionKey: kid,
-          rewritten: reencryptBuffer(buffer, key, await getDatabaseBackupKey(generatedId), kid),
+          rewritten: reencryptBuffer(buffer, key, await resolveKeyRef(target), target.type === "db" ? kid : null),
         };
       }
       log.info({ dbms }, "Encrypted tar.gz backup detected, storing as is");
