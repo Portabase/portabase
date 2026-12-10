@@ -269,7 +269,9 @@ export const migrationAction = userAction.inputSchema(
             return {
                 success: false,
                 actionError: {
-                    message: "Migration completed with errors",
+                    message: failedIds.size > 0
+                        ? `${failedIds.size} of ${backups.length} backup(s) could not be copied; they are marked as failed on the target database.`
+                        : "Migration completed with errors",
                     status: 500,
                 },
             };
@@ -279,7 +281,7 @@ export const migrationAction = userAction.inputSchema(
             success: true,
             value: {},
             actionSuccess: {
-                message: `${backups.length} backup(s) migrated.`,
+                message: `${backups.length} backup(s) copied to the target database. Restore them from its backup list.`,
                 messageParams: {},
             },
         };

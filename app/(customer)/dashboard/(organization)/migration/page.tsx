@@ -60,7 +60,7 @@ export default async function RoutePage(props: PageParams<{}>) {
                     Database Migration
                 </PageTitle>
                 <p className="text-sm text-muted-foreground">
-                    Import backups from a source project into your target database
+                    Copy backups from a source project to a target database. They become restore points of that database: restore one from its backup list.
                 </p>
             </PageHeader>
             <PageContent>

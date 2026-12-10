@@ -102,7 +102,10 @@ export const MigrationTool = ({projects}: MigrationToolProps) => {
                 })
                 const inner = result?.data;
                 if (inner?.success) {
-                    toast.success(inner.actionSuccess?.message);
+                    const targetUrl = `/dashboard/projects/${targetDatabase.projectId}/database/${targetDatabase.id}`;
+                    toast.success(inner.actionSuccess?.message, {
+                        action: {label: "Open database", onClick: () => router.push(targetUrl)},
+                    });
                     handleReset()
                     router.refresh();
                 } else {
