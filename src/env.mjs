@@ -163,6 +163,7 @@ export const env = createEnv({
     },
     runtimeEnv: {
         NEXT_PUBLIC_PROJECT_VERSION: version || "Unknown Version",
+        NODE_ENV: process.env.NODE_ENV,
         LOG_LEVEL: process.env.LOG_LEVEL,
 
         PROJECT_NAME: process.env.PROJECT_NAME,
@@ -182,6 +183,7 @@ export const env = createEnv({
         SMTP_SECURE: process.env.SMTP_SECURE,
 
         RETENTION_CRON: process.env.RETENTION_CRON,
+        HEALTHCHECK_CRON: process.env.HEALTHCHECK_CRON,
         CLEANING_HEALTHCHECK_LOGS_CRON: process.env.CLEANING_HEALTHCHECK_LOGS_CRON,
         BACKUP_PRESENCE_CRON: process.env.BACKUP_PRESENCE_CRON,
         BACKUP_PRESENCE_STALE_HOURS: process.env.BACKUP_PRESENCE_STALE_HOURS,
@@ -225,6 +227,7 @@ export const env = createEnv({
         AUTH_SOCIAL_ICON: process.env.AUTH_SOCIAL_ICON,
         AUTH_SOCIAL_CLIENT: process.env.AUTH_SOCIAL_CLIENT,
         AUTH_SOCIAL_SECRET: process.env.AUTH_SOCIAL_SECRET,
+        AUTH_SOCIAL_APPLE_APP_BUNDLE_IDENTIFIER: process.env.AUTH_SOCIAL_APPLE_APP_BUNDLE_IDENTIFIER,
 
         ALLOWED_GROUP: process.env.ALLOWED_GROUP,
 
@@ -247,6 +250,7 @@ export const env = createEnv({
         AUTH_DEFAULT_USER_NAME: process.env.AUTH_DEFAULT_USER_NAME,
         AUTH_DEFAULT_USER: process.env.AUTH_DEFAULT_USER,
         AUTH_DEFAULT_PASSWORD: process.env.AUTH_DEFAULT_PASSWORD,
+        AUTH_DEFAULT_ROLE: process.env.AUTH_DEFAULT_ROLE,
 
         OPENAPI_ENABLED: process.env.OPENAPI_ENABLED,
         API_ENABLED: process.env.API_ENABLED,
