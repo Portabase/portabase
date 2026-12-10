@@ -28,7 +28,7 @@ export async function POST(request: Request) {
 
         if (status === "success") {
             if (
-                body.Type === "pre-finish" &&
+                (body.Type === "pre-finish" || body.Type === "post-receive") &&
                 event.Upload.SizeIsDeferred === false &&
                 event.Upload.Offset === event.Upload.Size
             ) {
@@ -93,6 +93,7 @@ export async function POST(request: Request) {
                 }
 
                 if (fs.existsSync(newFilePath)) {
+                    if (!fs.existsSync(oldFilePath)) return NextResponse.json({});
                     log.warn({filePath}, "Rejected overwrite of existing backup file in TUS hook");
                     return NextResponse.json({error: "File already exists"}, {status: 409});
                 }
