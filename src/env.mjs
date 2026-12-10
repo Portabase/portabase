@@ -39,6 +39,10 @@ export const env = createEnv({
             .enum(["true", "false"])
             .default("true")
             .transform((val) => val === "true"),
+        SMTP_ALLOW_SELF_SIGNED: z
+            .enum(["true", "false"])
+            .default("false")
+            .transform((val) => val === "true"),
 
         AUTH_GOOGLE_ID: z.string().optional(),
         AUTH_GOOGLE_SECRET: z.string().optional(),
@@ -181,6 +185,7 @@ export const env = createEnv({
         SMTP_PORT: process.env.SMTP_PORT,
         SMTP_USER: process.env.SMTP_USER,
         SMTP_SECURE: process.env.SMTP_SECURE,
+        SMTP_ALLOW_SELF_SIGNED: process.env.SMTP_ALLOW_SELF_SIGNED,
 
         RETENTION_CRON: process.env.RETENTION_CRON,
         HEALTHCHECK_CRON: process.env.HEALTHCHECK_CRON,
