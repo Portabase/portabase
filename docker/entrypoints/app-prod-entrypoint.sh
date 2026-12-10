@@ -1,5 +1,20 @@
 #!/bin/bash
 
+for file_var in $(compgen -e | grep '_FILE$'); do
+    [ "$file_var" = "SSL_CERT_FILE" ] && continue
+    var="${file_var%_FILE}"
+    if [ -n "${!var}" ]; then
+        echo "[ERROR] Both $var and $file_var are set: keep only one" >&2
+        exit 1
+    fi
+    if [ ! -r "${!file_var}" ]; then
+        echo "[ERROR] $file_var points to a file that cannot be read: ${!file_var}" >&2
+        exit 1
+    fi
+    export "$var=$(cat "${!file_var}")"
+    unset "$file_var"
+done
+
 if [ -n "$TZ" ]; then
     echo "[INFO] Application timezone set to $TZ (environment only)"
     export TZ="$TZ"
