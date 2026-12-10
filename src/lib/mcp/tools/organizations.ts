@@ -55,7 +55,7 @@ export function registerOrganizationTools(server: McpServer, apiKey: string) {
 
   server.tool(
     "delete_organization",
-    "Delete an organization. Fails if it still has projects.",
+    "Delete an organization. Fails if it is the default organization or still has projects.",
     { id: z.uuid().describe("Organization ID") },
     async ({ id }) => {
       const result = await apiV1Fetch(

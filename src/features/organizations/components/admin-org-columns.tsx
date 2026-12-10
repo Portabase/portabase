@@ -1,6 +1,7 @@
 "use client";
 import type {AppColumnDef as ColumnDef} from "@/components/common/table-features";
 import {ButtonDeleteOrganization} from "@/features/organizations/components/admin-organization-delete-button";
+import {DEFAULT_ORGANIZATION_SLUG} from "@/features/organizations/constants";
 import Link from "next/link";
 import {Settings} from "lucide-react";
 import {buttonVariants} from "@/components/ui/button";
@@ -31,7 +32,9 @@ export function organizationsListColumns(): ColumnDef<OrganizationWithMembers>[]
             cell: ({row}) => {
                 return (
                     <div className="flex items-center gap-3">
-                        <ButtonDeleteOrganization organisationId={row.original.id}/>
+                        {row.original.slug !== DEFAULT_ORGANIZATION_SLUG && (
+                            <ButtonDeleteOrganization organisationId={row.original.id}/>
+                        )}
                         <Link className={buttonVariants({variant: "outline"})}
                               href={`organizations/${row.original.id}`}>
                             <Settings/>

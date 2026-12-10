@@ -13,6 +13,11 @@ import * as drizzleDb from "@/db";
 import {getUserOrganization} from "@/db/services/organization";
 import {organizationHasProjects} from "@/lib/api-v1/services/organizations";
 import {assertCanManageOrganization} from "@/lib/acl/organization-guard";
+import {
+    DEFAULT_ORGANIZATION_DELETE_REFUSED,
+    DEFAULT_ORGANIZATION_SLUG,
+    DEFAULT_ORGANIZATION_SLUG_LOCKED,
+} from "@/features/organizations/constants";
 
 export const getMyOrganizationAction = userAction.inputSchema(z.object({})).action(async ({ctx}): Promise<ServerActionResult<Organization>> => {
     const org = await getUserOrganization(ctx.user.id);
@@ -101,6 +106,16 @@ export const updateOrganizationAction = userAction
                     },
                 };
             }
+            if (organization.slug === DEFAULT_ORGANIZATION_SLUG && parsedInput.data.slug !== DEFAULT_ORGANIZATION_SLUG) {
+                return {
+                    success: false,
+                    actionError: {
+                        message: DEFAULT_ORGANIZATION_SLUG_LOCKED,
+                        status: 400,
+                        cause: "bad_request",
+                    },
+                };
+            }
             if (newUserList !== undefined) {
                 const existingItemIds = organization.members
                     .filter((member) => member.userId !== ctx.user.id)
@@ -163,6 +178,13 @@ class OrganizationNotFoundError extends Error {
     }
 }
 
+class DefaultOrganizationError extends Error {
+    constructor() {
+        super(DEFAULT_ORGANIZATION_DELETE_REFUSED);
+        this.name = "DefaultOrganizationError";
+    }
+}
+
 class OrganizationHasProjectsError extends Error {
     constructor() {
         super("Your organization has some projects associated with it. Please delete them before deleting the organization.");
@@ -178,6 +200,10 @@ export async function deleteOrganizationService(organizationId: string): Promise
 
     if (!organization) {
         throw new OrganizationNotFoundError(organizationId);
+    }
+
+    if (organization.slug === DEFAULT_ORGANIZATION_SLUG) {
+        throw new DefaultOrganizationError();
     }
 
     if (await organizationHasProjects(organizationId)) {
@@ -242,6 +268,16 @@ export const deleteOrganizationAction = userAction.inputSchema(
                 },
             };
         } catch (error) {
+            if (error instanceof DefaultOrganizationError) {
+                return {
+                    success: false,
+                    actionError: {
+                        message: error.message,
+                        status: 403,
+                        cause: "forbidden",
+                    },
+                };
+            }
             if (error instanceof OrganizationHasProjectsError) {
                 return {
                     success: false,
