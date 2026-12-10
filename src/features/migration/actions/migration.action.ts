@@ -18,8 +18,9 @@ import type {BackupStorage} from "@/db/schema/14_storage-backup";
 import {Readable, pipeline} from "node:stream";
 import {logger} from "@/lib/logger";
 import {reencryptStream} from "@/lib/backup-crypto/stream";
-import {getDatabaseBackupKey, resolveKeyRef} from "@/features/agents/utils/keys.server";
-import {parseEncryptionKey} from "@/utils/status-crypto";
+import {resolveKeyRef} from "@/features/agents/utils/keys.server";
+import {formatEncryptionKey, type KeyRef, parseEncryptionKey} from "@/utils/status-crypto";
+import {backupKeyFor} from "@/features/agents/utils/restore-key";
 
 const log = logger.child({module: "migration"});
 
@@ -30,16 +31,16 @@ const isPhysicalBackup = (backup: {storages: BackupStorage[]}) =>
 const rejected = (message: string) => ({success: false as const, actionError: {message, status: 400}});
 const isEncryptedFile = (storage: BackupStorage) => storage.path?.endsWith(".enc") ?? false;
 
-async function reencryptCopy(storage: BackupStorage, pathTo: string, targetGeneratedId: string): Promise<boolean> {
+async function reencryptCopy(storage: BackupStorage, pathTo: string, target: KeyRef): Promise<boolean> {
     const metadata = {storageId: storage.storageChannelId, fileKind: "backups" as const};
     const fromKey = await resolveKeyRef(parseEncryptionKey(storage.encryptionKey));
-    const toKey = await getDatabaseBackupKey(targetGeneratedId);
+    const toKey = await resolveKeyRef(target);
     const source = await dispatchStorage({action: "get", data: {path: storage.path ?? ""}, metadata}, undefined, storage.storageChannelId);
     if (!source.success || !(source.file instanceof Readable)) {
         log.error({path: storage.path, error: source.error}, "Migration source unreadable");
         return false;
     }
-    const rekeyed = pipeline(source.file, reencryptStream(fromKey, toKey, `db:${targetGeneratedId}`), () => undefined);
+    const rekeyed = pipeline(source.file, reencryptStream(fromKey, toKey, target.type === "db" ? formatEncryptionKey(target) : null), () => undefined);
     const failed = new Promise<never>((_, reject) => rekeyed.once("error", reject));
     try {
         const result = await Promise.race([
@@ -90,7 +91,8 @@ export const migrationAction = userAction.inputSchema(
                 project: true,
                 retentionPolicy: true,
                 alertPolicies: true,
-                storagePolicies: true
+                storagePolicies: true,
+                agent: {columns: {id: true, keyGeneration: true, version: true}},
             }
         });
 
@@ -142,10 +144,14 @@ export const migrationAction = userAction.inputSchema(
             return rejected("Some backups have no available copy to migrate.");
         }
 
-        const targetGeneratedId = targetDatabase.agentDatabaseId;
-        if (!targetGeneratedId && backups.some((backup) => backup.storages.filter(isUsable).some(isEncryptedFile))) {
+        const targetKey = targetDatabase.agentDatabaseId && targetDatabase.agent
+            ? backupKeyFor(targetDatabase.agent, targetDatabase.agentDatabaseId)
+            : null;
+        if (!targetKey && backups.some((backup) => backup.storages.filter(isUsable).some(isEncryptedFile))) {
             return rejected("The target database has no backup key.");
         }
+        const targetKid = targetKey && formatEncryptionKey(targetKey);
+        const needsReencryption = (storage: BackupStorage) => isEncryptedFile(storage) && storage.encryptionKey !== targetKid;
 
         const migrations = backups.map((backup) => ({backup, migratedId: uuidv4()}));
         const migratedIdBySourceId = new Map(migrations.map(({backup, migratedId}) => [backup.id, migratedId]));
@@ -172,7 +178,7 @@ export const migrationAction = userAction.inputSchema(
                             storageChannelId: storage.storageChannelId,
                             status: "pending",
                             engine: storage.engine,
-                            encryptionKey: isEncryptedFile(storage) ? `db:${targetGeneratedId}` : null,
+                            encryptionKey: isEncryptedFile(storage) ? targetKid : null,
                         })
                         .returning();
 
@@ -180,8 +186,8 @@ export const migrationAction = userAction.inputSchema(
                     const pathTo = `${getBackupFolderName()}/${getTodayISODate()}/${fileName}`;
 
                     try {
-                        const result = isEncryptedFile(storage) && targetGeneratedId
-                            ? {success: await reencryptCopy(storage, pathTo, targetGeneratedId)}
+                        const result = targetKey && needsReencryption(storage)
+                            ? {success: await reencryptCopy(storage, pathTo, targetKey)}
                             : await dispatchStorage(
                                 {
                                     action: "copy",

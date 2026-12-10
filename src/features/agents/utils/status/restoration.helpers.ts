@@ -95,12 +95,11 @@ const missingBackupReason = (createdAt: Date) =>
 
 async function restoreKeyCiphertext(
     row: {path: string | null; encryptionKey: string | null},
-    backup: {migrated: boolean | null; imported: boolean | null},
     agent: Agent,
     agentVersion: string | undefined,
     agentKey: Buffer | null,
 ): Promise<{ keyCiphertext?: string } | { error: string }> {
-    const decision = restoreKeyFor(row, backup, {id: agent.id, keyGeneration: agent.keyGeneration, version: agentVersion});
+    const decision = restoreKeyFor(row, {id: agent.id, keyGeneration: agent.keyGeneration, version: agentVersion});
     if (decision.kind === "refuse") return {error: decision.reason};
     if (decision.kind === "none") return {};
     if (!agentKey) return {error: "Agent key unavailable; cannot send the decryption key"};
@@ -150,7 +149,7 @@ export async function buildPhysicalRestore(
             if (!signed.success || !signed.url) {
                 return {error: `Failed to get the download URL of the backup of ${node.createdAt.toISOString()}`};
             }
-            const key = await restoreKeyCiphertext(chainRow, {migrated: node.migrated, imported: false}, agent, agentVersion, agentKey);
+            const key = await restoreKeyCiphertext(chainRow, agent, agentVersion, agentKey);
             if ("error" in key) {
                 return {error: key.error};
             }
@@ -172,7 +171,6 @@ export async function prepareRestoration(
         where: and(eq(drizzleDb.schemas.restoration.databaseId, databaseId), eq(drizzleDb.schemas.restoration.status, "waiting")),
         with: {
             backupStorage: true,
-            backup: {columns: {migrated: true, imported: true}},
         }
     })
 
@@ -213,7 +211,6 @@ export async function prepareRestoration(
 
     const key = await restoreKeyCiphertext(
         restoration.backupStorage,
-        restoration.backup ?? {migrated: false, imported: false},
         agent,
         agentVersion,
         agentKey,
