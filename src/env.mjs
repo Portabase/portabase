@@ -161,6 +161,11 @@ export const env = createEnv({
             .enum(["true", "false"])
             .default("true")
             .transform((val) => val === "true"),
+
+        AUDIT_STDOUT: z
+            .enum(["true", "false"])
+            .default("true")
+            .transform((val) => val === "true"),
     },
     client: {
         NEXT_PUBLIC_PROJECT_VERSION: z.string().optional(),
@@ -204,6 +209,7 @@ export const env = createEnv({
         CLEANING_BACKUPS_CRON: process.env.CLEANING_BACKUPS_CRON,
         CLEANING_BACKUPS_RETENTION_DAYS: process.env.CLEANING_BACKUPS_RETENTION_DAYS,
         CLEANING_BACKUPS_BATCH_SIZE: process.env.CLEANING_BACKUPS_BATCH_SIZE,
+        AUDIT_STDOUT: process.env.AUDIT_STDOUT,
 
         BACKUP_FOLDER_NAME: process.env.BACKUP_FOLDER_NAME,
 

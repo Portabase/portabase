@@ -59,7 +59,8 @@ export async function createAgentService(input: CreateAgentInput) {
 
 
 
-export const createAgentAction = userAction.inputSchema(
+export const createAgentAction = userAction
+    .metadata({audit: {code: 7001, target: {type: "agent", idFromResult: (data) => data?.data?.id, organizationId: (input) => input?.organizationId}}}).inputSchema(
     z.object({
         organizationId: z.string().optional(),
         data: AgentSchema,
@@ -74,6 +75,7 @@ export const createAgentAction = userAction.inputSchema(
 });
 
 export const updateAgentAction = userAction
+    .metadata({audit: {code: 7002, target: {type: "agent", id: (input) => input?.id}}})
     .inputSchema(
         z.object({
             id: z.string(),
@@ -100,7 +102,8 @@ export const updateAgentAction = userAction
         };
     });
 
-export const getAgentAction = userAction.inputSchema(z.string()).action(async ({parsedInput, ctx}) => {
+export const getAgentAction = userAction
+    .metadata({audit: false}).inputSchema(z.string()).action(async ({parsedInput, ctx}) => {
     const agent = await db.query.agent.findFirst({
         where: eq(drizzleDb.schemas.agent.id, parsedInput),
         with: {
@@ -134,6 +137,7 @@ export const getAgentAction = userAction.inputSchema(z.string()).action(async ({
 
 
 export const regenerateAgentKeyAction = userAction
+    .metadata({audit: {code: 7004, target: {type: "agent", id: (input) => input?.agentId}}})
     .inputSchema(z.object({agentId: z.string().uuid()}))
     .action(async ({parsedInput, ctx}) => {
         const agent = await db.query.agent.findFirst({

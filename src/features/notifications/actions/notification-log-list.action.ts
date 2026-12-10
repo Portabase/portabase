@@ -7,6 +7,7 @@ import { filterCondition } from "@/db/utils";
 import { FetchNotificationLogsSchema } from "@/features/notifications/actions/notification-log-list.schema";
 
 export const fetchNotificationLogsAction = systemAdminAction
+    .metadata({audit: false})
     .inputSchema(FetchNotificationLogsSchema)
     .action(async ({ parsedInput }) => {
         const { page, pageSize } = parsedInput;

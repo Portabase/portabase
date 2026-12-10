@@ -736,6 +736,13 @@
       "when": 1796577450740,
       "tag": "0104_edge_key_isolation",
       "breakpoints": true
+    },
+    {
+      "idx": 105,
+      "version": "7",
+      "when": 1796922586773,
+      "tag": "0105_audit_events",
+      "breakpoints": true
     }
   ]
 }

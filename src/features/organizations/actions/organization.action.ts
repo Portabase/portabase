@@ -19,7 +19,8 @@ import {
     DEFAULT_ORGANIZATION_SLUG_LOCKED,
 } from "@/features/organizations/constants";
 
-export const getMyOrganizationAction = userAction.inputSchema(z.object({})).action(async ({ctx}): Promise<ServerActionResult<Organization>> => {
+export const getMyOrganizationAction = userAction
+    .metadata({audit: false}).inputSchema(z.object({})).action(async ({ctx}): Promise<ServerActionResult<Organization>> => {
     const org = await getUserOrganization(ctx.user.id);
     if (!org) {
         return {success: false, actionError: {message: "No organisation found.", status: 404}};
@@ -27,7 +28,8 @@ export const getMyOrganizationAction = userAction.inputSchema(z.object({})).acti
     return {success: true, value: org as Organization};
 });
 
-export const createOrganizationAction = userAction.inputSchema(CreateOrganizationSchema).action(async ({parsedInput}): Promise<ServerActionResult<Organization>> => {
+export const createOrganizationAction = userAction
+    .metadata({audit: {code: 3001, target: {type: "organization", idFromResult: (data) => data?.value?.id}}}).inputSchema(CreateOrganizationSchema).action(async ({parsedInput}): Promise<ServerActionResult<Organization>> => {
     try {
         const slug = slugify(parsedInput.name);
         if (!await checkSlugOrganization(slug)) {
@@ -78,6 +80,7 @@ export const createOrganizationAction = userAction.inputSchema(CreateOrganizatio
 });
 
 export const updateOrganizationAction = userAction
+    .metadata({audit: {code: 3002, input: (input) => ({members: input?.data?.members}), target: {type: "organization", id: (input) => input?.organizationId}}})
     .inputSchema(
         z.object({
             data: UpdateOrganizationSchema,
@@ -222,7 +225,8 @@ export async function deleteOrganizationService(organizationId: string): Promise
     return deleted;
 }
 
-export const deleteOrganizationAction = userAction.inputSchema(
+export const deleteOrganizationAction = userAction
+    .metadata({audit: {code: 3003, input: (input) => ({slug: input?.slug}), target: {type: "organization", id: (input) => input?.id}}}).inputSchema(
     z.object({
         id: z.string().optional(),
         slug: z.string().optional(),

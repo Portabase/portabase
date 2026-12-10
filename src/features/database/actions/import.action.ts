@@ -1,5 +1,5 @@
 "use server"
-import {ActionError, userAction} from "@/lib/safe-actions/actions";
+import {userAction, ForbiddenError} from "@/lib/safe-actions/actions";
 import {assertCanOperateDatabase} from "@/features/database/utils/database-acl";
 import {ServerActionResult} from "@/types/action-type";
 import {db} from "@/db";
@@ -13,12 +13,13 @@ import {inspectUpload, InvalidUploadError, packToTarGz} from "@/features/databas
 
 
 export const uploadBackupAction = userAction
+    .metadata({audit: {code: 6004, target: {type: "database", id: (input) => input instanceof FormData ? String(input.get("databaseId") ?? "") : undefined}}})
     .inputSchema(z.instanceof(FormData))
     .action(async ({parsedInput: formData}): Promise<ServerActionResult<Backup>> => {
         const databaseId = formData.get("databaseId") as string;
         // An imported archive becomes a restorable backup of that database.
         await assertCanOperateDatabase(databaseId).catch(() => {
-            throw new ActionError("Not authorized");
+            throw new ForbiddenError("Not authorized");
         });
         try {
             const file = formData.get("file") as File;

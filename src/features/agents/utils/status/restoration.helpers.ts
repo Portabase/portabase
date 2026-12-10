@@ -18,12 +18,14 @@ import {dispatchStorage} from "@/features/storages/utils/storages.dispatch";
 import {isReplica} from "@/features/database/utils/backup-method";
 import {ancestorsOf, missingLinkOnChannel} from "@/features/database/utils/physical-chain";
 import {loadChain} from "@/features/database/services/physical-chain.service";
+import {recordSystemEvent} from "@/features/audit/system";
 
 const PHYSICAL_CHAIN_LINK_SECONDS = 86400;
 
 const log = logger.child({module: "api/agent/status/restoration"});
 
 export async function handleFailedRestoration(restorationId: string, databaseId: string, reason: string): Promise<void> {
+    await recordSystemEvent(6103, {outcome: "failure", target: {type: "restoration", id: restorationId}, data: {error: reason}});
     try {
         await dbClient
             .insert(drizzleDb.schemas.jobLog)

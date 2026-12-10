@@ -9,6 +9,7 @@ import { setActiveOrganization } from "@/lib/auth/auth";
 import { DEFAULT_ORGANIZATION_SLUG } from "@/features/organizations/constants";
 
 export const markOnboardingDoneAction = systemAdminAction
+    .metadata({audit: {code: 9010}})
   .inputSchema(z.object({}))
   .action(async () => {
     const settings = await db.query.setting.findFirst();

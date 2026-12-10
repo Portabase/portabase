@@ -25,6 +25,7 @@ async function authorizeChannel(user: User, id: string) {
 }
 
 export const addStorageChannelAction = userAction
+    .metadata({audit: {code: 8101, target: {type: "storage_channel", idFromResult: (data) => data?.value?.id, organizationId: (input) => input?.organizationId}}})
   .inputSchema(
     z.object({
       organizationId: z.string().optional(),
@@ -66,6 +67,7 @@ export const addStorageChannelAction = userAction
   );
 
 export const removeStorageChannelAction = userAction
+    .metadata({audit: {code: 8103, target: {type: "storage_channel", id: (input) => input?.id, organizationId: (input) => input?.organizationId}}})
   .inputSchema(
     z.object({
       organizationId: z.string().optional(),
@@ -118,6 +120,7 @@ export const removeStorageChannelAction = userAction
   );
 
 export const updateStorageChannelAction = userAction
+    .metadata({audit: {code: 8102, target: {type: "storage_channel", id: (input) => input?.id}}})
   .inputSchema(
     z.object({
       id: z.string(),

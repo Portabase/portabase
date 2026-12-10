@@ -1,7 +1,7 @@
 "use server"
 import {z} from "zod";
 import {eq} from "drizzle-orm";
-import {ActionError, superAdminAction, userAction} from "@/lib/safe-actions/actions";
+import {superAdminAction, userAction, ForbiddenError} from "@/lib/safe-actions/actions";
 import {db} from "@/db";
 import * as drizzleDb from "@/db";
 import fs from "node:fs";
@@ -19,10 +19,11 @@ import {assertCanOperateDatabase} from "@/features/database/utils/database-acl";
 import {slugify} from "@/utils/slugify";
 
 export const downloadDatabaseBackupKeyAction = userAction
+    .metadata({audit: {code: 7104, target: {type: "database", id: (input) => input?.databaseId}}})
     .inputSchema(z.object({databaseId: z.uuid()}))
     .action(async ({parsedInput}) => {
         await assertCanOperateDatabase(parsedInput.databaseId).catch(() => {
-            throw new ActionError("Not authorized");
+            throw new ForbiddenError("Not authorized");
         });
         const database = await db.query.database.findFirst({
             where: eq(drizzleDb.schemas.database.id, parsedInput.databaseId),
@@ -38,7 +39,8 @@ export const downloadDatabaseBackupKeyAction = userAction
         };
     });
 
-export const downloadMasterKeyAction = superAdminAction.action(async () => {
+export const downloadMasterKeyAction = superAdminAction
+    .metadata({audit: {code: 7101}}).action(async () => {
     try {
         const fileBuffer = await getMasterServerKeyContent();
         return {
@@ -53,7 +55,8 @@ export const downloadMasterKeyAction = superAdminAction.action(async () => {
     }
 });
 
-export const downloadBackupRootKeyAction = superAdminAction.action(async () => {
+export const downloadBackupRootKeyAction = superAdminAction
+    .metadata({audit: {code: 7102}}).action(async () => {
     try {
         return {
             success: true,
@@ -67,7 +70,8 @@ export const downloadBackupRootKeyAction = superAdminAction.action(async () => {
     }
 });
 
-export const downloadLegacyMasterKeyAction = superAdminAction.action(async () => {
+export const downloadLegacyMasterKeyAction = superAdminAction
+    .metadata({audit: {code: 7103}}).action(async () => {
     try {
         if (!(await hasLegacyMasterKey())) {
             return {success: false, message: "No legacy key: the master key was never rotated"};
@@ -84,7 +88,8 @@ export const downloadLegacyMasterKeyAction = superAdminAction.action(async () =>
     }
 });
 
-export const requestMasterKeyRotationAction = superAdminAction.action(async () => {
+export const requestMasterKeyRotationAction = superAdminAction
+    .metadata({audit: {code: 7110}}).action(async () => {
     const {legacyAgents} = await getMasterKeyRotationState();
     if (legacyAgents.length > 0) {
         return {success: false, message: `Regenerate the legacy agents first: ${legacyAgents.map((agent) => agent.name).join(", ")}`};
@@ -93,7 +98,8 @@ export const requestMasterKeyRotationAction = superAdminAction.action(async () =
     return {success: true, message: "The master key will be rotated at the next restart."};
 });
 
-export const cancelMasterKeyRotationAction = superAdminAction.action(async () => {
+export const cancelMasterKeyRotationAction = superAdminAction
+    .metadata({audit: {code: 7111}}).action(async () => {
     await fs.promises.unlink(keyFilePath(MASTER_KEY_ROTATION_FLAG)).catch((error: NodeJS.ErrnoException) => {
         if (error.code !== "ENOENT") throw error;
     });

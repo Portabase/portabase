@@ -24,7 +24,7 @@ export const GET = withApiKey(
       log.error({ error }, "Error in GET org agents");
       return NextResponse.json({ error: "Internal server error" }, { status: 500 });
     }
-  }
+  }, false
 );
 
 const AttachAgentSchema = z.object({
@@ -64,5 +64,5 @@ export const POST = withApiKey(
       log.error({ error }, "Error in POST org agents");
       return NextResponse.json({ error: "Internal server error" }, { status: 500 });
     }
-  }
+  }, {code: 7005, target: {type: "organization"}}
 );

@@ -4,7 +4,8 @@ import {z} from "zod";
 import {ServerActionResult} from "@/types/action-type";
 
 
-export const googleDriveRefreshTokenAction = userAction.inputSchema(
+export const googleDriveRefreshTokenAction = userAction
+    .metadata({audit: {code: 8105}}).inputSchema(
     z.object({
         code: z.string(),
         clientId: z.string(),

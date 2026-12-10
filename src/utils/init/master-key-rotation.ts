@@ -8,6 +8,7 @@ import {logger} from "@/lib/logger";
 import {getOrCreateMasterKey} from "@/utils/rsa-keys";
 import {buildCredentialKeyring, reencryptStoredConfigs} from "@/features/database/utils/credential-cipher";
 import {rotationStep} from "@/utils/master-key-rotation.plan";
+import {recordSystemEvent} from "@/features/audit/system";
 
 const log = logger.child({module: "init/master-key-rotation"});
 
@@ -95,4 +96,5 @@ export async function rotateMasterKeyIfRequested(): Promise<void> {
         if (error.code !== "ENOENT") throw error;
     });
     log.warn("Master key rotated; legacy backups are read with legacy_master_key.bin");
+    await recordSystemEvent(7112);
 }

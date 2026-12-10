@@ -41,5 +41,5 @@ export const PUT = withApiKey(
             log.error({error}, "Error in PUT database retention-policy");
             return NextResponse.json({error: "Internal server error"}, {status: 500});
         }
-    }
+    }, {code: 5011, target: {type: "database"}}
 );

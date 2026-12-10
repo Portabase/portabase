@@ -21,6 +21,7 @@ import {prepareRestoration} from "./restoration.helpers";
 import {resolveBackupCron, resolveEncryptionSource} from "@/features/database/utils/policy-resolution";
 import {agentSupportsPhysical, MIN_PHYSICAL_AGENT_VERSION} from "@/features/agents/utils/version";
 import {engineFromWire, hasBackupMethod, resolveMethodConflict} from "@/features/database/utils/backup-method";
+import {agentActor, recordSystemEvent} from "@/features/audit/system";
 
 const log = logger.child({module: "api/agent/status/helpers"});
 
@@ -152,6 +153,7 @@ export async function handleDatabases(body: Body, agent: Agent, lastContact: Dat
                 .returning();
 
             if (databaseCreated) {
+                await recordSystemEvent(5001, {actor: agentActor(agent), target: {type: "database", id: databaseCreated.id}});
                 await dbClient
                     .insert(drizzleDb.schemas.healthcheckLog)
                     .values({

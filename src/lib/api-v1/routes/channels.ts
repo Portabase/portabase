@@ -17,7 +17,7 @@ import {
     testStoredChannelService,
     updateChannelService,
 } from "@/features/channel/services/channel.service";
-import {withApiKey} from "@/lib/api-v1/middleware";
+import {type ApiAudit, withApiKey} from "@/lib/api-v1/middleware";
 import {requireOrg} from "@/lib/api-v1/services/organizations";
 import type {ApiKeyContext} from "@/lib/api-v1/types";
 import {
@@ -40,7 +40,7 @@ export function jsonError(message: string, status: number) {
     return NextResponse.json({error: message}, {status});
 }
 
-export function handle(route: string, handler: Handler) {
+export function handle(route: string, handler: Handler, audit: ApiAudit) {
     return withApiKey(async (req, ctx, params) => {
         try {
             return await handler(req, ctx, params);
@@ -49,7 +49,7 @@ export function handle(route: string, handler: Handler) {
             log.error({name: failure.name, code: failure.code ?? failure.cause?.code}, `Error in ${route}`);
             return jsonError("Internal server error", 500);
         }
-    });
+    }, audit);
 }
 
 function segment(kind: ChannelKind) {
@@ -117,7 +117,7 @@ export function globalChannelRoutes(kind: ChannelKind) {
         list: handle(`GET ${base}`, async (_req, ctx) => {
             if (!isSystemAdmin(ctx)) return jsonError("Forbidden", 403);
             return NextResponse.json({data: await listGlobalChannelsSafe(kind)});
-        }),
+        }, false),
 
         create: handle(`POST ${base}`, async (req, ctx) => {
             if (!isSystemAdmin(ctx)) return jsonError("Forbidden", 403);
@@ -125,13 +125,13 @@ export function globalChannelRoutes(kind: ChannelKind) {
             if (!body.ok) return body.response;
             const channel = await createChannelService(kind, null, body.data);
             return NextResponse.json({data: await getGlobalChannelSafe(kind, channel.id)}, {status: 201});
-        }),
+        }, {code: kind === "storage" ? 8101 : 8001, target: {type: kind === "storage" ? "storage_channel" : "notification_channel", idFromResponse: (body) => body?.data?.id}}),
 
         get: handle(`GET ${base}/{id}`, async (_req, ctx, params) => {
             const target = await globalChannel(ctx, params);
             if (!target.ok) return target.response;
             return NextResponse.json({data: await getGlobalChannelSafe(kind, target.data.id)});
-        }),
+        }, false),
 
         patch: handle(`PATCH ${base}/{id}`, async (req, ctx, params) => {
             const target = await globalChannel(ctx, params);
@@ -140,7 +140,7 @@ export function globalChannelRoutes(kind: ChannelKind) {
             if (!patch.ok) return patch.response;
             await updateChannelService(kind, target.data.id, patch.data);
             return NextResponse.json({data: await getGlobalChannelSafe(kind, target.data.id)});
-        }),
+        }, {code: kind === "storage" ? 8102 : 8002, target: {type: kind === "storage" ? "storage_channel" : "notification_channel"}}),
 
         remove: handle(`DELETE ${base}/{id}`, async (req, ctx, params) => {
             const target = await globalChannel(ctx, params);
@@ -149,13 +149,13 @@ export function globalChannelRoutes(kind: ChannelKind) {
             if (refusal) return refusal;
             await deleteChannelService(kind, target.data.id);
             return new Response(null, {status: 204});
-        }),
+        }, {code: kind === "storage" ? 8103 : 8003, target: {type: kind === "storage" ? "storage_channel" : "notification_channel"}}),
 
         test: handle(`POST ${base}/{id}/test`, async (_req, ctx, params) => {
             const target = await globalChannel(ctx, params);
             if (!target.ok) return target.response;
             return NextResponse.json({data: await testStoredChannelService(kind, target.data.id)});
-        }),
+        }, {code: 8004, target: {type: kind === "storage" ? "storage_channel" : "notification_channel"}}),
 
         setOrganizations: handle(`PUT ${base}/{id}/organizations`, async (req, ctx, params) => {
             const target = await globalChannel(ctx, params);
@@ -167,7 +167,7 @@ export function globalChannelRoutes(kind: ChannelKind) {
             if (missing) return jsonError(`Organization not found: ${missing}`, 422);
             await setChannelOrganizationsService(kind, target.data.id, organizationIds);
             return NextResponse.json({data: {organizationIds}});
-        }),
+        }, {code: 8005, target: {type: kind === "storage" ? "storage_channel" : "notification_channel"}}),
     };
 }
 
@@ -201,7 +201,7 @@ export function organizationChannelRoutes(kind: ChannelKind) {
             const org = await organization(ctx, params);
             if (!org.ok) return org.response;
             return NextResponse.json({data: await listOrganizationChannelsSafe(kind, org.data)});
-        }),
+        }, false),
 
         create: handle(`POST ${base}`, async (req, ctx, params) => {
             const org = await organization(ctx, params);
@@ -210,7 +210,7 @@ export function organizationChannelRoutes(kind: ChannelKind) {
             if (!body.ok) return body.response;
             const channel = await createChannelService(kind, org.data, body.data);
             return NextResponse.json({data: await getOrganizationChannelSafe(kind, org.data, channel.id)}, {status: 201});
-        }),
+        }, {code: kind === "storage" ? 8101 : 8001, target: {type: kind === "storage" ? "storage_channel" : "notification_channel", idFromResponse: (body) => body?.data?.id}}),
 
         get: handle(`GET ${base}/{channelId}`, async (_req, ctx, params) => {
             const org = await organization(ctx, params);
@@ -219,7 +219,7 @@ export function organizationChannelRoutes(kind: ChannelKind) {
             const channel = isUuid(id) ? await getOrganizationChannelSafe(kind, org.data, id) : null;
             if (!channel) return jsonError("Not found", 404);
             return NextResponse.json({data: channel});
-        }),
+        }, false),
 
         patch: handle(`PATCH ${base}/{channelId}`, async (req, ctx, params) => {
             const target = await ownedChannel(ctx, params);
@@ -228,7 +228,7 @@ export function organizationChannelRoutes(kind: ChannelKind) {
             if (!patch.ok) return patch.response;
             await updateChannelService(kind, target.data.id, patch.data);
             return NextResponse.json({data: await getOrganizationChannelSafe(kind, target.data.organizationId, target.data.id)});
-        }),
+        }, {code: kind === "storage" ? 8102 : 8002, target: {type: kind === "storage" ? "storage_channel" : "notification_channel", param: "channelId"}}),
 
         remove: handle(`DELETE ${base}/{channelId}`, async (req, ctx, params) => {
             const target = await ownedChannel(ctx, params);
@@ -237,7 +237,7 @@ export function organizationChannelRoutes(kind: ChannelKind) {
             if (refusal) return refusal;
             await deleteChannelService(kind, target.data.id);
             return new Response(null, {status: 204});
-        }),
+        }, {code: kind === "storage" ? 8103 : 8003, target: {type: kind === "storage" ? "storage_channel" : "notification_channel", param: "channelId"}}),
 
         test: handle(`POST ${base}/{channelId}/test`, async (_req, ctx, params) => {
             const target = await ownedChannel(ctx, params);
@@ -245,6 +245,6 @@ export function organizationChannelRoutes(kind: ChannelKind) {
             return NextResponse.json({
                 data: await testStoredChannelService(kind, target.data.id, target.data.organizationId),
             });
-        }),
+        }, {code: 8004, target: {type: kind === "storage" ? "storage_channel" : "notification_channel", param: "channelId"}}),
     };
 }

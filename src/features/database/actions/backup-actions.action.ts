@@ -1,5 +1,5 @@
 "use server"
-import {ActionError, userAction} from "@/lib/safe-actions/actions";
+import {userAction, ForbiddenError} from "@/lib/safe-actions/actions";
 import {ServerActionResult} from "@/types/action-type";
 import {z} from "zod";
 import {db} from "@/db";
@@ -18,12 +18,13 @@ async function authorize(databaseId: string): Promise<void> {
     try {
         await assertCanOperateDatabase(databaseId);
     } catch {
-        throw new ActionError("Not authorized");
+        throw new ForbiddenError("Not authorized");
     }
 }
 
 
-export const downloadBackupAction = userAction.inputSchema(
+export const downloadBackupAction = userAction
+    .metadata({audit: {code: 6003, target: {type: "backup_storage", id: (input) => input?.backupStorageId}}}).inputSchema(
     z.object({
         backupStorageId: z.string(),
     })
@@ -82,6 +83,7 @@ export const downloadBackupAction = userAction.inputSchema(
 
 
 export const createRestorationBackupAction = userAction
+    .metadata({audit: {code: 6101, target: {type: "backup", id: (input) => input?.backupId}}})
     .inputSchema(
         z.object({
             backupId: z.string(),
@@ -169,6 +171,7 @@ export const createRestorationBackupAction = userAction
 
 
 export const deleteBackupStorageAction = userAction
+    .metadata({audit: {code: 6005, target: {type: "backup_storage", id: (input) => input?.backupStorageId}}})
     .inputSchema(
         z.object({
             backupId: z.string(),
@@ -310,6 +313,7 @@ export const deleteBackupStorageAction = userAction
 
 
 export const deleteBackupAction = userAction
+    .metadata({audit: {code: 6002, target: {type: "backup", id: (input) => input?.backupId}}})
     .inputSchema(
         z.object({
             backupId: z.string(),

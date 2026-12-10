@@ -5,6 +5,7 @@ import {ServerActionResult} from "@/types/action-type";
 import {setChannelOrganizationsService} from "@/features/channel/services/channel.service";
 
 export const updateNotificationChannelsOrganizationAction = systemAdminAction
+    .metadata({audit: {code: 3020, input: (input) => ({notificationChannelIds: input?.data}), target: {type: "organization", id: (input) => input?.id}}})
     .inputSchema(
         z.object({
             data: z.array(z.string()),
@@ -52,6 +53,7 @@ export const updateNotificationChannelsOrganizationAction = systemAdminAction
 
 
 export const updateStorageChannelsOrganizationAction = systemAdminAction
+    .metadata({audit: {code: 3020, input: (input) => ({storageChannelIds: input?.data}), target: {type: "organization", id: (input) => input?.id}}})
     .inputSchema(
         z.object({
             data: z.array(z.string()),

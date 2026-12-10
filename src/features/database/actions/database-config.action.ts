@@ -7,6 +7,7 @@ import { assertCanManageAgentDatabases } from "@/features/database/utils/databas
 import { DatabaseConfigError, upsertDatabaseConfig } from "@/features/database/services/database-config.service";
 
 export const upsertDatabaseConfigAction = userAction
+    .metadata({audit: {code: 5002, target: {type: "database", id: (input) => input?.databaseId}}})
   .inputSchema(
     z.object({
       agentId: z.uuid(),

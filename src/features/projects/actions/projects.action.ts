@@ -23,6 +23,7 @@ async function authorize(user: User, organizationId: string | undefined, databas
 }
 
 export const checkProjectSlugAction = userAction
+    .metadata({audit: false})
     .inputSchema(z.object({organizationId: z.string(), slug: ProjectSlugSchema}))
     .action(async ({parsedInput, ctx}) => {
         await assertCanManageOrganization(ctx.user, parsedInput.organizationId);
@@ -44,6 +45,7 @@ function isSlugConflict(error: unknown) {
 }
 
 export const createProjectAction = userAction
+    .metadata({audit: {code: 4001, target: {type: "project", idFromResult: (data) => data?.value?.id, organizationId: (input) => input?.organizationId}}})
     .inputSchema(
         z.object({
             data: ProjectSchema,
@@ -119,6 +121,7 @@ export const createProjectAction = userAction
 
 
 export const updateProjectAction = userAction
+    .metadata({audit: {code: 4002, target: {type: "project", id: (input) => input?.projectId}}})
     .inputSchema(
         z.object({
             data: ProjectSchema,

@@ -26,7 +26,7 @@ export const GET = withApiKey(
       log.error({ error }, "Error in GET /api/v1/organizations/[id]");
       return NextResponse.json({ error: "Internal server error" }, { status: 500 });
     }
-  }
+  }, false
 );
 
 export const DELETE = withApiKey(
@@ -57,5 +57,5 @@ export const DELETE = withApiKey(
       log.error({ error }, "Error in DELETE /api/v1/organizations/[id]");
       return NextResponse.json({ error: "Internal server error" }, { status: 500 });
     }
-  }
+  }, {code: 3003, target: {type: "organization"}}
 );

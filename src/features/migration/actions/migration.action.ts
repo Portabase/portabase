@@ -1,5 +1,5 @@
 "use server"
-import {ActionError, userAction} from "@/lib/safe-actions/actions";
+import {userAction, ForbiddenError} from "@/lib/safe-actions/actions";
 import {ServerActionResult} from "@/types/action-type";
 import {z} from "zod";
 import {db} from "@/db";
@@ -57,7 +57,8 @@ async function reencryptCopy(storage: BackupStorage, pathTo: string, target: Key
     return false;
 }
 
-export const migrationAction = userAction.inputSchema(
+export const migrationAction = userAction
+    .metadata({audit: {code: 9011, input: (input) => ({backupIds: input?.backupIds}), target: {type: "database", id: (input) => input?.targetDatabaseId}}}).inputSchema(
     z.object({
         targetDatabaseId: z.string(),
         backupIds: z.array(z.string()),
@@ -74,7 +75,7 @@ export const migrationAction = userAction.inputSchema(
         try {
             await assertCanOperateDatabase(databaseId);
         } catch {
-            throw new ActionError("Not authorized");
+            throw new ForbiddenError("Not authorized");
         }
     }
 

@@ -11,6 +11,7 @@ import {syncApiKeyRateLimit} from "@/utils/init/api-key";
 import {ensureAgentRootKey} from "@/utils/init/agent-root-key";
 import {rotateMasterKeyIfRequested} from "@/utils/init/master-key-rotation";
 import {startLocalStorageServers} from "@/lib/local-storage/servers";
+import {recordSystemEvent} from "@/features/audit/system";
 
 const log = logger.child({module: "init"});
 
@@ -29,6 +30,7 @@ export async function init() {
     await createDefaultUser();
     await markOnboardingDoneIfSkipped();
     log.info("====Initialization completed====");
+    await recordSystemEvent(9020, {data: {version: env.NEXT_PUBLIC_PROJECT_VERSION ?? null}});
     await setupCronJobs();
     if (
         (env.AUTH_GOOGLE_ID && env.AUTH_GOOGLE_SECRET) ||

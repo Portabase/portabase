@@ -11,6 +11,7 @@ import {DefaultStorageSchema} from "@/features/settings/schemas/storage.schema";
 import {withUpdatedAt} from "@/db/utils";
 
 export const updateStorageSettingsAction = systemAdminAction
+    .metadata({audit: {code: 9004, target: {type: "settings", id: () => "system"}}})
     .inputSchema(
         z.object({
             name: z.literal("system"),

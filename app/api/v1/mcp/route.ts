@@ -21,5 +21,5 @@ export const POST = apiEnabled && mcpEnabled
       await server.connect(transport);
 
       return transport.handleRequest(req);
-    })
+    }, false)
   : () => NextResponse.json({ error: "Not found" }, { status: 404 });
