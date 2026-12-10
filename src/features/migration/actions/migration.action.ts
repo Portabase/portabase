@@ -10,7 +10,7 @@ import {v4 as uuidv4} from "uuid";
 import {getTodayISODate} from "@/utils/date-formatting";
 import {withUpdatedAt} from "@/db/utils";
 import {getBackupExtension, getBackupFolderName} from "@/utils/file-prefix";
-import {assertCanReadDatabase} from "@/features/database/utils/database-acl";
+import {assertCanOperateDatabase} from "@/features/database/utils/database-acl";
 import {isDownloadable} from "@/features/database/utils/backup-method";
 import {loadChain} from "@/features/database/services/physical-chain.service";
 import {migrationChainIds} from "@/features/database/utils/physical-chain";
@@ -71,7 +71,7 @@ export const migrationAction = userAction.inputSchema(
     });
     for (const databaseId of new Set([targetDatabaseId, ...selected.map((b) => b.databaseId)])) {
         try {
-            await assertCanReadDatabase(databaseId);
+            await assertCanOperateDatabase(databaseId);
         } catch {
             throw new ActionError("Not authorized");
         }
