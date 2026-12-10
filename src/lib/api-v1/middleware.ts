@@ -41,11 +41,12 @@ function rateLimitQuota(apiKey?: ApiKeyQuota) {
 
 export type ApiAudit = false | {
   code: number;
-  target?: { type: AuditTargetType; param?: string; idFromResponse?: (body: any) => string | undefined };
+  target?: { type: AuditTargetType; param?: string; idFromBody?: (body: any) => unknown; idFromResponse?: (body: any) => string | undefined };
+  input?: (body: any) => Record<string, unknown>;
 };
 
 async function recordRejectedKey(auditContext: AuditContext) {
-  const throttle = allowOncePer(`1070:${auditContext.ip ?? "unknown"}`, 60_000);
+  const throttle = allowOncePer("1070", 60_000);
   if (!throttle.allowed) return;
   await recordAudit({ code: 1070, outcome: "denied", actor: { type: "anonymous" }, context: auditContext, data: { count: throttle.skipped + 1 } });
 }
@@ -58,10 +59,30 @@ async function jsonBody(response: Response): Promise<unknown> {
   }
 }
 
-function runAuditedRoute(audit: ApiAudit, actor: AuditActor, auditContext: AuditContext, params: Record<string, string>, run: () => Promise<Response>) {
+async function requestBody(audit: Exclude<ApiAudit, false>, req: Request): Promise<unknown> {
+  if (!audit.input && !audit.target?.idFromBody) return undefined;
+  try {
+    return await req.clone().json();
+  } catch {
+    return undefined;
+  }
+}
+
+function fromBody<T>(pick: ((body: any) => T) | undefined, body: unknown): T | undefined {
+  try {
+    return pick && body !== undefined ? pick(body) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function runAuditedRoute(audit: ApiAudit, actor: AuditActor, auditContext: AuditContext, params: Record<string, string>, req: Request, run: () => Promise<Response>) {
   if (!audit) return run();
-  const paramId = audit.target ? params[audit.target.param ?? "id"] : undefined;
+  const body = await requestBody(audit, req);
+  const bodyId = fromBody(audit.target?.idFromBody, body);
+  const paramId = !audit.target ? undefined : audit.target.idFromBody ? (typeof bodyId === "string" ? bodyId : undefined) : params[audit.target.param ?? "id"];
   return auditAttempt({
+    inputData: fromBody(audit.input, body),
     code: audit.code,
     type: audit.target?.type,
     inputIds: paramId ? [paramId] : [],
@@ -181,7 +202,7 @@ export function withApiKey(handler: ApiKeyHandler, audit: ApiAudit) {
 
       const resolvedParams = context?.params ? await context.params : {};
 
-      const response = await runAuditedRoute(audit, actor, auditContext, resolvedParams, () => handler(req, { user, organizations }, resolvedParams));
+      const response = await runAuditedRoute(audit, actor, auditContext, resolvedParams, req, () => handler(req, { user, organizations }, resolvedParams));
       for (const [name, value] of Object.entries(rateLimitQuota(result.key)?.headers ?? {})) {
         response.headers.set(name, value);
       }

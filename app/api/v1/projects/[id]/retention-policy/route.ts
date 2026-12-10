@@ -35,5 +35,5 @@ export const PUT = withApiKey(
             log.error({error}, "Error in PUT project retention-policy");
             return NextResponse.json({error: "Internal server error"}, {status: 500});
         }
-    }, {code: 5011, target: {type: "project"}}
+    }, {code: 5011, target: {type: "project"}, input: (body) => ({retention: body})}
 );

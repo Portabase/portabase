@@ -49,6 +49,6 @@ export function sha256Hex(input: string | Buffer): string {
     return createHash("sha256").update(input).digest("hex");
 }
 
-export function chainHash(prev: string, day: string, fileSha: string): string {
-    return sha256Hex(`${prev}\n${day}\n${fileSha}`);
+export function chainHash(previousChain: string, day: string, fileSha: string): string {
+    return sha256Hex(`${previousChain}\n${day}\n${fileSha}`);
 }

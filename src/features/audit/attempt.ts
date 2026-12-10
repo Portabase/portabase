@@ -52,9 +52,10 @@ export type EndOptions = {
     resultIds?: string[];
     code?: number;
     actor?: AuditActor;
+    data?: Record<string, unknown>;
 };
 
-const tracksChanges = (code: number) => /(updated|changed)$/.test(AUDIT_CATALOG[code]?.key ?? "");
+const tracksChanges = (code: number) => code !== 1010 && /(updated|changed|regenerated)$/.test(AUDIT_CATALOG[code]?.key ?? "");
 
 export async function beginAttempt(options: BeginOptions): Promise<AttemptHandle> {
     const {code, type, inputIds, actor, context, inputData} = options;
@@ -64,7 +65,7 @@ export async function beginAttempt(options: BeginOptions): Promise<AttemptHandle
         code,
         actor,
         context,
-        organizationId: options.organizationId ?? before.find((item) => item.organizationId)?.organizationId ?? null,
+        organizationId: before.find((item) => item.organizationId)?.organizationId ?? options.organizationId ?? null,
         target: description.target,
         data: {...description.data, ...(inputData ? {input: inputData} : {})},
     });
@@ -80,19 +81,28 @@ export async function endAttempt(handle: AttemptHandle, options: EndOptions): Pr
         ? await resolveSafely(type, resultIds)
         : type && tracksChanges(handle.code) && inputIds.length === 1 ? await resolveSafely(type, inputIds) : before;
     const description = describeTargets(type, ids, after.length > 0 ? after : before);
-    const diff = tracksChanges(handle.code) && before[0] && after[0] && after !== before ? diffSnapshots(before[0].snapshot, after[0].snapshot) : {};
+    const compared = tracksChanges(handle.code) && Boolean(before[0] && after[0]) && after !== before;
+    const changes = compared
+        ? diffSnapshots(
+            {...before[0]?.snapshot, ...before[0]?.sensitive},
+            {...after[0]?.snapshot, ...after[0]?.sensitive},
+            [...new Set([...Object.keys(before[0]?.sensitive ?? {}), ...Object.keys(after[0]?.sensitive ?? {})])],
+        )
+        : {};
     await finishAttempt(handle.attemptId, {
         code,
         outcome: options.outcome,
         actor: options.actor ?? handle.actor,
         context: handle.context,
-        organizationId: handle.organizationId ?? [...after, ...before].find((item) => item.organizationId)?.organizationId ?? null,
+        organizationId: [...after, ...before].find((item) => item.organizationId)?.organizationId ?? handle.organizationId ?? null,
         target: description.target,
         data: {
             ...description.data,
             ...(inputData ? {input: inputData} : {}),
-            ...(Object.keys(diff).length > 0 ? {changes: diff} : {}),
+            ...(Object.keys(changes).length > 0 ? {changes} : {}),
+            ...(compared && Object.keys(changes).length === 0 && options.outcome === "success" ? {unchanged: true} : {}),
             ...(options.error ? {error: options.error} : {}),
+            ...options.data,
         },
     });
 }
@@ -105,7 +115,13 @@ export type AttemptOptions<T> = BeginOptions & {
 
 export async function auditAttempt<T>(options: AttemptOptions<T>): Promise<T> {
     const handle = await beginAttempt(options);
-    const result = await options.run();
+    let result: T;
+    try {
+        result = await options.run();
+    } catch (error) {
+        await endAttempt(handle, {outcome: "failure", error: error instanceof Error ? error.message : String(error)});
+        throw error;
+    }
     let resultIds: string[] = [];
     try {
         resultIds = options.resultIds ? await options.resultIds(result) : [];

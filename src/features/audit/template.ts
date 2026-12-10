@@ -5,8 +5,8 @@ export type AuditTemplateValues = {
 };
 
 export function renderAuditTemplate(template: string, values: AuditTemplateValues): string {
-    return template.replace(/\{(actor|target|count)\}/g, (_, name: keyof AuditTemplateValues) => {
+    return template.replace(/\{s\}/g, values.count === 1 ? "" : "s").replace(/\{(actor|target|count)\}/g, (_, name: keyof AuditTemplateValues) => {
         const value = values[name];
-        return value === null || value === undefined || value === "" ? "—" : String(value);
+        return value === null || value === undefined || value === "" ? "unknown" : String(value);
     });
 }

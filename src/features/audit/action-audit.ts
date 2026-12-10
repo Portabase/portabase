@@ -4,7 +4,8 @@ import {headers} from "next/headers";
 import {z} from "zod";
 import {auditAttempt, toIds} from "@/features/audit/attempt";
 import {recordAudit} from "@/features/audit/record";
-import {type AuditActor, type AuditContext, type AuditOutcome, type AuditTargetType, requestContext} from "@/features/audit/types";
+import {type AuditActor, type AuditContext, type AuditTargetType, readSafely, requestContext} from "@/features/audit/types";
+import {actionOutcome} from "@/features/audit/outcome";
 
 type IdSource = (value: any) => string | string[] | null | undefined;
 
@@ -52,42 +53,26 @@ async function actionContext(): Promise<AuditContext> {
     }
 }
 
-function attempt<T>(read: () => T): T | undefined {
-    try {
-        return read();
-    } catch {
-        return undefined;
-    }
-}
-
-function outcomeOf(result: ActionResult, denied: boolean): {outcome: AuditOutcome; error?: string} {
-    if (denied) return {outcome: "denied", error: typeof result.serverError === "string" ? result.serverError : undefined};
-    if (result.success && result.data?.success !== false) return {outcome: "success"};
-    const error = result.data?.actionError?.message
-        ?? (typeof result.data?.message === "string" ? result.data.message : undefined)
-        ?? (typeof result.serverError === "string" ? result.serverError : undefined)
-        ?? (result.validationErrors ? "Invalid input" : undefined);
-    return {outcome: "failure", error};
-}
-
 export async function runAudited<R extends ActionResult>(audit: AuditMetadata["audit"], actor: AuditActor, input: unknown, next: () => Promise<R>): Promise<R> {
     if (!audit) return next();
-    const spec = audit.target;
-    const type = typeof spec?.type === "function" ? attempt(() => (spec.type as (value: unknown) => AuditTargetType | undefined)(input)) : spec?.type;
-    const explicitIds = toIds(attempt(() => spec?.id?.(input)));
-    const inputIds = explicitIds.length > 0 || spec?.id || spec?.idFromResult || type !== "user" || !actor.id ? explicitIds : [actor.id];
-    const store = {denied: false};
+    const targetSpec = audit.target;
+    const type = typeof targetSpec?.type === "function"
+        ? readSafely(() => (targetSpec.type as (value: unknown) => AuditTargetType | undefined)(input))
+        : targetSpec?.type;
+    const explicitIds = toIds(readSafely(() => targetSpec?.id?.(input)));
+    const actsOnOwnAccount = explicitIds.length === 0 && !targetSpec?.id && !targetSpec?.idFromResult && type === "user" && Boolean(actor.id);
+    const refusal = {denied: false};
     return auditAttempt({
         code: audit.code,
         type,
-        inputIds,
-        organizationId: attempt(() => spec?.organizationId?.(input)) ?? null,
-        inputData: attempt(() => audit.input?.(input)),
+        inputIds: actsOnOwnAccount && actor.id ? [actor.id] : explicitIds,
+        organizationId: readSafely(() => targetSpec?.organizationId?.(input)) ?? null,
+        inputData: readSafely(() => audit.input?.(input)),
         actor,
         context: await actionContext(),
-        run: () => deniedStore.run(store, next),
-        resultIds: (result) => toIds(attempt(() => spec?.idFromResult?.(result.data))),
-        outcome: (result) => outcomeOf(result, store.denied),
+        run: () => deniedStore.run(refusal, next),
+        resultIds: (result) => toIds(readSafely(() => targetSpec?.idFromResult?.(result.data))),
+        outcome: (result) => actionOutcome(result, refusal.denied),
     });
 }
 

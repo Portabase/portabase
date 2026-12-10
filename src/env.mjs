@@ -166,6 +166,9 @@ export const env = createEnv({
             .enum(["true", "false"])
             .default("true")
             .transform((val) => val === "true"),
+        AUDIT_RETENTION_DAYS: z.coerce.number().int().positive().default(365),
+        AUDIT_NOTIFICATION_RETENTION_DAYS: z.coerce.number().int().positive().default(90),
+        AUDIT_SEAL_CRON: z.string().default("15 0 * * *"),
     },
     client: {
         NEXT_PUBLIC_PROJECT_VERSION: z.string().optional(),
@@ -210,6 +213,9 @@ export const env = createEnv({
         CLEANING_BACKUPS_RETENTION_DAYS: process.env.CLEANING_BACKUPS_RETENTION_DAYS,
         CLEANING_BACKUPS_BATCH_SIZE: process.env.CLEANING_BACKUPS_BATCH_SIZE,
         AUDIT_STDOUT: process.env.AUDIT_STDOUT,
+        AUDIT_RETENTION_DAYS: process.env.AUDIT_RETENTION_DAYS,
+        AUDIT_NOTIFICATION_RETENTION_DAYS: process.env.AUDIT_NOTIFICATION_RETENTION_DAYS,
+        AUDIT_SEAL_CRON: process.env.AUDIT_SEAL_CRON,
 
         BACKUP_FOLDER_NAME: process.env.BACKUP_FOLDER_NAME,
 

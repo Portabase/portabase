@@ -30,7 +30,7 @@ export async function init() {
     await createDefaultUser();
     await markOnboardingDoneIfSkipped();
     log.info("====Initialization completed====");
-    await recordSystemEvent(9020, {data: {version: env.NEXT_PUBLIC_PROJECT_VERSION ?? null}});
+    await recordSystemEvent(9020, {data: {input: {version: env.NEXT_PUBLIC_PROJECT_VERSION ?? null}}});
     await setupCronJobs();
     if (
         (env.AUTH_GOOGLE_ID && env.AUTH_GOOGLE_SECRET) ||

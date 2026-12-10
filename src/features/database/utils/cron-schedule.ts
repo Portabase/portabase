@@ -54,28 +54,52 @@ export function parseCron(expression: string): CronFields | null {
     };
 }
 
-function dayMatches(fields: CronFields, day: Date): boolean {
-    if (!fields.month.includes(day.getMonth() + 1)) return false;
-    const dayOfMonth = fields.dayOfMonth.includes(day.getDate());
-    const dayOfWeek = fields.dayOfWeek.includes(day.getDay());
+/** Calendar reads in the process time zone (what node-cron uses by default) or in UTC. */
+const CALENDARS = {
+    local: {
+        month: (date: Date) => date.getMonth(),
+        dayOfMonth: (date: Date) => date.getDate(),
+        dayOfWeek: (date: Date) => date.getDay(),
+        setDayOfMonth: (date: Date, value: number) => date.setDate(value),
+        setTime: (date: Date, hour: number, minute: number) => date.setHours(hour, minute, 0, 0),
+    },
+    UTC: {
+        month: (date: Date) => date.getUTCMonth(),
+        dayOfMonth: (date: Date) => date.getUTCDate(),
+        dayOfWeek: (date: Date) => date.getUTCDay(),
+        setDayOfMonth: (date: Date, value: number) => date.setUTCDate(value),
+        setTime: (date: Date, hour: number, minute: number) => date.setUTCHours(hour, minute, 0, 0),
+    },
+};
+
+type CalendarZone = keyof typeof CALENDARS;
+
+function dayMatches(fields: CronFields, day: Date, calendar: (typeof CALENDARS)[CalendarZone]): boolean {
+    if (!fields.month.includes(calendar.month(day) + 1)) return false;
+    const dayOfMonth = fields.dayOfMonth.includes(calendar.dayOfMonth(day));
+    const dayOfWeek = fields.dayOfWeek.includes(calendar.dayOfWeek(day));
     // Standard cron: when both day fields are restricted, either one matching is enough.
     if (!fields.dayOfMonthAny && !fields.dayOfWeekAny) return dayOfMonth || dayOfWeek;
     return dayOfMonth && dayOfWeek;
 }
 
-/** The next `count` occurrences strictly after `after`, looking at most `horizonDays` ahead. */
-export function nextRuns(expression: string, after: Date, count: number, horizonDays = 400): Date[] {
+/**
+ * The next `count` occurrences strictly after `after`, looking at most `horizonDays` ahead.
+ * `zone` is the time zone the schedule runs in: the process one (default) or UTC.
+ */
+export function nextRuns(expression: string, after: Date, count: number, horizonDays = 400, zone: CalendarZone = "local"): Date[] {
     const fields = parseCron(expression);
     if (!fields) return [];
+    const calendar = CALENDARS[zone];
     const runs: Date[] = [];
     const day = new Date(after);
-    day.setHours(0, 0, 0, 0);
-    for (let offset = 0; offset <= horizonDays && runs.length < count; offset++, day.setDate(day.getDate() + 1)) {
-        if (!dayMatches(fields, day)) continue;
+    calendar.setTime(day, 0, 0);
+    for (let offset = 0; offset <= horizonDays && runs.length < count; offset++, calendar.setDayOfMonth(day, calendar.dayOfMonth(day) + 1)) {
+        if (!dayMatches(fields, day, calendar)) continue;
         for (const hour of fields.hour) {
             for (const minute of fields.minute) {
                 const run = new Date(day);
-                run.setHours(hour, minute, 0, 0);
+                calendar.setTime(run, hour, minute);
                 if (run > after) {
                     runs.push(run);
                     if (runs.length === count) return runs;

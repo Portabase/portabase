@@ -11,6 +11,8 @@ import {checkBackupPresenceTask} from "@/db/services/backup-presence";
 import {logger} from "@/lib/logger";
 import {cleanJobLogsTask} from "@/lib/tasks/cleaning/job-logs-cleanup";
 import {cleanDeletedBackupsTask} from "@/lib/tasks/cleaning/backups-cleanup";
+import {runAuditSealJob} from "@/features/audit/tasks";
+import {sweepInterruptedAttempts} from "@/features/audit/tasks/sweep";
 
 const log = logger.child({module: "tasks"});
 
@@ -84,6 +86,26 @@ export function startCleaningBackupsCron() {
             await cleanDeletedBackupsTask();
         } catch (err) {
             log.error({ job: "cron", name: "cleaningBackupsJob", error: err }, "Deleted backups cleanup Error");
+        }
+    });
+}
+
+export function startAuditCrons() {
+    // Sealed days are UTC days, so the schedule is read in UTC whatever TZ is: "15 0 * * *" always runs
+    // 15 minutes after the day it seals ends (in server time, TZ=Europe/Paris would run it before UTC midnight).
+    cron.schedule(env.AUDIT_SEAL_CRON, async () => {
+        try {
+            log.info({ job: "cron", action: "start", name: "auditSealJob" }, "Audit seal job started");
+            await runAuditSealJob();
+        } catch (err) {
+            log.error({ job: "cron", name: "auditSealJob", error: err }, "Audit seal job Error");
+        }
+    }, { timezone: "UTC" });
+    cron.schedule("0 * * * *", async () => {
+        try {
+            await sweepInterruptedAttempts(new Date());
+        } catch (err) {
+            log.error({ job: "cron", name: "auditSweepJob", error: err }, "Audit sweep job Error");
         }
     });
 }

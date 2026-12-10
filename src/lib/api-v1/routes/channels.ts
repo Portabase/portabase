@@ -140,7 +140,7 @@ export function globalChannelRoutes(kind: ChannelKind) {
             if (!patch.ok) return patch.response;
             await updateChannelService(kind, target.data.id, patch.data);
             return NextResponse.json({data: await getGlobalChannelSafe(kind, target.data.id)});
-        }, {code: kind === "storage" ? 8102 : 8002, target: {type: kind === "storage" ? "storage_channel" : "notification_channel"}}),
+        }, {code: kind === "storage" ? 8102 : 8002, target: {type: kind === "storage" ? "storage_channel" : "notification_channel", param: "channelId"}}),
 
         remove: handle(`DELETE ${base}/{id}`, async (req, ctx, params) => {
             const target = await globalChannel(ctx, params);
@@ -149,13 +149,13 @@ export function globalChannelRoutes(kind: ChannelKind) {
             if (refusal) return refusal;
             await deleteChannelService(kind, target.data.id);
             return new Response(null, {status: 204});
-        }, {code: kind === "storage" ? 8103 : 8003, target: {type: kind === "storage" ? "storage_channel" : "notification_channel"}}),
+        }, {code: kind === "storage" ? 8103 : 8003, target: {type: kind === "storage" ? "storage_channel" : "notification_channel", param: "channelId"}}),
 
         test: handle(`POST ${base}/{id}/test`, async (_req, ctx, params) => {
             const target = await globalChannel(ctx, params);
             if (!target.ok) return target.response;
             return NextResponse.json({data: await testStoredChannelService(kind, target.data.id)});
-        }, {code: 8004, target: {type: kind === "storage" ? "storage_channel" : "notification_channel"}}),
+        }, {code: 8004, target: {type: kind === "storage" ? "storage_channel" : "notification_channel", param: "channelId"}}),
 
         setOrganizations: handle(`PUT ${base}/{id}/organizations`, async (req, ctx, params) => {
             const target = await globalChannel(ctx, params);
@@ -167,7 +167,7 @@ export function globalChannelRoutes(kind: ChannelKind) {
             if (missing) return jsonError(`Organization not found: ${missing}`, 422);
             await setChannelOrganizationsService(kind, target.data.id, organizationIds);
             return NextResponse.json({data: {organizationIds}});
-        }, {code: 8005, target: {type: kind === "storage" ? "storage_channel" : "notification_channel"}}),
+        }, {code: 8005, target: {type: kind === "storage" ? "storage_channel" : "notification_channel", param: "channelId"}, input: (body) => ({organizationIds: body?.organizationIds})}),
     };
 }
 

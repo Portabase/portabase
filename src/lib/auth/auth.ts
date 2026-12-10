@@ -40,7 +40,7 @@ import { passkey } from "@better-auth/passkey";
 import { verifyPasskeyContext } from "@/lib/auth/passkey-context";
 import { getOidcProviders } from "./oidc";
 import { APIError, createAuthMiddleware } from "better-auth/api";
-import { auditAuthAfter, auditAuthBefore } from "@/features/audit/auth-audit";
+import { auditPlugin } from "@/features/audit/auth-audit";
 import { getOAuthProviders } from "./oauth";
 import { logger } from "@/lib/logger";
 import { apiKey } from "@better-auth/api-key";
@@ -167,9 +167,6 @@ export const auth = betterAuth({
     },
   },
   hooks: {
-    before: createAuthMiddleware(async (ctx) => {
-      await auditAuthBefore(ctx);
-    }),
     after: createAuthMiddleware(async (ctx) => {
       const created = ctx.context.returned as { id?: string; configId?: string } | undefined;
       if (ctx.path === "/api-key/create" && created?.configId === "standard" && created.id) {
@@ -178,7 +175,6 @@ export const auth = betterAuth({
           .set({ remaining: env.API_RATE_LIMIT, refillAmount: env.API_RATE_LIMIT, refillInterval: 1000 * 60 * 60 })
           .where(and(eq(drizzleDb.schemas.apikey.id, created.id), isNull(drizzleDb.schemas.apikey.refillInterval)));
       }
-      await auditAuthAfter(ctx);
     }),
   },
   plugins: [
@@ -399,6 +395,7 @@ export const auth = betterAuth({
         superadmin,
       },
     }),
+    auditPlugin(),
     nextCookies(),
   ],
   advanced: {

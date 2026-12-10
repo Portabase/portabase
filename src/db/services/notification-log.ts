@@ -1,8 +1,9 @@
 import "server-only";
 
-import { and, count, desc, eq, gte, inArray, lte, sql, type SQL } from "drizzle-orm";
+import { and, count, eq, gte, inArray, lte, sql, type SQL } from "drizzle-orm";
 import { auditEvent, type AuditEvent, type NotificationLevel } from "@/db/schema/18_audit-event";
 import { NOTIFICATION_CODES } from "@/features/audit/catalog";
+import { NEWEST_FIRST } from "@/features/audit/scope";
 import { db } from "@/db";
 import { Json } from "drizzle-zod";
 
@@ -84,7 +85,7 @@ export async function getNotificationHistory(filters?: {
     .select()
     .from(auditEvent)
     .where(and(...where))
-    .orderBy(desc(auditEvent.occurredAt), desc(auditEvent.id))
+    .orderBy(...NEWEST_FIRST)
     .limit(filters?.limit || 100)
     .offset(filters?.offset ?? 0);
 

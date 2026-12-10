@@ -64,5 +64,5 @@ export const POST = withApiKey(
       log.error({ error }, "Error in POST org agents");
       return NextResponse.json({ error: "Internal server error" }, { status: 500 });
     }
-  }, {code: 7005, target: {type: "organization"}}
+  }, {code: 7005, target: {type: "agent", idFromBody: (body) => body?.agentId}}
 );

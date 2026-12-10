@@ -80,7 +80,7 @@ export function channelPolicyRoutes(kind: ChannelKind, type: ScopeType) {
             const refusal = await checkChannels(kind, resolved.organizationId, ids);
             if (refusal) return refusal;
             return NextResponse.json({data: await replaceAlertPoliciesService(resolved.scope, body.data.policies)});
-        }, {code: kind === "storage" ? 5013 : 5016, target: {type}}),
+        }, {code: kind === "storage" ? 5013 : 5016, target: {type}, input: (body) => ({policies: body?.policies})}),
     };
 }
 

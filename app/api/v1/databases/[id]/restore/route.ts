@@ -94,5 +94,5 @@ export const POST = withApiKey(
             { status: 500 }
         );
       }
-    }, {code: 6101, target: {type: "database"}}
+    }, {code: 6101, target: {type: "database"}, input: (body) => ({backupId: body?.backupId, backupStorageId: body?.backupStorageId})}
 );
