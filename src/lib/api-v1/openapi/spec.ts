@@ -1,6 +1,7 @@
 import { OpenAPIRegistry, OpenApiGeneratorV3 } from "@asteasolutions/zod-to-openapi";
 import "@/lib/api-v1/openapi/registry";
 import { registerAgentRoutes } from "@/lib/api-v1/openapi/routes/agents";
+import { registerAuditRoutes } from "@/lib/api-v1/openapi/routes/audit";
 import { registerChannelRoutes } from "@/lib/api-v1/openapi/routes/channels";
 import { registerDatabaseRoutes } from "@/lib/api-v1/openapi/routes/databases";
 import { registerOrganizationRoutes } from "@/lib/api-v1/openapi/routes/organizations";
@@ -40,6 +41,7 @@ export function buildSpec() {
   registerProjectRoutes(registry);
   registerPolicyRoutes(registry);
   registerChannelRoutes(registry);
+  registerAuditRoutes(registry);
 
   const document = new OpenApiGeneratorV3(registry.definitions).generateDocument({
     openapi: "3.0.0",
@@ -58,6 +60,7 @@ export function buildSpec() {
       { name: "Projects", description: "Project management" },
       { name: "Policies", description: "Backup schedule, retention, storage and alert policies" },
       { name: "Channels", description: "Storage and notification channels; credentials are write-only" },
+      { name: "Audit", description: "Read the audit journal (instance admins, or organization owners and admins for their organization)" },
     ],
   });
 

@@ -133,6 +133,7 @@ function checkRouteExists(pathname: string) {
     /^\/api\/v1\/docs\/?$/,
     /^\/api\/v1\/openapi\/?$/,
     /^\/api\/v1\/agents\/?$/,
+    /^\/api\/v1\/audit-events\/?$/,
     /^\/api\/v1\/agents\/[^/]+\/?$/,
     /^\/api\/v1\/agents\/[^/]+\/key\/?$/,
     /^\/api\/v1\/databases\/?$/,

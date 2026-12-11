@@ -37,6 +37,19 @@ export const AuditFiltersSchema = z.object({
 });
 export type AuditFilters = z.infer<typeof AuditFiltersSchema>;
 
+const LIST_KEYS = new Set(["category", "code", "severity", "outcome", "actorType", "source", "organizationId"]);
+
+export function parseAuditQuery(params: URLSearchParams, ownKeys: string[] = []) {
+    const raw: Record<string, unknown> = {
+        scope: params.get("scope") === "organization" ? {kind: "organization", organizationId: params.get("scopeOrganizationId")} : {kind: "instance"},
+    };
+    for (const [key, value] of params) {
+        if (key === "scope" || key === "scopeOrganizationId" || ownKeys.includes(key)) continue;
+        raw[key] = LIST_KEYS.has(key) ? params.getAll(key) : value || undefined;
+    }
+    return AuditFiltersSchema.safeParse(raw);
+}
+
 export const FetchAuditEventsSchema = AuditFiltersSchema.extend({
     page: z.number().int().min(1).default(1),
     pageSize: z.number().int().min(1).max(100).default(20),

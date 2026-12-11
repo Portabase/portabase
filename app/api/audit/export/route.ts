@@ -1,14 +1,12 @@
 import {NextResponse} from "next/server";
 import {currentUser} from "@/lib/auth/current-user";
 import {ForbiddenError} from "@/lib/safe-actions/actions";
-import {AuditFiltersSchema} from "@/features/audit/actions/audit-list.schema";
+import {parseAuditQuery} from "@/features/audit/actions/audit-list.schema";
 import {assertAuditScope, buildAuditConditions, isInstanceAdmin, NEWEST_FIRST} from "@/features/audit/scope";
 import {exportStream, type ExportFormat} from "@/features/audit/export";
 import {beginAttempt, endAttempt} from "@/features/audit/attempt";
 import {userActor} from "@/features/audit/action-audit";
 import {requestContext} from "@/features/audit/types";
-
-const LIST_KEYS = ["category", "code", "severity", "outcome", "actorType", "source", "organizationId"];
 
 export async function GET(request: Request) {
     const user = await currentUser();
@@ -17,14 +15,7 @@ export async function GET(request: Request) {
     }
     const params = new URL(request.url).searchParams;
     const format: ExportFormat = params.get("format") === "csv" ? "csv" : "jsonl";
-    const raw: Record<string, unknown> = {
-        scope: params.get("scope") === "organization" ? {kind: "organization", organizationId: params.get("scopeOrganizationId")} : {kind: "instance"},
-    };
-    for (const [key, value] of params) {
-        if (["format", "scope", "scopeOrganizationId"].includes(key)) continue;
-        raw[key] = LIST_KEYS.includes(key) ? params.getAll(key) : value || undefined;
-    }
-    const parsed = AuditFiltersSchema.safeParse(raw);
+    const parsed = parseAuditQuery(params, ["format"]);
     if (!parsed.success) return NextResponse.json({error: "Invalid filters"}, {status: 400});
     try {
         await assertAuditScope(user, parsed.data.scope);

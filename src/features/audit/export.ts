@@ -6,6 +6,7 @@ import {auditEvent} from "@/db/schema/18_audit-event";
 import {AUDIT_CATALOG} from "@/features/audit/catalog";
 import {auditSummary, csvCell} from "@/features/audit/components/audit-format";
 import {type AuditEventRow, forViewer} from "@/features/audit/scope";
+import {isUuid} from "@/features/audit/types";
 
 export type ExportFormat = "csv" | "jsonl";
 
@@ -27,9 +28,35 @@ export type ExportHooks = {
     onAbort?: (count: number) => Promise<void>;
 };
 
+export type AuditCursor = {occurredAt: string; id: string};
+
+export async function auditPage(conditions: SQL[], order: SQL[], cursor: AuditCursor | null, limit: number, instanceAdmin: boolean): Promise<{rows: AuditEventRow[]; next: AuditCursor | null}> {
+    const page = await db.select({event: auditEvent, organizationName: organization.name, occurredAtText: sql<string>`${auditEvent.occurredAt}::text`})
+        .from(auditEvent)
+        .leftJoin(organization, eq(organization.id, auditEvent.organizationId))
+        .where(and(...conditions, cursor ? sql`(${auditEvent.occurredAt}, ${auditEvent.id}) < (${cursor.occurredAt}::timestamptz, ${cursor.id}::uuid)` : undefined))
+        .orderBy(...order)
+        .limit(limit);
+    const last = page.at(-1);
+    return {
+        rows: page.map((item) => forViewer({...item.event, organizationName: item.organizationName}, instanceAdmin)),
+        next: page.length === limit && last ? {occurredAt: last.occurredAtText, id: last.event.id} : null,
+    };
+}
+
+export function encodeCursor(cursor: AuditCursor): string {
+    return Buffer.from(`${cursor.occurredAt}|${cursor.id}`).toString("base64url");
+}
+
+export function decodeCursor(value: string): AuditCursor | null {
+    const [occurredAt, id] = Buffer.from(value, "base64url").toString().split("|");
+    return id && isUuid(id) && !Number.isNaN(Date.parse(occurredAt)) ? {occurredAt, id} : null;
+}
+
 export function exportStream(conditions: SQL[], order: SQL[], format: ExportFormat, instanceAdmin: boolean, hooks: ExportHooks): ReadableStream<Uint8Array> {
     const encoder = new TextEncoder();
-    let cursor: {occurredAt: string; id: string} | null = null;
+    let cursor: AuditCursor | null = null;
+    let finished = false;
     let count = 0;
     let headerSent = format !== "csv";
     return new ReadableStream({
@@ -39,22 +66,16 @@ export function exportStream(conditions: SQL[], order: SQL[], format: ExportForm
                 controller.enqueue(encoder.encode(`${CSV_COLUMNS.join(",")}\n`));
                 return;
             }
-            const page = await db.select({event: auditEvent, organizationName: organization.name, occurredAtText: sql<string>`${auditEvent.occurredAt}::text`})
-                .from(auditEvent)
-                .leftJoin(organization, eq(organization.id, auditEvent.organizationId))
-                .where(and(...conditions, cursor ? sql`(${auditEvent.occurredAt}, ${auditEvent.id}) < (${cursor.occurredAt}::timestamptz, ${cursor.id}::uuid)` : undefined))
-                .orderBy(...order)
-                .limit(PAGE_SIZE);
-            if (page.length === 0) {
+            if (finished) {
                 await hooks.onDone(count);
                 controller.close();
                 return;
             }
-            const rows = page.map((item) => forViewer({...item.event, organizationName: item.organizationName}, instanceAdmin));
-            controller.enqueue(encoder.encode(rows.map((row) => (format === "csv" ? csvLine(row) : `${JSON.stringify(row)}\n`)).join("")));
+            const {rows, next} = await auditPage(conditions, order, cursor, PAGE_SIZE, instanceAdmin);
+            if (rows.length > 0) controller.enqueue(encoder.encode(rows.map((row) => (format === "csv" ? csvLine(row) : `${JSON.stringify(row)}\n`)).join("")));
             count += rows.length;
-            const last = page[page.length - 1];
-            cursor = {occurredAt: last.occurredAtText, id: last.event.id};
+            cursor = next;
+            finished = next === null;
         },
         async cancel() {
             await hooks.onAbort?.(count);
