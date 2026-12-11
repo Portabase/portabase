@@ -31,25 +31,31 @@ const PostgresOptionsBase = z.object({
   clean_mode: z
     .enum(["none", "clean", "drop_schemas", "drop_database"])
     .nullish(),
+  ssl_mode: z.enum(["disable", "prefer", "require", "verify-ca", "verify-full"]).nullish(),
+  ssl_root_cert: z.string().optional(),
+  ssl_cert: z.string().optional(),
+  ssl_key: z.string().optional(),
 });
 
 export const PostgresqlConfigSchema = z.object({
-  host, port, username, password, database: databaseName,
+  host, port, username, password: z.string().optional(), database: databaseName,
   options: PostgresOptionsBase.extend({
     exclude_tables: z.array(z.string()).optional(),
     exclude_schemas: z.array(z.string()).optional(),
   }).optional(),
 });
+const ChainOptions = {
+  method: z.enum(["archive", "physical"]).optional(),
+  full_every_days: z.preprocess(
+    blankToUndefined,
+    z.coerce.number().int("Must be a whole number").min(1, "Must be >= 1").optional(),
+  ),
+};
+
 export const PostgresqlClusterConfigSchema = z.object({
-  host, port, username, password,
+  host, port, username, password: z.string().optional(),
   database: z.string().optional().default("postgres"),
-  options: PostgresOptionsBase.extend({
-    method: z.enum(["archive", "physical"]).optional(),
-    full_every_days: z.preprocess(
-      blankToUndefined,
-      z.coerce.number().int("Must be a whole number").min(1, "Must be >= 1").optional(),
-    ),
-  }).optional(),
+  options: PostgresOptionsBase.extend(ChainOptions).optional(),
 });
 export const MysqlConfigSchema = z.object({
   host, port, username, password, database: databaseName,
@@ -78,6 +84,16 @@ const MssqlOptionsSchema = z
 
 export const MssqlConfigSchema = z.object({
   host, port, username, password, database: databaseName, options: MssqlOptionsSchema,
+});
+export const Db2ConfigSchema = z.object({
+  database: databaseName,
+  username: z.string().optional(),
+  password: z.string().optional(),
+  options: z.object({ instance: z.string().optional(), ...ChainOptions }).optional(),
+});
+export const SupabaseConfigSchema = z.object({
+  host, port, username, password,
+  database: z.string().optional().default("postgres"),
 });
 const MongoOptionsSchema = z
   .object({
@@ -144,6 +160,8 @@ export const DatabaseConfigFormSchema = z.discriminatedUnion("dbms", [
   BaseDb.extend({ dbms: z.literal("mysql"), config: MysqlConfigSchema }),
   BaseDb.extend({ dbms: z.literal("mariadb"), config: MariadbConfigSchema }),
   BaseDb.extend({ dbms: z.literal("mssql"), config: MssqlConfigSchema }),
+  BaseDb.extend({ dbms: z.literal("db2"), config: Db2ConfigSchema }),
+  BaseDb.extend({ dbms: z.literal("supabase"), config: SupabaseConfigSchema }),
   BaseDb.extend({ dbms: z.literal("mongodb"), config: MongodbConfigSchema }),
   BaseDb.extend({ dbms: z.literal("redis"), config: RedisConfigSchema }),
   BaseDb.extend({ dbms: z.literal("valkey"), config: ValkeyConfigSchema }),
@@ -200,9 +218,42 @@ const EXCLUDE_SCHEMAS: FieldDef = {
   description:
     "One pg_dump pattern per line (--exclude-schema). Excluded schemas are dropped on restore with drop_schemas or drop_database.",
 };
+const tlsEnabled: FieldDef["visibleWhen"] = (values) => Boolean(values.config?.options?.ssl_mode) && values.config?.options?.ssl_mode !== "disable";
+const SSL_MODE: FieldDef = {
+  ...f("options.ssl_mode", "TLS mode", "select", undefined, [
+    { value: "disable", label: "disable (agent default)" },
+    { value: "prefer", label: "prefer" },
+    { value: "require", label: "require" },
+    { value: "verify-ca", label: "verify-ca" },
+    { value: "verify-full", label: "verify-full" },
+  ]),
+  clearable: true,
+  description:
+    "Same meaning as libpq sslmode. require encrypts without checking the server; verify-ca checks its certificate, verify-full also checks the host name.",
+  docsHref: "https://portabase.io/docs/agent/db/postgresql#tls",
+};
+const SSL_ROOT_CERT: FieldDef = {
+  ...f("options.ssl_root_cert", "Root certificate", "text", "/certs/ca.crt"),
+  visibleWhen: tlsEnabled,
+  description: "Path on the agent, or system for its trust store. Required for verify-ca and verify-full.",
+};
+const SSL_CERT: FieldDef = {
+  ...f("options.ssl_cert", "Client certificate", "text", "/certs/client.crt"),
+  visibleWhen: tlsEnabled,
+  description: "Path on the agent, set with the client key for certificate authentication.",
+};
+const SSL_KEY: FieldDef = {
+  ...f("options.ssl_key", "Client key", "text", "/certs/client.key"),
+  visibleWhen: tlsEnabled,
+};
 const syncOnly: FieldDef["visibleWhen"] = (values) => values.config?.options?.method === "sync";
 const physicalOnly: FieldDef["visibleWhen"] = (values) => values.config?.options?.method === "physical";
 const notPhysical: FieldDef["visibleWhen"] = (values) => values.config?.options?.method !== "physical";
+const FULL_EVERY_DAYS: FieldDef = {
+  ...f("options.full_every_days", "Start a new full backup every N days", "number", "7"),
+  visibleWhen: physicalOnly,
+  description: "A new full backup starts the next chain once the current one is this many days old. Defaults to 7.",
+};
 const BACKUP_FORMAT: FieldDef = {
   ...f("options.backup_format", "Backup format", "select", undefined, [
     { value: "dacpac", label: "dacpac (agent default)" },
@@ -231,9 +282,9 @@ const BAK_VERIFY: FieldDef = {
 };
 
 export const databaseFieldDefs: Record<EDbmsSchema, FieldDef[]> = {
-  postgresql: [HOST, PORT, USER, PASS, DB, KEEP_OWNERSHIP, CLEAN_MODE, EXCLUDE_TABLES, EXCLUDE_SCHEMAS],
+  postgresql: [HOST, PORT, USER, PASS_OPT, DB, SSL_MODE, SSL_ROOT_CERT, SSL_CERT, SSL_KEY, KEEP_OWNERSHIP, CLEAN_MODE, EXCLUDE_TABLES, EXCLUDE_SCHEMAS],
   "postgresql-cluster": [
-    HOST, PORT, USER, PASS,
+    HOST, PORT, USER, PASS_OPT, SSL_MODE, SSL_ROOT_CERT, SSL_CERT, SSL_KEY,
     {
       ...f("options.method", "Method *", "select", undefined, [
         { value: "archive", label: METHOD_LABELS.archive },
@@ -243,11 +294,7 @@ export const databaseFieldDefs: Record<EDbmsSchema, FieldDef[]> = {
       description: "Archive: pg_dumpall. Physical: a full backup then incrementals (PostgreSQL 17+). Cannot be changed later.",
       docsHref: "https://portabase.io/docs/agent/db/postgresql#physical-incremental-backups",
     },
-    {
-      ...f("options.full_every_days", "Start a new full backup every N days", "number", "7"),
-      visibleWhen: physicalOnly,
-      description: "A new full backup starts the next chain once the current one is this many days old. Defaults to 7.",
-    },
+    FULL_EVERY_DAYS,
     { ...f("database", "Database", "text", "defaults to postgres"), visibleWhen: notPhysical },
     { ...KEEP_OWNERSHIP, visibleWhen: notPhysical },
     { ...CLEAN_MODE, visibleWhen: notPhysical },
@@ -255,6 +302,40 @@ export const databaseFieldDefs: Record<EDbmsSchema, FieldDef[]> = {
   mysql: [HOST, PORT, USER, PASS, DB, f("max_packet_size", "Max packet size", "text", "512M")],
   mariadb: [HOST, PORT, USER, PASS, DB, f("max_packet_size", "Max packet size", "text", "512M")],
   mssql: [HOST, PORT, USER, PASS, DB, BACKUP_FORMAT, BAK_SERVER_PATH, BAK_AGENT_PATH, BAK_VERIFY],
+  db2: [
+    {
+      ...f("database", "Database *", "text", "e.g. TESTDB"),
+      description: "The agent runs on the Db2 server and uses its db2 command line.",
+      docsHref: "https://portabase.io/docs/agent/db/db2",
+    },
+    { ...USER_OPT, description: "Optional: leave empty to use the instance owner's operating system authentication." },
+    PASS_OPT,
+    { ...f("options.instance", "Instance owner", "text", "db2inst1"), description: "Defaults to db2inst1." },
+    {
+      ...f("options.method", "Method *", "select", undefined, [
+        { value: "archive", label: "Full backups" },
+        { value: "physical", label: "Incremental (full + deltas)" },
+      ]),
+      lockedOnEdit: true,
+      description: "Incremental: a full backup, then Db2 incremental delta backups. Needs TRACKMOD YES on the database. Cannot be changed later.",
+      docsHref: "https://portabase.io/docs/agent/db/db2#incremental-backups",
+    },
+    FULL_EVERY_DAYS,
+  ],
+  supabase: [
+    {
+      ...f("host", "Host *", "text", "aws-0-<region>.pooler.supabase.com"),
+      description: "Session pooler (IPv4) or direct connection db.<project-ref>.supabase.co. Not the transaction pooler (port 6543).",
+      docsHref: "https://portabase.io/docs/agent/db/supabase",
+    },
+    f("port", "Port *", "number", "5432"),
+    f("username", "Username *", "text", "postgres.<project-ref>"),
+    PASS,
+    {
+      ...f("database", "Database", "text", "defaults to postgres"),
+      description: "Backups use the Supabase CLI (roles, schema, data). A restore only succeeds on a new, empty Supabase project.",
+    },
+  ],
   mongodb: [
     {
       ...HOST,
@@ -325,6 +406,8 @@ export const databaseTypeOptions: { value: EDbmsSchema; label: string }[] = [
   { value: "mysql", label: "MySQL" },
   { value: "mariadb", label: "MariaDB" },
   { value: "mssql", label: "MSSQL" },
+  { value: "db2", label: "IBM Db2" },
+  { value: "supabase", label: "Supabase" },
   { value: "mongodb", label: "MongoDB" },
   { value: "redis", label: "Redis" },
   { value: "valkey", label: "Valkey" },

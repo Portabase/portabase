@@ -8,6 +8,7 @@ import * as drizzleDb from "@/db";
 import { logger } from "@/lib/logger";
 import { forgetOrphanSnapshots, pruneRepo } from "@/lib/restic";
 import { resolveRetentionPolicy } from "@/features/database/utils/policy-resolution";
+import { recordSystemEvent } from "@/features/audit/system";
 
 const log = logger.child({ module: "tasks/database" });
 
@@ -41,6 +42,7 @@ export async function enforceRetention(
   policy: typeof retentionPolicy.$inferSelect,
 ) {
   log.info({ name: "enforceRetention" }, `Retention started for ${databaseId}`);
+  const liveBefore = await liveBackupIds(databaseId);
 
   switch (policy.type) {
     case "count":
@@ -61,6 +63,20 @@ export async function enforceRetention(
       });
       break;
   }
+
+  const liveAfter = new Set(await liveBackupIds(databaseId));
+  const removed = liveBefore.filter((id) => !liveAfter.has(id));
+  if (removed.length > 0) {
+    await recordSystemEvent(6010, { target: { type: "database", id: databaseId }, data: { count: removed.length, backupIds: removed, policy: policy.type } });
+  }
+}
+
+async function liveBackupIds(databaseId: string): Promise<string[]> {
+  const rows = await db
+    .select({ id: drizzleDb.schemas.backup.id })
+    .from(drizzleDb.schemas.backup)
+    .where(and(eq(drizzleDb.schemas.backup.databaseId, databaseId), isNull(drizzleDb.schemas.backup.deletedAt)));
+  return rows.map((row) => row.id);
 }
 
 /**

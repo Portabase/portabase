@@ -34,7 +34,7 @@ import { DatabaseConfigFields } from "@/features/database/components/config/data
 import { upsertDatabaseConfigAction } from "@/features/database/actions/database-config.action";
 import { DB_SECRET_FIELDS } from "@/features/database/utils/credential-fields";
 import { agentSupportsFiles, agentSupportsPhysical, MIN_FILES_AGENT_VERSION, MIN_PHYSICAL_AGENT_VERSION } from "@/features/agents/utils/version";
-import { engineFromWire, wireFromEngine, withMethod } from "@/features/database/utils/backup-method";
+import { engineFromWire, hasBackupMethod, wireFromEngine, withMethod } from "@/features/database/utils/backup-method";
 
 type Props = { agentId: string; agentVersion?: string | null; database?: Database; trigger: ReactNode };
 
@@ -52,7 +52,7 @@ export const DatabaseConfigModal = ({ agentId, agentVersion, database, trigger }
             form: {
               name: database.name,
               dbms: database.dbms,
-              config: database.dbms === "files" || database.dbms === "postgresql-cluster"
+              config: hasBackupMethod(database.dbms)
                 ? withMethod(database.config as Record<string, unknown> | null, wireFromEngine(database.backupEngine))
                 : ((database.config as Record<string, unknown>) ?? {}),
             },
@@ -102,11 +102,11 @@ export const DatabaseConfigModal = ({ agentId, agentVersion, database, trigger }
         return;
       }
       const mappedMethod = (mapped.config.options as Record<string, unknown> | undefined)?.method;
-      if (database && (lockedDbms === "files" || lockedDbms === "postgresql-cluster") && engineFromWire(mappedMethod ?? "archive") !== database.backupEngine) {
+      if (database && lockedDbms && hasBackupMethod(lockedDbms) && engineFromWire(mappedMethod ?? "archive") !== database.backupEngine) {
         setJsonError(`"options.method" cannot be changed after creation (expected "${wireFromEngine(database.backupEngine)}")`);
         return;
       }
-      if (mapped.dbms === "postgresql-cluster" && mappedMethod === "physical" && database?.backupEngine !== "physical" && !agentSupportsPhysical(agentVersion)) {
+      if (mapped.dbms !== "files" && mappedMethod === "physical" && database?.backupEngine !== "physical" && !agentSupportsPhysical(agentVersion)) {
         setJsonError(`Physical backups require agent ≥ ${MIN_PHYSICAL_AGENT_VERSION}`);
         return;
       }

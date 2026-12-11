@@ -8,8 +8,9 @@ export type Payload = {
 export type Server = {
   host: string;
   port: number;
-  user: string;
-  pass: string;
+  user?: string | null;
+  pass?: string | null;
   from: string;
-  secure: boolean;
+  secure?: boolean;
+  allowSelfSigned?: boolean;
 };

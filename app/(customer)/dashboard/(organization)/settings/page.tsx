@@ -22,6 +22,7 @@ import {eq} from "drizzle-orm";
 import {getOrganizationAgents} from "@/db/services/agent";
 import {Tooltip, TooltipContent, TooltipTrigger} from "@/components/ui/tooltip";
 import {resolveEncryptionSource} from "@/features/database/utils/policy-resolution";
+import {DEFAULT_ORGANIZATION_SLUG} from "@/features/organizations/constants";
 
 export const metadata: Metadata = {
     title: "Settings",
@@ -81,18 +82,17 @@ export default async function RoutePage(props: PageParams<{ slug: string }>) {
                     <div className="min-w-full md:min-w-fit ">Organization settings</div>
                     <div className="flex items-center gap-2 md:justify-between w-full ">
                         <div className="flex items-center gap-2">
-                            {permissions.canManageSettings &&
-                                organization.slug !== "default" && (
-                                    <EditOrganizationDialog
-                                        organization={organizationWithMembers}
-                                        users={users}
-                                        currentUser={user}
-                                    />
-                                )}
+                            {permissions.canManageSettings && (
+                                <EditOrganizationDialog
+                                    organization={organizationWithMembers}
+                                    users={users}
+                                    currentUser={user}
+                                />
+                            )}
                         </div>
                         <div className="flex items-center gap-2">
                             {permissions.canManageDangerZone &&
-                                organization.slug !== "default" && (
+                                organization.slug !== DEFAULT_ORGANIZATION_SLUG && (
 
                                     <Tooltip>
                                         <TooltipTrigger asChild>

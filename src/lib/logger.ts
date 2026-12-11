@@ -25,6 +25,7 @@ function getLocalTimestamp() {
 export const logger: Logger = pino({
   level: level,
   base: null,
+  serializers: { error: pino.stdSerializers.err },
   ...(isProd
     ? {
         timestamp: getLocalTimestamp,

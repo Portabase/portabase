@@ -45,6 +45,10 @@ export async function uploadLocal(
         file.pipe(writable);
         writable.on("finish", resolve);
         writable.on("error", reject);
+        file.on("error", (error) => {
+          writable.destroy();
+          reject(error);
+        });
       });
     } else {
       return {

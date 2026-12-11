@@ -1,13 +1,12 @@
 import "server-only";
-import {getMasterServerKeyContent} from "@/features/agents/utils/keys.server";
+import type {Agent} from "@/db/schema/08_agent";
+import {getAgentKey} from "@/features/agents/utils/keys.server";
 
-export async function generateEdgeKey(serverUrl: string, agentId: string): Promise<string> {
-    const masterKey = await getMasterServerKeyContent()
+export async function generateEdgeKey(serverUrl: string, agent: Pick<Agent, "id" | "keyGeneration">): Promise<string> {
     const edgeKeyData = {
         serverUrl,
-        agentId,
-        masterKeyB64: masterKey.toString('base64')
+        agentId: agent.id,
+        masterKeyB64: (await getAgentKey(agent)).toString("base64"),
     };
-    const edgeKeyJson = JSON.stringify(edgeKeyData);
-    return Buffer.from(edgeKeyJson, 'utf-8').toString('base64');
+    return Buffer.from(JSON.stringify(edgeKeyData), "utf-8").toString("base64");
 }

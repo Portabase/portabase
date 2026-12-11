@@ -56,3 +56,17 @@ export function getTodayISODate() {
 
     return `${year}-${month}-${day}`;
 }
+
+export function localDay(date: Date): string {
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+export function localDayStart(day: string, daysLater = 0): Date {
+    const [year, month, dayOfMonth] = day.split("-").map(Number);
+    return new Date(year, month - 1, dayOfMonth + daysLater);
+}
+
+export function formatLocalDay(day: string): string {
+    const [year, month, dayOfMonth] = day.split("-");
+    return `${dayOfMonth}/${month}/${year}`;
+}

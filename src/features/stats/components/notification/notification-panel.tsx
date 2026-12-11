@@ -72,7 +72,7 @@ export function NotificationPanel({ alerts }: Props) {
           <InfoTooltip content={<NotificationPanelInfo />} />
         </div>
         <Button variant="ghost" size="sm" className="text-xs h-7 px-2" asChild>
-          <Link href="/dashboard/notifications/logs">
+          <Link href="/dashboard/admin/audit?category%5Bis%5D=channels&code%5Bis%5D=8501&code%5Bis%5D=8502">
             Show more
             <SquareArrowOutUpRight className="inline-block ml-1" size={12} />
           </Link>

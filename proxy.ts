@@ -5,10 +5,31 @@ import { auth } from "@/lib/auth/auth";
 import { headers } from "next/headers";
 import { env } from "@/env.mjs";
 import { User } from "@/db/schema/02_user";
+import { authorizeLocalStorage } from "@/lib/local-storage/agent-auth";
 
 export async function proxy(request: NextRequest) {
   const url = request.nextUrl.clone();
   const redirectUrl = encodeURIComponent(request.nextUrl.pathname);
+
+  if (url.pathname.startsWith("/storage/")) {
+    const internal = await authorizeLocalStorage(
+      request.headers.get("authorization"),
+      `${url.pathname}${url.search}`,
+    );
+    if (!internal) {
+      return new NextResponse(null, {
+        status: 401,
+        headers: { "WWW-Authenticate": 'Basic realm="portabase"' },
+      });
+    }
+    const forwarded = new Headers(request.headers);
+    forwarded.set("authorization", internal);
+    return NextResponse.next({ request: { headers: forwarded } });
+  }
+
+  if (url.pathname === "/api/agent/storage-auth") {
+    return NextResponse.next();
+  }
 
   if (url.pathname.startsWith("/dashboard")) {
     const session = await auth.api.getSession({
@@ -97,11 +118,13 @@ function checkRouteExists(pathname: string) {
     /^\/api\/agent\/[^/]+\/backup\/upload\/init\/?$/,
     /^\/api\/agent\/[^/]+\/backup\/upload\/status\/?$/,
     /^\/api\/agent\/[^/]+\/restore\/?$/,
+    /^\/api\/agent\/storage-auth\/?$/,
     /^\/api\/files\/images\/[^/]+\/?$/,
     /^\/api\/files\/backups\/?$/,
     /^\/api\/tus\/hooks\/?$/,
     /^\/api\/events\/?$/,
     /^\/api\/config\/?$/,
+    /^\/api\/audit\/export\/?$/,
     /^\/api\/health\/?$/,
     /^\/api\/google\/drive\/callback\/?$/,
     /^\/api\/avatar\/?$/,
@@ -110,6 +133,7 @@ function checkRouteExists(pathname: string) {
     /^\/api\/v1\/docs\/?$/,
     /^\/api\/v1\/openapi\/?$/,
     /^\/api\/v1\/agents\/?$/,
+    /^\/api\/v1\/audit-events\/?$/,
     /^\/api\/v1\/agents\/[^/]+\/?$/,
     /^\/api\/v1\/agents\/[^/]+\/key\/?$/,
     /^\/api\/v1\/databases\/?$/,
@@ -146,5 +170,5 @@ function checkRouteExists(pathname: string) {
 }
 
 export const config = {
-  matcher: ["/api/:path*", "/dashboard/:path*", "/dashboard"],
+  matcher: ["/api/:path*", "/dashboard/:path*", "/dashboard", "/storage/:path*"],
 };

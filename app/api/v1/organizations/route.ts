@@ -21,7 +21,7 @@ export const GET = withApiKey(async (_req: Request, ctx: ApiKeyContext) => {
     log.error({ error }, "Error in GET /api/v1/organizations");
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
-});
+}, false);
 
 const CreateOrganizationSchema = z.object({
   name: z.string().min(1, "name is required"),
@@ -53,4 +53,4 @@ export const POST = withApiKey(async (req: Request, ctx: ApiKeyContext) => {
     log.error({ error }, "Error in POST /api/v1/organizations");
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
-});
+}, {code: 3001, target: {type: "organization", idFromResponse: (body) => body?.data?.id}});

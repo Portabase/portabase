@@ -5,7 +5,7 @@ import {eq} from "drizzle-orm";
 import {db} from "@/db";
 import * as drizzleDb from "@/db";
 import {withUpdatedAt} from "@/db/utils";
-import {ActionError, userAction} from "@/lib/safe-actions/actions";
+import {userAction, ForbiddenError} from "@/lib/safe-actions/actions";
 import {assertCanManagePolicyScope} from "@/features/database/utils/database-acl";
 import {assertCanManageOrganization} from "@/lib/acl/organization-guard";
 
@@ -17,13 +17,14 @@ const EncryptionScopeSchema = z.object({
 export type EncryptionScope = z.infer<typeof EncryptionScopeSchema>;
 
 export const updateEncryptionAction = userAction
+    .metadata({audit: {code: 5020, input: (input) => ({enabled: input?.enabled}), target: {type: (input) => input?.scope?.type === "organization" ? "organization" : "database", id: (input) => input?.scope?.id}}})
     .inputSchema(z.object({scope: EncryptionScopeSchema, enabled: z.boolean()}))
     .action(async ({parsedInput: {scope, enabled}, ctx}) => {
         const authorization = scope.type === "organization"
             ? assertCanManageOrganization(ctx.user, scope.id)
             : assertCanManagePolicyScope({type: scope.type, id: scope.id});
         await authorization.catch(() => {
-            throw new ActionError("Not authorized");
+            throw new ForbiddenError("Not authorized");
         });
 
         const values = withUpdatedAt({encryption: enabled});

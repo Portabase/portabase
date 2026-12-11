@@ -45,5 +45,5 @@ export const GET = withApiKey(
             log.error({error}, "Error in GET backup download");
             return NextResponse.json({error: "Internal server error"}, {status: 500});
         }
-    }
+    }, {code: 6003, target: {type: "backup", param: "backupId"}}
 );

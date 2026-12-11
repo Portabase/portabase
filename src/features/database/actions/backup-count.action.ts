@@ -15,6 +15,7 @@ import {
 } from "@/features/database/utils/database-acl";
 
 export const countDatabaseBackupsAction = userAction
+    .metadata({audit: false})
     .inputSchema(
         z.object({
             databaseId: zString(),

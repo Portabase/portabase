@@ -14,6 +14,7 @@ import sharp from "sharp";
 const log = logger.child({ module: "features/upload/upload.action" });
 
 export const uploadUserImageAction = userAction
+    .metadata({audit: false})
   .inputSchema(z.instanceof(FormData))
   .action(
     async ({ parsedInput: formData }): Promise<ServerActionResult<string>> => {

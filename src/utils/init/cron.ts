@@ -5,7 +5,8 @@ import {
     healthcheckAgentAndDatabaseJob,
     retentionJob,
     startCleaningJobLogsCron,
-    startCleaningBackupsCron
+    startCleaningBackupsCron,
+    startAuditCrons
 } from "@/lib/tasks";
 import {logger} from "@/lib/logger";
 import {env} from "@/env.mjs";
@@ -20,6 +21,7 @@ export async function setupCronJobs() {
     cleaningHealthcheckLogsJob.start();
     healthcheckAgentAndDatabaseJob.start();
     checkBackupPresenceJob.start();
+    startAuditCrons();
 
     if (env.CLEANING_JOB_LOGS_ENABLED) {
         if (!env.CLEANING_JOB_LOGS_RETENTION_DAYS) {

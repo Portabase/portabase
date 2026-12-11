@@ -22,6 +22,7 @@ export async function apiV1Fetch(
         "Content-Type": "application/json",
         ...options.headers,
         "x-api-key": apiKey,
+        "x-portabase-source": "mcp",
       },
     });
   } catch {

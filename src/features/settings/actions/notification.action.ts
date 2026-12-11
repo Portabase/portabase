@@ -11,6 +11,7 @@ import {DefaultNotificationSchema} from "@/features/settings/schemas/notificatio
 import {withUpdatedAt} from "@/db/utils";
 
 export const updateNotificationSettingsAction = systemAdminAction
+    .metadata({audit: {code: 9003, target: {type: "settings", id: () => "system"}}})
     .inputSchema(
         z.object({
             name: z.literal("system"),

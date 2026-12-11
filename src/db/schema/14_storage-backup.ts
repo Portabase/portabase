@@ -69,6 +69,7 @@ export const backupStorage = pgTable(
     presence: backupPresenceEnum("presence").notNull().default("unknown"),
     lastCheckedAt: timestamp("last_checked_at", { withTimezone: true }),
     lastCheckError: text("last_check_error"),
+    encryptionKey: text("encryption_key"),
     ...timestamps,
   },
   (table) => [

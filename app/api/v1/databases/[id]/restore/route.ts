@@ -31,7 +31,7 @@ export const GET = withApiKey(
         log.error({ error }, "Error in GET /api/v1/databases/[id]/restore");
         return NextResponse.json({ error: "Internal server error" }, { status: 500 });
       }
-    }
+    }, false
 );
 
 const RestoreSchema = z.object({
@@ -94,5 +94,5 @@ export const POST = withApiKey(
             { status: 500 }
         );
       }
-    }
+    }, {code: 6101, target: {type: "database"}, input: (body) => ({backupId: body?.backupId, backupStorageId: body?.backupStorageId})}
 );

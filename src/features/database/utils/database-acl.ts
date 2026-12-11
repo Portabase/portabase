@@ -4,7 +4,7 @@ import * as drizzleDb from "@/db";
 import {currentUser} from "@/lib/auth/current-user";
 import {getActiveMember, getOrganization} from "@/lib/auth/auth";
 import {computeOrganizationPermissions} from "@/lib/acl/organization-acl";
-import {isAgentOnline} from "@/features/agents/utils/status/agent-status";
+import {isAgentOnline, isReportedInLastPing} from "@/features/agents/utils/status/agent-status";
 import {PolicyScope} from "@/features/database/schemas/policy-scope.schema";
 
 export class DatabaseNotFoundError extends Error {
@@ -67,7 +67,7 @@ export async function assertCanDeleteDatabase(databaseId: string): Promise<void>
         throw new UnauthorizedError(databaseId);
     }
 
-    if (isAgentOnline(agent.lastContact)) {
+    if (isAgentOnline(agent.lastContact) && isReportedInLastPing(database.updatedAt, agent.lastContact)) {
         throw new AgentOnlineError(databaseId);
     }
 }

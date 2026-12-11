@@ -81,6 +81,7 @@ export const AgentDatabaseCard = (props: AgentDatabaseCardProps) => {
                         databaseName={database.name}
                         agentId={database.agentId}
                         agentLastContact={agentLastContact}
+                        databaseUpdatedAt={database.updatedAt}
                     />
                 ) : undefined
             }

@@ -1,6 +1,7 @@
 import {McpServer} from "@modelcontextprotocol/sdk/server/mcp.js";
 import type {ApiKeyContext} from "@/lib/api-v1/types";
 import {registerAgentTools} from "./tools/agents";
+import {registerAuditTools} from "./tools/audit";
 import {registerBackupTools} from "./tools/backups";
 import {registerChannelTools} from "./tools/channels";
 import {registerDatabaseTools} from "./tools/databases";
@@ -22,6 +23,7 @@ export function createPortabaseMcpServer(
     registerDatabaseTools(server, apiKey);
     registerBackupTools(server, apiKey);
     registerChannelTools(server, apiKey);
+    registerAuditTools(server, apiKey);
 
     return server;
 }

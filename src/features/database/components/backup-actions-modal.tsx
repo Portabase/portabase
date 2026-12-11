@@ -50,7 +50,7 @@ export const DatabaseBackupActionsModal = ({dbms}: DatabaseActionsModalProps) =>
                 )}
                 {isPresence
                     ? <BackupPresenceDetails backup={backup}/>
-                    : <BackupActionsForm backup={backup} action={action} onDirtyChange={setIsDirty}/>}
+                    : <BackupActionsForm backup={backup} action={action} dbms={dbms} onDirtyChange={setIsDirty}/>}
             </DialogContent>
         </Dialog>
     )

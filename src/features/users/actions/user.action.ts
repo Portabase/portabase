@@ -33,6 +33,7 @@ export type CreatedUser = {
 };
 
 export const createUserAction = superAdminAction
+    .metadata({audit: {code: 2001, target: {type: "user", idFromResult: (data) => data?.value?.user?.id}}})
     .inputSchema(UserSchema)
     .action(async ({parsedInput}): Promise<ServerActionResult<CreatedUser>> => {
         try {
@@ -75,20 +76,6 @@ export const createUserAction = superAdminAction
                     }
                 }
 
-                const defaultOrganization = await db.query.organization.findFirst({
-                    where: eq(drizzleDb.schemas.organization.slug, "default"),
-                });
-
-                if (defaultOrganization) {
-                    await auth.api.addMember({
-                        body: {
-                            userId: newUser.id,
-                            organizationId: defaultOrganization.id,
-                            role: "admin",
-                        },
-                    });
-                }
-
                 return {
                     success: true,
                     value: {user: newUser, password: emailed ? undefined : password},
@@ -117,6 +104,7 @@ export const createUserAction = superAdminAction
     });
 
 export const updateUserAction = superAdminAction
+    .metadata({audit: {code: 2002, target: {type: "user", id: (input) => input?.id}}})
     .inputSchema(
         z.object({
             id: zString(),
@@ -168,6 +156,7 @@ export const updateUserAction = superAdminAction
     });
 
 export const setSuperAdminOwnerOfOrganizationsOwnedByUser = superAdminAction
+    .metadata({audit: {code: 3015, target: {type: "user", id: (input) => input?.userId}}})
     .inputSchema(
         z.object({
             userId: z.string(),

@@ -1,7 +1,7 @@
 "use server";
 
 import {z} from "zod";
-import {ActionError, userAction} from "@/lib/safe-actions/actions";
+import {userAction, ForbiddenError} from "@/lib/safe-actions/actions";
 import {computeSystemPermissions} from "@/lib/acl/system-acl";
 import {computeOrganizationPermissions} from "@/lib/acl/organization-acl";
 import {getActiveMember} from "@/lib/auth/auth";
@@ -13,6 +13,7 @@ import type {
 } from "@/features/channel/schemas/channel-form.schema";
 
 export const testChannelAction = userAction
+    .metadata({audit: {code: 8004, input: (input) => ({kind: input?.kind, provider: input?.channel?.provider, name: input?.channel?.name}), target: {type: (input) => input?.kind === "storage" ? "storage_channel" : "notification_channel", id: (input) => input?.channel?.id, organizationId: (input) => input?.organizationId}}})
     .inputSchema(
         z.object({
             kind: z.enum(["notification", "storage"]),
@@ -32,7 +33,7 @@ export const testChannelAction = userAction
             const permissions = computeOrganizationPermissions(member ?? null);
             const canManage = kind === "notification" ? permissions.canManageNotifications : permissions.canManageStorages;
             if (!member || member.organizationId !== organizationId || !canManage) {
-                throw new ActionError("You are not allowed to perform this action");
+                throw new ForbiddenError();
             }
         }
         const result: { success: boolean; message?: string; response?: unknown } = kind === "notification"

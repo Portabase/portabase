@@ -89,7 +89,7 @@ export function OrganizationCombobox() {
                         <div
                             className="grid flex-1 text-left text-sm leading-tight group-data-[collapsible=icon]:hidden">
                                 <span className="truncate font-semibold tracking-tight">
-                                    {activeOrganization ? activeOrganization.name : "Select Organization"}
+                                    {activeOrganization?.name ?? (orgs.length > 0 ? "Select Organization" : "No organization")}
                                 </span>
                         </div>
                         <ChevronsUpDown className="ml-auto size-4 opacity-50 group-data-[collapsible=icon]:hidden"/>
@@ -142,7 +142,7 @@ export function OrganizationCombobox() {
                             </DropdownMenuItem>
                         )
                     })}
-                    <DropdownMenuSeparator className="my-2 bg-border/50"/>
+                    {orgs.length > 0 && <DropdownMenuSeparator className="my-2 bg-border/50"/>}
                     <DropdownMenuItem
                         className="gap-3 p-2.5 cursor-pointer text-muted-foreground focus:text-foreground group rounded-lg"
                         onClick={() => setOpenModal(true)}

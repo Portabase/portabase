@@ -6,6 +6,7 @@ import { z } from "zod";
 import * as drizzleDb from "@/db";
 
 export const updateImageUserAction = userAction
+    .metadata({audit: {code: 2002, target: {type: "user"}}})
   .inputSchema(z.string())
   .action(async ({ parsedInput, ctx }) => {
     console.log("parsedInput", parsedInput);
@@ -22,6 +23,7 @@ export const updateImageUserAction = userAction
   });
 
 export const resetImageUserAction = userAction
+    .metadata({audit: {code: 2002, target: {type: "user"}}})
   .inputSchema(z.void())
   .action(async ({ ctx }) => {
     const [updatedUser] = await db

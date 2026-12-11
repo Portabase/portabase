@@ -15,6 +15,25 @@ export const FILE_PATH_RE = new RegExp(
 );
 const UPLOAD_ID_RE = /^[0-9a-f]{32}$/;
 
+const movesInFlight = new Map<string, Promise<void>>();
+
+async function moveFile(from: string, to: string) {
+    try {
+        fs.renameSync(from, to);
+    } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "EXDEV") throw error;
+        const partial = `${to}.partial`;
+        try {
+            await fs.promises.copyFile(from, partial);
+            fs.renameSync(partial, to);
+        } catch (copyError) {
+            await fs.promises.rm(partial, {force: true});
+            throw copyError;
+        }
+        fs.unlinkSync(from);
+    }
+}
+
 export async function POST(request: Request) {
     try {
         const body = await request.json();
@@ -28,7 +47,7 @@ export async function POST(request: Request) {
 
         if (status === "success") {
             if (
-                body.Type === "post-receive" &&
+                (body.Type === "pre-finish" || body.Type === "post-receive") &&
                 event.Upload.SizeIsDeferred === false &&
                 event.Upload.Offset === event.Upload.Size
             ) {
@@ -93,6 +112,7 @@ export async function POST(request: Request) {
                 }
 
                 if (fs.existsSync(newFilePath)) {
+                    if (!fs.existsSync(oldFilePath)) return NextResponse.json({});
                     log.warn({filePath}, "Rejected overwrite of existing backup file in TUS hook");
                     return NextResponse.json({error: "File already exists"}, {status: 409});
                 }
@@ -107,7 +127,14 @@ export async function POST(request: Request) {
                     await new Promise(r => setTimeout(r, 200));
                 }
 
-                fs.renameSync(oldFilePath, newFilePath);
+                const inFlight = movesInFlight.get(id);
+                if (inFlight) {
+                    await inFlight;
+                    return NextResponse.json({});
+                }
+                const move = moveFile(oldFilePath, newFilePath).finally(() => movesInFlight.delete(id));
+                movesInFlight.set(id, move);
+                await move;
 
                 const infoFilePath = `${oldFilePath}.info`;
                 if (fs.existsSync(infoFilePath)) {

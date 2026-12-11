@@ -35,7 +35,7 @@ export const GET = withApiKey(async (_req: Request, ctx: ApiKeyContext) => {
         { status: 500 }
     );
   }
-});
+}, false);
 
 const CreateDatabaseSchema = DatabaseConfigFormSchema.and(
     z.object({
@@ -97,4 +97,4 @@ export const POST = withApiKey(async (req: Request, ctx: ApiKeyContext) => {
     log.error({ error }, "Error in POST /api/v1/databases");
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
-});
+}, {code: 5004, target: {type: "database", idFromResponse: (body) => body?.data?.id}});

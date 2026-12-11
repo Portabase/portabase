@@ -1,5 +1,5 @@
 "use server";
-import { ActionError, userAction } from "@/lib/safe-actions/actions";
+import {userAction, ForbiddenError} from "@/lib/safe-actions/actions";
 import { db } from "@/db";
 import { and, count, eq, inArray } from "drizzle-orm";
 import * as drizzleDb from "@/db";
@@ -14,13 +14,14 @@ import { chainGroups, descendantIdsOf, type ChainGroup } from "@/features/databa
 import { deletionStateCondition, filterCondition } from "@/db/utils";
 
 export const fetchBackupsAction = userAction
+    .metadata({audit: false})
     .inputSchema(FetchBackupsSchema)
     .action(async ({ parsedInput }) => {
         const { databaseId, page, pageSize, state, stateOperator, status, statusOperator } = parsedInput;
         try {
             await assertCanReadDatabase(databaseId);
         } catch {
-            throw new ActionError("Not authorized");
+            throw new ForbiddenError("Not authorized");
         }
         const offset = (page - 1) * pageSize;
 
@@ -121,13 +122,14 @@ export const fetchBackupsAction = userAction
     });
 
 export const fetchRestorationsAction = userAction
+    .metadata({audit: false})
     .inputSchema(FetchRestorationsSchema)
     .action(async ({ parsedInput }) => {
         const { databaseId, page, pageSize, restorationStatus, restorationStatusOperator } = parsedInput;
         try {
             await assertCanReadDatabase(databaseId);
         } catch {
-            throw new ActionError("Not authorized");
+            throw new ForbiddenError("Not authorized");
         }
         const offset = (page - 1) * pageSize;
 

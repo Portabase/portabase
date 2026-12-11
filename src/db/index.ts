@@ -11,13 +11,13 @@ import * as database from "./schema/07_database";
 import * as notificationChannel from "./schema/09_notification-channel";
 import * as organizationNotificationChannel from "./schema/09_notification-channel";
 import * as alertPolicy from "./schema/10_alert-policy";
-import * as notificationLog from "./schema/11_notification-log";
 import * as storageChannel from "./schema/12_storage-channel";
 import * as storagePolicy from "@/db/schema/13_storage-policy";
 import * as backupStorage from "@/db/schema/14_storage-backup";
 import * as healthcheckLog from "@/db/schema/15_healthcheck-log";
 import * as apiKey from "@/db/schema/16_apikey";
 import * as jobLog from "@/db/schema/17_job-log";
+import * as auditEvent from "@/db/schema/18_audit-event";
 
 const log = logger.child({module: "db"});
 
@@ -55,13 +55,13 @@ export const schemas = {
     ...notificationChannel,
     ...organizationNotificationChannel,
     ...alertPolicy,
-    ...notificationLog,
     ...storageChannel,
     ...storagePolicy,
     ...backupStorage,
     ...healthcheckLog,
     ...apiKey,
-    ...jobLog
+    ...jobLog,
+    ...auditEvent
 };
 
 export const db = drizzle({

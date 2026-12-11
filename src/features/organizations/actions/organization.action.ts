@@ -11,11 +11,16 @@ import {slugify} from "@/utils/slugify";
 import {Organization} from "@/db/schema/03_organization";
 import * as drizzleDb from "@/db";
 import {getUserOrganization} from "@/db/services/organization";
-import {DEFAULT_ORGANIZATION_SLUG} from "@/features/organizations/constants";
 import {organizationHasProjects} from "@/lib/api-v1/services/organizations";
 import {assertCanManageOrganization} from "@/lib/acl/organization-guard";
+import {
+    DEFAULT_ORGANIZATION_DELETE_REFUSED,
+    DEFAULT_ORGANIZATION_SLUG,
+    DEFAULT_ORGANIZATION_SLUG_LOCKED,
+} from "@/features/organizations/constants";
 
-export const getMyOrganizationAction = userAction.inputSchema(z.object({})).action(async ({ctx}): Promise<ServerActionResult<Organization>> => {
+export const getMyOrganizationAction = userAction
+    .metadata({audit: false}).inputSchema(z.object({})).action(async ({ctx}): Promise<ServerActionResult<Organization>> => {
     const org = await getUserOrganization(ctx.user.id);
     if (!org) {
         return {success: false, actionError: {message: "No organisation found.", status: 404}};
@@ -23,7 +28,8 @@ export const getMyOrganizationAction = userAction.inputSchema(z.object({})).acti
     return {success: true, value: org as Organization};
 });
 
-export const createOrganizationAction = userAction.inputSchema(CreateOrganizationSchema).action(async ({parsedInput}): Promise<ServerActionResult<Organization>> => {
+export const createOrganizationAction = userAction
+    .metadata({audit: {code: 3001, target: {type: "organization", idFromResult: (data) => data?.value?.id}}}).inputSchema(CreateOrganizationSchema).action(async ({parsedInput}): Promise<ServerActionResult<Organization>> => {
     try {
         const slug = slugify(parsedInput.name);
         if (!await checkSlugOrganization(slug)) {
@@ -74,6 +80,7 @@ export const createOrganizationAction = userAction.inputSchema(CreateOrganizatio
 });
 
 export const updateOrganizationAction = userAction
+    .metadata({audit: {code: 3002, input: (input) => ({members: input?.data?.members}), target: {type: "organization", id: (input) => input?.organizationId}}})
     .inputSchema(
         z.object({
             data: UpdateOrganizationSchema,
@@ -99,6 +106,16 @@ export const updateOrganizationAction = userAction
                         message: "Organization not found.",
                         status: 404,
                         cause: "not_found",
+                    },
+                };
+            }
+            if (organization.slug === DEFAULT_ORGANIZATION_SLUG && parsedInput.data.slug !== DEFAULT_ORGANIZATION_SLUG) {
+                return {
+                    success: false,
+                    actionError: {
+                        message: DEFAULT_ORGANIZATION_SLUG_LOCKED,
+                        status: 400,
+                        cause: "bad_request",
                     },
                 };
             }
@@ -166,7 +183,7 @@ class OrganizationNotFoundError extends Error {
 
 class DefaultOrganizationError extends Error {
     constructor() {
-        super("The default organization cannot be deleted.");
+        super(DEFAULT_ORGANIZATION_DELETE_REFUSED);
         this.name = "DefaultOrganizationError";
     }
 }
@@ -208,7 +225,8 @@ export async function deleteOrganizationService(organizationId: string): Promise
     return deleted;
 }
 
-export const deleteOrganizationAction = userAction.inputSchema(
+export const deleteOrganizationAction = userAction
+    .metadata({audit: {code: 3003, input: (input) => ({slug: input?.slug}), target: {type: "organization", id: (input) => input?.id}}}).inputSchema(
     z.object({
         id: z.string().optional(),
         slug: z.string().optional(),

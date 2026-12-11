@@ -4,10 +4,11 @@ import { db } from "@/db";
 import * as drizzleDb from "@/db";
 import { withUpdatedAt } from "@/db/utils";
 import { type DatabaseConfigFormType, pruneAgentConfig } from "@/features/database/schemas/database-config.schema";
-import { getMasterServerKeyContent } from "@/features/agents/utils/keys.server";
+import { getCredentialKeyring } from "@/features/agents/utils/keys.server";
+import type { CredentialKeyring } from "@/features/database/utils/credential-cipher";
 import { encryptConfigSecrets } from "@/features/database/utils/credential-crypto";
 import { unsupportedSnapshotPattern } from "@/features/database/utils/backup-engine";
-import { engineFromWire, splitMethod } from "@/features/database/utils/backup-method";
+import { engineFromWire, hasBackupMethod, splitMethod } from "@/features/database/utils/backup-method";
 import {
   agentSupportsDatabaseConfig,
   agentSupportsFiles,
@@ -34,15 +35,15 @@ export async function upsertDatabaseConfig({
   agentDatabaseId?: string;
   data: DatabaseConfigFormType;
 }) {
-  let masterKey: Buffer;
+  let keyring: CredentialKeyring;
   try {
-    masterKey = await getMasterServerKeyContent();
+    keyring = await getCredentialKeyring();
   } catch {
     throw new DatabaseConfigError("Encryption key unavailable; cannot store credentials", 500);
   }
 
   const { config: nextConfig, method } = splitMethod(pruneAgentConfig(data.config as Record<string, unknown>));
-  const hasMethod = data.dbms === "files" || data.dbms === "postgresql-cluster";
+  const hasMethod = hasBackupMethod(data.dbms);
 
   if (databaseId) {
     const existing = await db.query.database.findFirst({
@@ -67,7 +68,7 @@ export async function upsertDatabaseConfig({
       data.dbms,
       nextConfig,
       existing.config as Record<string, unknown> | null,
-      masterKey,
+      keyring,
     );
 
     const [updated] = await db
@@ -102,7 +103,7 @@ export async function upsertDatabaseConfig({
     throw new DatabaseConfigError(`Exclude pattern "${badPattern}": brace patterns {a,b} are not supported in Snapshots mode.`);
   }
 
-  const config = encryptConfigSecrets(data.dbms, nextConfig, undefined, masterKey);
+  const config = encryptConfigSecrets(data.dbms, nextConfig, undefined, keyring);
 
   const [created] = await db
     .insert(drizzleDb.schemas.database)

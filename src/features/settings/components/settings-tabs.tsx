@@ -7,19 +7,22 @@ import { Setting } from "@/db/schema/01_setting";
 import { SettingsEmailSection } from "@/features/settings/components/email-section";
 import { SettingsStorageSection } from "@/features/settings/components/storage-section";
 import { StorageChannelWith } from "@/db/schema/12_storage-channel";
-import {AlarmClock, AlertTriangle, MailboxIcon, Save} from "lucide-react";
+import {AlarmClock, AlertTriangle, MailboxIcon, Save, ScrollText} from "lucide-react";
+import {SettingsAuditSection} from "@/features/settings/components/audit-section";
 import { SettingsNotificationSection } from "@/features/settings/components/notification-section";
 import { NotificationChannelWith } from "@/db/schema/09_notification-channel";
+import type { MasterKeyRotationState } from "@/utils/master-key-rotation.plan";
 import {useAcl} from "@/lib/acl/acl-context";
 import {Alert, AlertDescription} from "@/components/ui/alert";
 
 export type SettingsTabsProps = {
     settings: Setting;
     storageChannels: StorageChannelWith[];
+    rotation: MasterKeyRotationState;
     notificationChannels: NotificationChannelWith[];
 };
 
-export const SettingsTabs = ({ settings, storageChannels, notificationChannels }: SettingsTabsProps) => {
+export const SettingsTabs = ({ settings, storageChannels, notificationChannels, rotation }: SettingsTabsProps) => {
     const {isDemoEnabled} = useAcl();
 
     const router = useRouter();
@@ -47,13 +50,19 @@ export const SettingsTabs = ({ settings, storageChannels, notificationChannels }
             name: "Storage",
             value: "storage",
             icon: Save,
-            content: <SettingsStorageSection storageChannels={storageChannels} settings={settings} />,
+            content: <SettingsStorageSection storageChannels={storageChannels} settings={settings} rotation={rotation} />,
         },
         {
             name: "Notification",
             value: "notification",
             icon: AlarmClock,
             content: <SettingsNotificationSection notificationChannels={notificationChannels} settings={settings} />,
+        },
+        {
+            name: "Audit",
+            value: "audit",
+            icon: ScrollText,
+            content: <SettingsAuditSection storageChannels={storageChannels} notificationChannels={notificationChannels} settings={settings} />,
         },
     ];
 
