@@ -1,3 +1,4 @@
+import {getIPFromHeader} from "@better-auth/core/utils/ip";
 import type {AuditSeverity} from "@/features/audit/catalog";
 
 export type AuditTargetType =
@@ -75,11 +76,17 @@ export function diffSnapshots(
     return changes;
 }
 
-export function requestContext(headers: Headers, source: AuditSource): AuditContext {
-    const forwarded = headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+export function trustedProxies(value = process.env.TRUSTED_PROXIES): string[] {
+    return (value ?? "").split(",").map((entry) => entry.trim()).filter(Boolean);
+}
+
+export function requestContext(headers: Headers, source: AuditSource, proxies = trustedProxies()): AuditContext {
+    const forwardedFor = headers.get("x-forwarded-for") ?? "";
+    const connectionAddress = forwardedFor.split(",").map((hop) => hop.trim()).filter(Boolean).at(-1);
+    const readable = proxies.length > 0 ? forwardedFor : connectionAddress;
     return {
         source,
-        ip: forwarded || headers.get("x-real-ip") || null,
+        ip: readable ? getIPFromHeader(readable, {trustedProxies: proxies, ipv6Subnet: 128}) : null,
         userAgent: headers.get("user-agent"),
     };
 }

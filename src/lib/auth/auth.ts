@@ -48,6 +48,7 @@ import { isSystemRole } from "@/lib/acl/role";
 import { hasUsers } from "@/db/services/user";
 import { randomUUID } from "crypto";
 import { DEFAULT_ORGANIZATION_SLUG, DEFAULT_ORGANIZATION_SLUG_LOCKED } from "@/features/organizations/constants";
+import { trustedProxies } from "@/features/audit/types";
 
 const log = logger.child({ module: "lib/auth" });
 
@@ -401,6 +402,9 @@ export const auth = betterAuth({
   advanced: {
     database: {
       generateId: false,
+    },
+    ipAddress: {
+      trustedProxies: trustedProxies(),
     },
     cookies: {
       state: {

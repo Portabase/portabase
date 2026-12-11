@@ -169,6 +169,7 @@ export const env = createEnv({
         AUDIT_RETENTION_DAYS: z.coerce.number().int().positive().default(365),
         AUDIT_NOTIFICATION_RETENTION_DAYS: z.coerce.number().int().positive().default(90),
         AUDIT_SEAL_CRON: z.string().default("15 0 * * *"),
+        TRUSTED_PROXIES: z.string().optional(),
     },
     client: {
         NEXT_PUBLIC_PROJECT_VERSION: z.string().optional(),
@@ -216,6 +217,7 @@ export const env = createEnv({
         AUDIT_RETENTION_DAYS: process.env.AUDIT_RETENTION_DAYS,
         AUDIT_NOTIFICATION_RETENTION_DAYS: process.env.AUDIT_NOTIFICATION_RETENTION_DAYS,
         AUDIT_SEAL_CRON: process.env.AUDIT_SEAL_CRON,
+        TRUSTED_PROXIES: process.env.TRUSTED_PROXIES,
 
         BACKUP_FOLDER_NAME: process.env.BACKUP_FOLDER_NAME,
 
