@@ -10,6 +10,7 @@ import {getOrganization} from "@/lib/auth/auth";
 import {ActionError, userAction} from "@/lib/safe-actions/actions";
 
 export const getProjectDatabasesAction = userAction
+    .metadata({audit: false})
     .inputSchema(z.object({projectId: z.uuid()}))
     .action(async ({parsedInput}) => {
         const organization = await getOrganization({});

@@ -8,6 +8,10 @@ import {computeOrganizationPermissions} from "@/lib/acl/organization-acl";
 import {db} from "@/db";
 import {computeSystemPermissions} from "@/lib/acl/system-acl";
 import {ApiKeyContext} from "@/lib/api-v1/types";
+import {auditAttempt} from "@/features/audit/attempt";
+import {recordAudit} from "@/features/audit/record";
+import {allowOncePer} from "@/features/audit/throttle";
+import {type AuditActor, type AuditContext, type AuditTargetType, requestContext} from "@/features/audit/types";
 
 const log = logger.child({ module: "api-v1/middleware" });
 
@@ -35,14 +39,78 @@ function rateLimitQuota(apiKey?: ApiKeyQuota) {
   };
 }
 
-export function withApiKey(handler: ApiKeyHandler) {
+export type ApiAudit = false | {
+  code: number;
+  target?: { type: AuditTargetType; param?: string; idFromBody?: (body: any) => unknown; idFromResponse?: (body: any) => string | undefined };
+  input?: (body: any) => Record<string, unknown>;
+};
+
+async function recordRejectedKey(auditContext: AuditContext) {
+  const throttle = allowOncePer("1070", 60_000);
+  if (!throttle.allowed) return;
+  await recordAudit({ code: 1070, outcome: "denied", actor: { type: "anonymous" }, context: auditContext, data: { count: throttle.skipped + 1 } });
+}
+
+async function jsonBody(response: Response): Promise<unknown> {
+  try {
+    return await response.clone().json();
+  } catch {
+    return null;
+  }
+}
+
+async function requestBody(audit: Exclude<ApiAudit, false>, req: Request): Promise<unknown> {
+  if (!audit.input && !audit.target?.idFromBody) return undefined;
+  try {
+    return await req.clone().json();
+  } catch {
+    return undefined;
+  }
+}
+
+function fromBody<T>(pick: ((body: any) => T) | undefined, body: unknown): T | undefined {
+  try {
+    return pick && body !== undefined ? pick(body) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function runAuditedRoute(audit: ApiAudit, actor: AuditActor, auditContext: AuditContext, params: Record<string, string>, req: Request, run: () => Promise<Response>) {
+  if (!audit) return run();
+  const body = await requestBody(audit, req);
+  const bodyId = fromBody(audit.target?.idFromBody, body);
+  const paramId = !audit.target ? undefined : audit.target.idFromBody ? (typeof bodyId === "string" ? bodyId : undefined) : params[audit.target.param ?? "id"];
+  return auditAttempt({
+    inputData: fromBody(audit.input, body),
+    code: audit.code,
+    type: audit.target?.type,
+    inputIds: paramId ? [paramId] : [],
+    actor,
+    context: auditContext,
+    run,
+    resultIds: async (response) => {
+      if (!audit.target?.idFromResponse || !response.ok) return [];
+      const id = audit.target.idFromResponse(await jsonBody(response));
+      return id ? [id] : [];
+    },
+    outcome: (response) => {
+      if (response.ok) return { outcome: "success" };
+      return { outcome: response.status === 401 || response.status === 403 ? "denied" : "failure", error: `HTTP ${response.status}` };
+    },
+  });
+}
+
+export function withApiKey(handler: ApiKeyHandler, audit: ApiAudit) {
   return async (
     req: Request,
     context?: { params?: Promise<Record<string, string>> }
   ) => {
+    const auditContext = requestContext(req.headers, req.headers.get("x-portabase-source") === "mcp" ? "mcp" : "api");
     try {
       const key = req.headers.get("x-api-key");
       if (!key) {
+        await recordRejectedKey(auditContext);
         return NextResponse.json(
           { error: "Missing API key" },
           { status: 401 }
@@ -68,6 +136,7 @@ export function withApiKey(handler: ApiKeyHandler) {
             }
           );
         }
+        await recordRejectedKey(auditContext);
         return NextResponse.json(
           { error: "Invalid or expired API key" },
           { status: 401 }
@@ -105,6 +174,17 @@ export function withApiKey(handler: ApiKeyHandler) {
         return NextResponse.json({ error: "Invalid or expired API key" }, { status: 401 });
       }
 
+      const actor: AuditActor = {
+        type: "api_key",
+        id: userFetched.id,
+        label: userFetched.email,
+        snapshot: { id: userFetched.id, email: userFetched.email, name: userFetched.name, role: userFetched.role, apiKey: { id: result.key.id, name: result.key.name ?? null } },
+      };
+
+      if (userFetched.banned || userFetched.role === "pending") {
+        await recordAudit({ code: 1080, outcome: "denied", actor, context: auditContext });
+      }
+
       if (userFetched.banned) {
         return NextResponse.json({ error: "Account suspended" }, { status: 403 });
       }
@@ -122,7 +202,7 @@ export function withApiKey(handler: ApiKeyHandler) {
 
       const resolvedParams = context?.params ? await context.params : {};
 
-      const response = await handler(req, { user, organizations }, resolvedParams);
+      const response = await runAuditedRoute(audit, actor, auditContext, resolvedParams, req, () => handler(req, { user, organizations }, resolvedParams));
       for (const [name, value] of Object.entries(rateLimitQuota(result.key)?.headers ?? {})) {
         response.headers.set(name, value);
       }

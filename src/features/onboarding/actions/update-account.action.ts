@@ -7,6 +7,7 @@ import * as drizzleDb from "@/db";
 import { eq } from "drizzle-orm";
 
 export const updateAccountAction = userAction
+    .metadata({audit: {code: 2002, target: {type: "user"}}})
   .inputSchema(
     z.object({
       firstName: z.string().min(1),

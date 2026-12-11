@@ -1,5 +1,5 @@
 "use server"
-import {ActionError, userAction} from "@/lib/safe-actions/actions";
+import {userAction, ForbiddenError} from "@/lib/safe-actions/actions";
 import {z} from "zod";
 import {ServerActionResult} from "@/types/action-type";
 import * as drizzleDb from "@/db";
@@ -20,11 +20,12 @@ async function authorize(restorationId: string): Promise<void> {
         if (!restoration?.databaseId) throw new Error("Restoration not found");
         await assertCanOperateDatabase(restoration.databaseId);
     } catch {
-        throw new ActionError("Not authorized");
+        throw new ForbiddenError("Not authorized");
     }
 }
 
 export const deleteRestoreAction = userAction
+    .metadata({audit: {code: 6105, target: {type: "restoration", id: (input) => input?.restorationId}}})
     .inputSchema(
         z.object({
             restorationId: z.string(),
@@ -56,6 +57,7 @@ export const deleteRestoreAction = userAction
     });
 
 export const rerunRestorationAction = userAction
+    .metadata({audit: {code: 6104, target: {type: "restoration", id: (input) => input?.restorationId}}})
     .inputSchema(
         z.object({
             restorationId: z.string(),

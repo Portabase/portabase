@@ -1,4 +1,4 @@
-import {boolean, pgTable, uuid, varchar} from "drizzle-orm/pg-core";
+import {boolean, integer, pgTable, uuid, varchar} from "drizzle-orm/pg-core";
 import {createSelectSchema} from "drizzle-zod";
 import {z} from "zod";
 import {timestamps} from "@/db/schema/00_common";
@@ -19,6 +19,11 @@ export const setting = pgTable("settings", {
         .references(() => notificationChannel.id, {onDelete: "set null"}),
     defaultStorageChannelId: uuid('default_storage_channel_id')
         .references(() => storageChannel.id, {onDelete: "set null"}),
+    auditStorageChannelId: uuid('audit_storage_channel_id')
+        .references(() => storageChannel.id, {onDelete: "set null"}),
+    auditAlertChannelId: uuid('audit_alert_channel_id')
+        .references(() => notificationChannel.id, {onDelete: "set null"}),
+    auditAlertCodes: integer("audit_alert_codes").array().default([]).notNull(),
     encryption: boolean("encryption").default(false),
     onboarding: boolean("onboarding").default(false).notNull(),
     ...timestamps

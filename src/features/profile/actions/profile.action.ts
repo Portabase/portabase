@@ -14,7 +14,8 @@ const UpdateProfileSchema = z.object({
     name: z.string().trim().nonempty().optional(),
 });
 
-export const updateProfileSettingsAction = userAction.inputSchema(UpdateProfileSchema).action(async ({ parsedInput }): Promise<ServerActionResult<{}>> => {
+export const updateProfileSettingsAction = userAction
+    .metadata({audit: {code: 2002, target: {type: "user"}}}).inputSchema(UpdateProfileSchema).action(async ({ parsedInput }): Promise<ServerActionResult<{}>> => {
     try {
         const session = await auth.api.getSession({
             headers: await headers(),
@@ -56,7 +57,8 @@ export const updateProfileSettingsAction = userAction.inputSchema(UpdateProfileS
 });
 
 
-export const getApiKeysAction = userAction.action(async (): Promise<ServerActionResult<any[]>> => {
+export const getApiKeysAction = userAction
+    .metadata({audit: false}).action(async (): Promise<ServerActionResult<any[]>> => {
     try {
         const apikeys = await getApiKeys();
         return {
@@ -82,7 +84,8 @@ const CreateApiKeySchema = z.object({
 });
 
 
-export const createApiKeysAction = userAction.inputSchema(CreateApiKeySchema).action(async ({parsedInput} ): Promise<ServerActionResult<ApiKey>> => {
+export const createApiKeysAction = userAction
+    .metadata({audit: {code: 1060, target: {type: "api_key", idFromResult: (data) => data?.value?.id}}}).inputSchema(CreateApiKeySchema).action(async ({parsedInput} ): Promise<ServerActionResult<ApiKey>> => {
     try {
         const apikey = await createApiKey(parsedInput.name);
         return {
@@ -107,7 +110,8 @@ const DeleteApiKeySchema = z.object({
     id: z.string(),
 });
 
-export const deleteApiKeyAction = userAction.inputSchema(DeleteApiKeySchema).action(async ({ parsedInput }): Promise<ServerActionResult<{}>> => {
+export const deleteApiKeyAction = userAction
+    .metadata({audit: {code: 1061, target: {type: "api_key", id: (input) => input?.id}}}).inputSchema(DeleteApiKeySchema).action(async ({ parsedInput }): Promise<ServerActionResult<{}>> => {
     try {
         await deleteApiKey(parsedInput.id);
         return {

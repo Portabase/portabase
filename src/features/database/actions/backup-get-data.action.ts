@@ -1,5 +1,5 @@
 "use server"
-import {ActionError, userAction} from "@/lib/safe-actions/actions";
+import {userAction, ForbiddenError} from "@/lib/safe-actions/actions";
 import {z} from "zod";
 import {db} from "@/db";
 import {and, count, eq, inArray, isNull} from "drizzle-orm";
@@ -15,6 +15,7 @@ type ChannelRow = { id: string; name: string; provider: string; enabled: boolean
 const toClientChannel = ({id, name, provider, enabled}: ChannelRow) => ({id, name, provider, enabled});
 
 export const getDatabaseDataAction = userAction
+    .metadata({audit: false})
     .inputSchema(
         z.object({
             databaseId: z.string(),
@@ -25,7 +26,7 @@ export const getDatabaseDataAction = userAction
         try {
             await assertCanReadDatabase(databaseId);
         } catch {
-            throw new ActionError("Not authorized");
+            throw new ForbiddenError("Not authorized");
         }
 
         const database = await db.query.database.findFirst({

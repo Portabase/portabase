@@ -8,6 +8,7 @@ import { withUpdatedAt } from "@/db/utils";
 import { logger } from "@/lib/logger";
 import { Agent } from "@/db/schema/08_agent";
 import { withAgentCheck } from "../backup/helpers";
+import { agentActor, recordSystemEvent } from "@/features/audit/system";
 
 const log = logger.child({ module: "api/agent/status/route" });
 
@@ -33,6 +34,14 @@ async function postStatus(request: Request, { agent }: { agent: Agent }) {
       lastContact,
       settings,
     );
+
+    if (body.version && body.version !== agent.version) {
+      await recordSystemEvent(7010, {
+        actor: agentActor(agent),
+        target: { type: "agent", id: agent.id },
+        data: { changes: { version: [agent.version ?? null, body.version] } },
+      });
+    }
 
     await db
       .update(drizzleDb.schemas.agent)

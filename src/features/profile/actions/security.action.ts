@@ -15,7 +15,8 @@ const RevokePasskeySchema = z.object({
 });
 
 
-export const revokeSessionAction = userAction.inputSchema(RevokeSessionSchema).action(async ({ parsedInput }): Promise<ServerActionResult<{}>> => {
+export const revokeSessionAction = userAction
+    .metadata({audit: {code: 1040, target: {type: "user"}}}).inputSchema(RevokeSessionSchema).action(async ({ parsedInput }): Promise<ServerActionResult<{}>> => {
     try {
         const session = await auth.api.getSession({
             headers: await headers(),
@@ -56,7 +57,8 @@ export const revokeSessionAction = userAction.inputSchema(RevokeSessionSchema).a
     }
 });
 
-export const revokeAllSessionsAction = userAction.action(async (): Promise<ServerActionResult<{}>> => {
+export const revokeAllSessionsAction = userAction
+    .metadata({audit: {code: 1041, target: {type: "user"}}}).action(async (): Promise<ServerActionResult<{}>> => {
     try {
         const session = await auth.api.getSession({
             headers: await headers(),
@@ -106,7 +108,8 @@ export const revokeAllSessionsAction = userAction.action(async (): Promise<Serve
 });
 
 
-export const getPasskeysAction = userAction.action(async (): Promise<ServerActionResult<any[]>> => {
+export const getPasskeysAction = userAction
+    .metadata({audit: false}).action(async (): Promise<ServerActionResult<any[]>> => {
     try {
         const passkeys = await getPasskeys();
         return {
@@ -127,7 +130,8 @@ export const getPasskeysAction = userAction.action(async (): Promise<ServerActio
     }
 });
 
-export const revokePasskeyAction = userAction.inputSchema(RevokePasskeySchema).action(async ({ parsedInput }): Promise<ServerActionResult<{}>> => {
+export const revokePasskeyAction = userAction
+    .metadata({audit: {code: 1031, input: (input) => ({passkeyId: input?.id}), target: {type: "user"}}}).inputSchema(RevokePasskeySchema).action(async ({ parsedInput }): Promise<ServerActionResult<{}>> => {
     try {
         await revokePasskey(parsedInput.id);
         return {

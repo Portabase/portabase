@@ -37,5 +37,5 @@ export const GET = withApiKey(
             log.error({ error }, "Error in GET /api/v1/agents/[id]");
             return NextResponse.json({ error: "Internal server error" }, { status: 500 });
         }
-    }
+    }, {code: 7006, target: {type: "agent"}}
 );

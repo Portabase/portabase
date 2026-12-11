@@ -30,6 +30,13 @@ services:
       timeout: 5s
       retries: 2
       start_period: 10s
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.167.0
+    restart: unless-stopped
+    ports:
+      - "4318:4318"
+    volumes:
+      - ./seeds/otel-collector/config.yaml:/etc/otelcol-contrib/config.yaml:ro
 volumes:
   keycloak-data:
   pocket-id-data:

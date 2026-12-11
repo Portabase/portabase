@@ -8,7 +8,8 @@ import {headers} from "next/headers";
 import {RoleSchemaMember} from "@/features/organizations/schemas/member.schema";
 
 
-export const updateMemberRoleAction = userAction.inputSchema(
+export const updateMemberRoleAction = userAction
+    .metadata({audit: {code: 3012, input: (input) => ({role: input?.role}), target: {type: "member", id: (input) => input?.memberId, organizationId: (input) => input?.organizationId}}}).inputSchema(
     z.object({
         memberId: z.string(),
         organizationId: z.string(),

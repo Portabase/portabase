@@ -7,7 +7,8 @@ import { Setting } from "@/db/schema/01_setting";
 import { SettingsEmailSection } from "@/features/settings/components/email-section";
 import { SettingsStorageSection } from "@/features/settings/components/storage-section";
 import { StorageChannelWith } from "@/db/schema/12_storage-channel";
-import {AlarmClock, AlertTriangle, MailboxIcon, Save} from "lucide-react";
+import {AlarmClock, AlertTriangle, MailboxIcon, Save, ScrollText} from "lucide-react";
+import {SettingsAuditSection} from "@/features/settings/components/audit-section";
 import { SettingsNotificationSection } from "@/features/settings/components/notification-section";
 import { NotificationChannelWith } from "@/db/schema/09_notification-channel";
 import type { MasterKeyRotationState } from "@/utils/master-key-rotation.plan";
@@ -56,6 +57,12 @@ export const SettingsTabs = ({ settings, storageChannels, notificationChannels, 
             value: "notification",
             icon: AlarmClock,
             content: <SettingsNotificationSection notificationChannels={notificationChannels} settings={settings} />,
+        },
+        {
+            name: "Audit",
+            value: "audit",
+            icon: ScrollText,
+            content: <SettingsAuditSection storageChannels={storageChannels} notificationChannels={notificationChannels} settings={settings} />,
         },
     ];
 

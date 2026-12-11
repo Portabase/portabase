@@ -13,6 +13,7 @@ import {
 } from "@/features/database/utils/database-acl";
 
 export const deleteDatabaseAction = userAction
+    .metadata({audit: {code: 5003, target: {type: "database", id: (input) => input?.databaseId}}})
     .inputSchema(
         z.object({
             databaseId: zString(),

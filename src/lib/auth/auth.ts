@@ -40,6 +40,7 @@ import { passkey } from "@better-auth/passkey";
 import { verifyPasskeyContext } from "@/lib/auth/passkey-context";
 import { getOidcProviders } from "./oidc";
 import { APIError, createAuthMiddleware } from "better-auth/api";
+import { auditPlugin } from "@/features/audit/auth-audit";
 import { getOAuthProviders } from "./oauth";
 import { logger } from "@/lib/logger";
 import { apiKey } from "@better-auth/api-key";
@@ -47,6 +48,7 @@ import { isSystemRole } from "@/lib/acl/role";
 import { hasUsers } from "@/db/services/user";
 import { randomUUID } from "crypto";
 import { DEFAULT_ORGANIZATION_SLUG, DEFAULT_ORGANIZATION_SLUG_LOCKED } from "@/features/organizations/constants";
+import { trustedProxies } from "@/features/audit/types";
 
 const log = logger.child({ module: "lib/auth" });
 
@@ -168,11 +170,12 @@ export const auth = betterAuth({
   hooks: {
     after: createAuthMiddleware(async (ctx) => {
       const created = ctx.context.returned as { id?: string; configId?: string } | undefined;
-      if (ctx.path !== "/api-key/create" || created?.configId !== "standard" || !created.id) return;
-      await db
-        .update(drizzleDb.schemas.apikey)
-        .set({ remaining: env.API_RATE_LIMIT, refillAmount: env.API_RATE_LIMIT, refillInterval: 1000 * 60 * 60 })
-        .where(and(eq(drizzleDb.schemas.apikey.id, created.id), isNull(drizzleDb.schemas.apikey.refillInterval)));
+      if (ctx.path === "/api-key/create" && created?.configId === "standard" && created.id) {
+        await db
+          .update(drizzleDb.schemas.apikey)
+          .set({ remaining: env.API_RATE_LIMIT, refillAmount: env.API_RATE_LIMIT, refillInterval: 1000 * 60 * 60 })
+          .where(and(eq(drizzleDb.schemas.apikey.id, created.id), isNull(drizzleDb.schemas.apikey.refillInterval)));
+      }
     }),
   },
   plugins: [
@@ -393,11 +396,15 @@ export const auth = betterAuth({
         superadmin,
       },
     }),
+    auditPlugin(),
     nextCookies(),
   ],
   advanced: {
     database: {
       generateId: false,
+    },
+    ipAddress: {
+      trustedProxies: trustedProxies(),
     },
     cookies: {
       state: {

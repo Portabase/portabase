@@ -13,6 +13,7 @@ import {render} from "react-email";
 import EmailSettingsTest from "@/components/emails/email-settings-test";
 
 export const updateEmailSettingsAction = systemAdminAction
+    .metadata({audit: {code: 9001, target: {type: "settings", id: () => "system"}}})
     .inputSchema(
         z.object({
             name: z.literal("system"),
@@ -35,7 +36,8 @@ export const updateEmailSettingsAction = systemAdminAction
         };
     });
 
-export const sendTestEmailAction = systemAdminAction.action(async () => {
+export const sendTestEmailAction = systemAdminAction
+    .metadata({audit: {code: 9002}}).action(async () => {
     const settings = await getSettings();
     if (!isSmtpConfigured(settings)) {
         throw new ActionError("SMTP is not configured");

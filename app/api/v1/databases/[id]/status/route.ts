@@ -68,5 +68,5 @@ export const GET = withApiKey(
             { status: 500 }
         );
       }
-    }
+    }, false
 );
