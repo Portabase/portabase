@@ -3,6 +3,7 @@ import {db} from "@/db";
 import {auditEvent, type NewAuditEvent} from "@/db/schema/18_audit-event";
 import {AUDIT_CATALOG} from "@/features/audit/catalog";
 import {type AuditInput, isUuid, sanitizeForStorage} from "@/features/audit/types";
+import {exportToOtlp} from "@/features/audit/otel";
 import {logger} from "@/lib/logger";
 import {env} from "@/env.mjs";
 
@@ -50,6 +51,7 @@ export async function recordAudit(input: AuditInput): Promise<string | null> {
 async function insertAndAnnounce(values: NewAuditEvent, key: string | undefined, title: string | undefined): Promise<string> {
     const [row] = await db.insert(auditEvent).values(values).returning();
     if (env.AUDIT_STDOUT) log.info({audit: true, key, ...row}, title ?? `Audit event ${row.code}`);
+    exportToOtlp(row);
     import("@/features/audit/alerts")
         .then(({maybeAlert}) => maybeAlert(row))
         .catch((error) => log.error({error, code: row.code}, "Audit alert failed"));
