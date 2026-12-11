@@ -54,7 +54,6 @@ export function parseCron(expression: string): CronFields | null {
     };
 }
 
-/** Calendar reads in the process time zone (what node-cron uses by default) or in UTC. */
 const CALENDARS = {
     local: {
         month: (date: Date) => date.getMonth(),
@@ -83,10 +82,6 @@ function dayMatches(fields: CronFields, day: Date, calendar: (typeof CALENDARS)[
     return dayOfMonth && dayOfWeek;
 }
 
-/**
- * The next `count` occurrences strictly after `after`, looking at most `horizonDays` ahead.
- * `zone` is the time zone the schedule runs in: the process one (default) or UTC.
- */
 export function nextRuns(expression: string, after: Date, count: number, horizonDays = 400, zone: CalendarZone = "local"): Date[] {
     const fields = parseCron(expression);
     if (!fields) return [];
@@ -110,7 +105,6 @@ export function nextRuns(expression: string, after: Date, count: number, horizon
     return runs;
 }
 
-/** Whether `expression` had an occurrence in (after, until]. */
 export function cronFiredBetween(expression: string, after: Date, until: Date): boolean {
     const [next] = nextRuns(expression, after, 1, Math.ceil((until.getTime() - after.getTime()) / 86_400_000) + 1);
     return next !== undefined && next <= until;
@@ -119,7 +113,6 @@ export function cronFiredBetween(expression: string, after: Date, until: Date): 
 const pad = (value: string) => value.padStart(2, "0");
 const isNumber = (value: string) => /^\d+$/.test(value);
 
-/** Plain words for the schedules the dialog builds; anything else is shown as its expression. */
 export function describeCron(expression: string): string {
     const parts = expression.trim().split(/\s+/);
     if (parts.length !== 5) return expression;
