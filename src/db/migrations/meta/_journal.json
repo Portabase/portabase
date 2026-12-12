@@ -757,6 +757,13 @@
       "when": 1797040978439,
       "tag": "0107_pitr_log_archives",
       "breakpoints": true
+    },
+    {
+      "idx": 108,
+      "version": "7",
+      "when": 1797054499555,
+      "tag": "0108_log_stream_reported_lineage",
+      "breakpoints": true
     }
   ]
 }

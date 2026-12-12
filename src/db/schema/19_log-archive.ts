@@ -40,6 +40,7 @@ export const logStream = pgTable("log_streams", {
   cursorLineage: text("cursor_lineage"),
   cursorCoveredUntil: timestamp("cursor_covered_until", { withTimezone: true }),
   lastShippedAt: timestamp("last_shipped_at", { withTimezone: true }),
+  reportedLineage: text("reported_lineage"),
   lastError: text("last_error"),
   lastErrorAt: timestamp("last_error_at", { withTimezone: true }),
   gap: jsonb("gap").$type<LogStreamGap>(),
