@@ -6,7 +6,7 @@ import {logger} from "@/lib/logger";
 import {sendNotificationsBackupRestore} from "@/features/notifications/utils/notifications.helpers";
 import type {BackupStorage} from "@/db/schema/14_storage-backup";
 import type {Agent} from "@/db/schema/08_agent";
-import {agentSupportsPhysical, agentSupportsRestic, MIN_PHYSICAL_AGENT_VERSION, MIN_RESTIC_AGENT_VERSION} from "@/features/agents/utils/version";
+import {agentSupportsLogStream, agentSupportsPhysical, agentSupportsRestic, MIN_LOG_STREAM_AGENT_VERSION, MIN_PHYSICAL_AGENT_VERSION, MIN_RESTIC_AGENT_VERSION} from "@/features/agents/utils/version";
 import {encryptJsonGcm, encryptStorages} from "@/utils/status-crypto";
 import {restoreKeyFor} from "@/features/agents/utils/restore-key";
 import {resolveKeyRef} from "@/features/agents/utils/keys.server";
@@ -207,6 +207,9 @@ export async function prepareRestoration(
     }
 
     if (restoration.backupStorage.engine === "physical") {
+        if (restoration.logReplay && !agentSupportsLogStream(agentVersion)) {
+            return fail(`Agent too old for point-in-time restore (needs ${MIN_LOG_STREAM_AGENT_VERSION} or later)`);
+        }
         const built = await buildPhysicalRestore(databaseId, restoration.backupStorage, agent, agentVersion, agentKey);
         if ("error" in built) return fail(built.error);
         if (!restoration.logReplay) {
@@ -303,6 +306,10 @@ export async function buildLogArchivePage(
     offset: number,
     limit: number,
 ): Promise<{files: Record<string, unknown>[]} | {error: string}> {
+    await dbClient
+        .update(drizzleDb.schemas.restoration)
+        .set(withUpdatedAt({}))
+        .where(eq(drizzleDb.schemas.restoration.id, restoration.id));
     if (!restoration.backupStorage) return {error: "The base backup of this restoration is gone"};
     const channelId = restoration.backupStorage.storageChannelId;
     const selection = await selectionForRestoration(restoration, channelId);
