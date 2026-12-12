@@ -47,9 +47,16 @@ export const runsOnChannel = (archives: LogArchiveNode[], copies: LogArchiveCopy
             .filter((copy) => copy.storageChannelId === channelId && copy.status === "success" && copy.presence !== "missing" && copy.deletedAt === null)
             .map((copy) => copy.logArchiveId),
     );
+    const keptStarts = new Set<string>();
     const usable = archives
         .filter((archive) => archive.status === "success" && archive.deletedAt === null && archiveIds.has(archive.id))
-        .sort(byPosition);
+        .sort((first, second) => byPosition(first, second) || (first.id < second.id ? -1 : first.id > second.id ? 1 : 0))
+        .filter((archive) => {
+            const start = `${archive.lineage}:${archive.startPosition}`;
+            if (keptStarts.has(start)) return false;
+            keptStarts.add(start);
+            return true;
+        });
     const runs: LogArchiveNode[][] = [];
     for (const archive of usable) {
         const lastRun = runs.find((run) => {
