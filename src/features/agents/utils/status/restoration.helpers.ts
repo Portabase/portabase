@@ -309,18 +309,16 @@ export async function buildLogArchivePage(
     if (!selection) return {error: "The archived logs of this restoration are no longer available"};
     const page = selection.archives.slice(offset, offset + limit);
     if (page.length === 0) return {files: []};
-    const copies = await dbClient
-        .select()
-        .from(drizzleDb.schemas.logArchiveStorage)
-        .where(and(
-            inArray(drizzleDb.schemas.logArchiveStorage.logArchiveId, page.map((archive) => archive.id)),
-            eq(drizzleDb.schemas.logArchiveStorage.storageChannelId, channelId),
-            eq(drizzleDb.schemas.logArchiveStorage.status, "success"),
-        ));
     const agentVersion = agent.version ?? undefined;
     const files: Record<string, unknown>[] = [];
     for (const archive of page) {
-        const copy = copies.find((candidate) => candidate.logArchiveId === archive.id && candidate.path);
+        const copy = selection.copyRows.find((candidate) =>
+            candidate.logArchiveId === archive.id
+            && candidate.storageChannelId === channelId
+            && candidate.status === "success"
+            && candidate.presence !== "missing"
+            && candidate.deletedAt === null
+            && candidate.path);
         if (!copy?.path) return {error: "An archived log file is missing on this storage"};
         const signed = await dispatchStorage({
             action: "get",

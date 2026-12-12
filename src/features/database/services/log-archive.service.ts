@@ -1,5 +1,5 @@
 import "server-only";
-import {and, eq, inArray, isNull} from "drizzle-orm";
+import {and, eq, gt, isNull, lte, sql} from "drizzle-orm";
 import {z} from "zod";
 import {db} from "@/db";
 import * as drizzleDb from "@/db";
@@ -184,13 +184,20 @@ export async function liveLogCopy(copyId: string, databaseId: string) {
 
 const {backup, backupManifest} = drizzleDb.schemas;
 
-export async function loadLogWindow(databaseId: string) {
+type WindowScope = { backupId: string; logEndPosition: string | null };
+
+export async function loadLogWindow(databaseId: string, scope?: WindowScope) {
     const chain = await loadChain(databaseId);
     const manifestRows = await db
         .select({backupId: backup.id, manifest: backupManifest})
         .from(backupManifest)
         .innerJoin(backup, eq(backup.id, backupManifest.backupId))
-        .where(and(eq(backup.databaseId, databaseId), eq(backup.status, "success"), isNull(backup.deletedAt)));
+        .where(and(
+            eq(backup.databaseId, databaseId),
+            eq(backup.status, "success"),
+            isNull(backup.deletedAt),
+            ...(scope ? [eq(backup.id, scope.backupId)] : []),
+        ));
     const bases: LogBase[] = manifestRows.flatMap(({backupId, manifest}) =>
         manifest.lineage && manifest.startPosition !== null && manifest.endPosition !== null && manifest.consistentAt
             ? [{
@@ -202,7 +209,17 @@ export async function loadLogWindow(databaseId: string) {
             }]
             : [],
     );
-    const archiveRows = await db.select().from(logArchive).where(and(eq(logArchive.databaseId, databaseId), isNull(logArchive.deletedAt)));
+    const scopeBase = scope ? manifestRows[0]?.manifest : undefined;
+    const archiveScope = scope
+        ? scopeBase?.lineage && scopeBase.endPosition !== null
+            ? [
+                eq(logArchive.lineage, scopeBase.lineage),
+                gt(logArchive.endPosition, scopeBase.endPosition),
+                ...(scope.logEndPosition !== null ? [lte(logArchive.startPosition, scope.logEndPosition)] : []),
+            ]
+            : [sql`false`]
+        : [];
+    const archiveRows = await db.select().from(logArchive).where(and(eq(logArchive.databaseId, databaseId), isNull(logArchive.deletedAt), ...archiveScope));
     const archives: LogArchiveNode[] = archiveRows.flatMap((row) =>
         row.coveredUntil
             ? [{
@@ -217,10 +234,12 @@ export async function loadLogWindow(databaseId: string) {
             }]
             : [],
     );
-    const copyRows = archives.length === 0 ? [] : await db
-        .select()
+    const copyRows = await db
+        .select({copy: logArchiveStorage})
         .from(logArchiveStorage)
-        .where(and(inArray(logArchiveStorage.logArchiveId, archives.map((archive) => archive.id)), isNull(logArchiveStorage.deletedAt)));
+        .innerJoin(logArchive, eq(logArchive.id, logArchiveStorage.logArchiveId))
+        .where(and(eq(logArchive.databaseId, databaseId), isNull(logArchive.deletedAt), isNull(logArchiveStorage.deletedAt), ...archiveScope))
+        .then((rows) => rows.map((row) => row.copy));
     const copies: LogArchiveCopy[] = copyRows.map((row) => ({
         logArchiveId: row.logArchiveId,
         storageChannelId: row.storageChannelId,
@@ -228,7 +247,7 @@ export async function loadLogWindow(databaseId: string) {
         presence: row.presence,
         deletedAt: row.deletedAt,
     }));
-    return {bases, archives, copies, chain};
+    return {bases, archives, copies, copyRows, chain};
 }
 
 export type LogWindow = Awaited<ReturnType<typeof loadLogWindow>>;
@@ -250,12 +269,13 @@ export async function selectionForRestoration(
     channelId: string,
 ) {
     if (!restoration.databaseId) return null;
-    const window = await loadLogWindow(restoration.databaseId);
+    const window = await loadLogWindow(restoration.databaseId, {backupId: restoration.backupId, logEndPosition: restoration.logEndPosition});
     const bases = basesOnChannel(window, channelId).filter((base) => base.backupId === restoration.backupId);
     const selection = selectForTarget(bases, window.archives, window.copies, channelId, restoration.logTargetAt);
-    if (!selection || restoration.logEndPosition === null) return selection;
+    if (!selection) return selection;
+    if (restoration.logEndPosition === null) return {...selection, copyRows: window.copyRows};
     const endCap = BigInt(restoration.logEndPosition);
-    return {...selection, archives: selection.archives.filter((archive) => archive.endPosition <= endCap)};
+    return {...selection, copyRows: window.copyRows, archives: selection.archives.filter((archive) => archive.endPosition <= endCap)};
 }
 
 export async function restoreEncryptionRequired(databaseId: string) {
