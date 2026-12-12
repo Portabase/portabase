@@ -104,12 +104,13 @@ export const selectForTarget = (
 ) => {
     const runs = runsOnChannel(archives, copies, channelId);
     const base = bases
-        .filter((candidate) => {
-            if (targetAt === null) return true;
-            const stretch = stretchOf(runs, candidate);
-            return candidate.consistentAt <= targetAt && targetAt <= stretch.to;
-        })
-        .sort((first, second) => second.consistentAt.getTime() - first.consistentAt.getTime())[0];
+        .map((candidate) => ({ candidate, stretch: stretchOf(runs, candidate) }))
+        .filter(({ candidate, stretch }) => targetAt === null || (candidate.consistentAt <= targetAt && targetAt <= stretch.to))
+        .sort((first, second) =>
+            targetAt === null && first.stretch.to.getTime() !== second.stretch.to.getTime()
+                ? second.stretch.to.getTime() - first.stretch.to.getTime()
+                : second.candidate.consistentAt.getTime() - first.candidate.consistentAt.getTime(),
+        )[0]?.candidate;
     if (!base) return null;
     const anchor = anchorOf(runs, base);
     if (!anchor) return { base, archives: [], recoveryTargetAt: null, endPosition: base.endPosition };
@@ -140,10 +141,17 @@ export const expiredArchiveIds = (keptBases: LogBase[], archives: LogArchiveNode
         const known = oldestEndByLineage.get(base.lineage);
         if (known === undefined || base.endPosition < known) oldestEndByLineage.set(base.lineage, base.endPosition);
     }
+    const keptFromPosition = new Map<string, bigint>();
+    if (keepAfter !== null) {
+        for (const archive of [...archives].sort(byPosition)) {
+            if (archive.coveredUntil > keepAfter && !keptFromPosition.has(archive.lineage)) keptFromPosition.set(archive.lineage, archive.startPosition);
+        }
+    }
     return archives
         .filter((archive) => {
             if (archive.deletedAt !== null) return false;
-            if (keepAfter !== null && archive.coveredUntil > keepAfter) return false;
+            const keptFrom = keptFromPosition.get(archive.lineage);
+            if (keptFrom !== undefined && archive.startPosition >= keptFrom) return false;
             const oldestEnd = oldestEndByLineage.get(archive.lineage);
             return oldestEnd === undefined || archive.endPosition <= oldestEnd;
         })
