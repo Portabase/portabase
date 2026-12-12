@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { ButtonWithLoading } from "@/components/common/button-with-loading";
 import { createPointInTimeRestorationAction } from "@/features/database/actions/pitr-restore.action";
 import { formatLocalizedDate } from "@/utils/date-formatting";
+import { nearestRestorableOnChannels } from "@/features/database/utils/log-window";
 import type { PitrStatus } from "@/features/database/services/log-archive.service";
 
 type Props = { databaseId: string; channels: PitrStatus["channels"] };
@@ -38,6 +39,7 @@ export const PitrRestoreDialog = ({ databaseId, channels }: Props) => {
   );
   const channelId = candidateChannels.some((channel) => channel.id === chosenChannelId) ? chosenChannelId : (candidateChannels[0]?.id ?? "");
   const canSubmit = channelId !== "" && (mode === "latest" || targetValid);
+  const nearest = mode === "point" && targetValid && candidateChannels.length === 0 ? nearestRestorableOnChannels(channels, new Date(targetTime)) : null;
 
   const submit = async () => {
     setPending(true);
@@ -108,6 +110,14 @@ export const PitrRestoreDialog = ({ databaseId, channels }: Props) => {
             </SelectContent>
           </Select>
         </div>
+        {nearest && (nearest.before || nearest.after) && (
+          <p className="text-xs text-muted-foreground">
+            Nearest restorable moments:{" "}
+            {nearest.before && <span title={nearest.before.toISOString()}>before {formatLocalizedDate(nearest.before)}</span>}
+            {nearest.before && nearest.after && " / "}
+            {nearest.after && <span title={nearest.after.toISOString()}>after {formatLocalizedDate(nearest.after)}</span>}
+          </p>
+        )}
         {refusal && (
           <p role="alert" className="text-sm text-destructive">
             {refusal}

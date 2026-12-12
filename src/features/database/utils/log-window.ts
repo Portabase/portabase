@@ -135,6 +135,12 @@ export const nearestRestorable = (stretches: Stretch[], targetAt: Date) => {
     return { before, after };
 };
 
+export const nearestRestorableOnChannels = (channels: { stretches: { from: string; to: string }[] }[], targetAt: Date) =>
+    nearestRestorable(
+        channels.flatMap((channel) => channel.stretches.map((stretch) => ({ from: new Date(stretch.from), to: new Date(stretch.to) }))),
+        targetAt,
+    );
+
 export const expiredArchiveIds = (keptBases: LogBase[], archives: LogArchiveNode[], keepAfter: Date | null) => {
     const oldestEndByLineage = new Map<string, bigint>();
     for (const base of keptBases) {
