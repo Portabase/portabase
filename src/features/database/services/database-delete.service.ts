@@ -88,7 +88,16 @@ async function purgeDatabaseBackups(databaseId: string): Promise<number> {
     });
     await purgeResticRepos(databaseId, database?.agentDatabaseId ?? null);
     await purgeSyncReplicas(databaseId, database?.agentDatabaseId ?? null);
-    await purgeLogArchives(databaseId);
+
+    let failedBackupCount = 0;
+    try {
+        const purged = await purgeLogArchives(databaseId);
+        log.info({name: "purgeDatabaseBackups", databaseId, ...purged}, "Log archives purged");
+        failedBackupCount += purged.failures;
+    } catch (error) {
+        failedBackupCount++;
+        log.error({name: "purgeDatabaseBackups", databaseId, error: error instanceof Error ? error.message : String(error)}, "log archive purge failed");
+    }
 
     const backups = await db.query.backup.findMany({
         where: and(
@@ -97,8 +106,6 @@ async function purgeDatabaseBackups(databaseId: string): Promise<number> {
         ),
         columns: {id: true},
     });
-
-    let failedBackupCount = 0;
 
     for (const backup of backups) {
         try {

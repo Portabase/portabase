@@ -30,12 +30,12 @@ export async function deleteStoredFile(storageChannelId: string, path: string): 
     const result = await dispatchStorage({ action: "delete", data: { path } }, undefined, storageChannelId);
     if (result.success) return undefined;
     log.error(
-      { name: "deleteStoredFile", path, provider: result.provider, cause: result.error },
+      { name: "deleteStoredFile", storageChannelId, path, provider: result.provider, cause: result.error },
       "Storage refused to delete a file",
     );
     return result.error ?? "storage refused the delete";
   } catch (error) {
-    log.error({ name: "deleteStoredFile", path, error }, "Storage delete threw");
+    log.error({ name: "deleteStoredFile", storageChannelId, path, error }, "Storage delete threw");
     return error instanceof Error ? error.message : String(error);
   }
 }

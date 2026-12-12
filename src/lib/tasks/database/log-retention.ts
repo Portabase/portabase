@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, inArray, isNotNull, isNull, lt, ne, sql } from "drizzle-orm";
+import { and, asc, eq, gt, gte, inArray, isNotNull, isNull, lt, ne, notExists, or, type SQL, sql } from "drizzle-orm";
 import { db } from "@/db";
 import * as drizzleDb from "@/db";
 import { logger } from "@/lib/logger";
@@ -11,7 +11,7 @@ const { backup, backupManifest, restoration, logArchive, logArchiveStorage } = d
 
 const BATCH_SIZE = 500;
 const FAILED_ARCHIVE_GRACE_MS = 60 * 60 * 1000;
-const ANCHOR_ID = "";
+const ABANDONED_AFTER_MS = 24 * 60 * 60 * 1000;
 
 export async function hasLogArchives(databaseId: string) {
   const [row] = await db
@@ -37,14 +37,14 @@ async function deleteArchives(archiveIds: string[]) {
   return failures;
 }
 
-async function deleteAll(databaseId: string, extra: ReturnType<typeof and>) {
+async function deleteArchivesWhere(databaseId: string, condition: SQL | undefined) {
   let deleted = 0;
   let failures = 0;
   for (;;) {
     const batch = await db
       .select({ id: logArchive.id })
       .from(logArchive)
-      .where(and(eq(logArchive.databaseId, databaseId), isNull(logArchive.deletedAt), extra))
+      .where(and(eq(logArchive.databaseId, databaseId), isNull(logArchive.deletedAt), condition))
       .limit(BATCH_SIZE);
     if (batch.length === 0) break;
     failures += await deleteArchives(batch.map((row) => row.id));
@@ -54,7 +54,7 @@ async function deleteAll(databaseId: string, extra: ReturnType<typeof and>) {
 }
 
 export async function purgeLogArchives(databaseId: string) {
-  return deleteAll(databaseId, undefined);
+  return deleteArchivesWhere(databaseId, undefined);
 }
 
 async function keptBasesOf(databaseId: string): Promise<LogBase[]> {
@@ -96,7 +96,7 @@ async function keepAnchors(databaseId: string, keepAfter: Date | null): Promise<
     .where(and(eq(logArchive.databaseId, databaseId), isNull(logArchive.deletedAt), gt(logArchive.coveredUntil, keepAfter)))
     .groupBy(logArchive.lineage);
   return rows.map((row) => ({
-    id: ANCHOR_ID,
+    id: `anchor:${row.lineage}`,
     lineage: row.lineage,
     startPosition: BigInt(row.firstKept),
     endPosition: BigInt(row.firstKept),
@@ -124,12 +124,16 @@ export async function enforceLogRetention(databaseId: string) {
   const keptBases = await keptBasesOf(databaseId);
   const anchors = await keepAnchors(databaseId, keepAfter);
 
-  const failedArchives = await deleteAll(
+  const abandonedBefore = new Date(Date.now() - ABANDONED_AFTER_MS);
+  const swept = await deleteArchivesWhere(
     databaseId,
-    and(eq(logArchive.status, "failed"), lt(logArchive.updatedAt, new Date(Date.now() - FAILED_ARCHIVE_GRACE_MS))),
+    or(
+      and(eq(logArchive.status, "failed"), lt(logArchive.updatedAt, new Date(Date.now() - FAILED_ARCHIVE_GRACE_MS))),
+      and(eq(logArchive.status, "pending"), lt(logArchive.createdAt, abandonedBefore)),
+    ),
   );
-  let deleted = failedArchives.deleted;
-  let failures = failedArchives.failures;
+  let deleted = swept.deleted;
+  let failures = swept.failures;
 
   let lastId: string | null = null;
   for (;;) {
@@ -143,6 +147,19 @@ export async function enforceLogRetention(databaseId: string) {
           isNotNull(logArchive.coveredUntil),
           ne(logArchive.status, "pending"),
           lt(logArchive.createdAt, rulesReadAt),
+          notExists(
+            db
+              .select({ id: logArchiveStorage.id })
+              .from(logArchiveStorage)
+              .where(
+                and(
+                  eq(logArchiveStorage.logArchiveId, logArchive.id),
+                  eq(logArchiveStorage.status, "pending"),
+                  isNull(logArchiveStorage.deletedAt),
+                  gte(logArchiveStorage.createdAt, abandonedBefore),
+                ),
+              ),
+          ),
           ...(lastId ? [gt(logArchive.id, lastId)] : []),
         ),
       )
@@ -160,7 +177,7 @@ export async function enforceLogRetention(databaseId: string) {
       status: row.status,
       deletedAt: row.deletedAt,
     }));
-    const expiredIds = expiredArchiveIds(keptBases, [...nodes, ...anchors], keepAfter).filter((id) => id !== ANCHOR_ID);
+    const expiredIds = expiredArchiveIds(keptBases, [...nodes, ...anchors], keepAfter);
     if (expiredIds.length === 0) continue;
     failures += await deleteArchives(expiredIds);
     deleted += expiredIds.length;
