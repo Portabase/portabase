@@ -1,4 +1,4 @@
-import {and, eq, inArray} from "drizzle-orm";
+import {and, eq, inArray, sql} from "drizzle-orm";
 import * as drizzleDb from "@/db";
 import {db as dbClient} from "@/db";
 import {withUpdatedAt} from "@/db/utils";
@@ -13,8 +13,8 @@ const log = logger.child({module: "api/agent/status/log-stream"});
 const {logStream, backup, jobLog} = drizzleDb.schemas;
 
 type DatabaseRef = { id: string; config: Record<string, unknown> | null; methodConflict: string | null };
-
-const notifiedLineage = new Map<string, string>();
+export type StoredLogStream = typeof logStream.$inferSelect;
+export type LogStreamNotifier = (databaseId: string) => Promise<void>;
 
 function isPitrOn(database: DatabaseRef, pitrFromAgent: boolean | undefined) {
     if (database.config == null) return pitrFromAgent === true;
@@ -22,59 +22,83 @@ function isPitrOn(database: DatabaseRef, pitrFromAgent: boolean | undefined) {
     return options?.pitr === true && options?.method === "physical";
 }
 
-export async function syncLogStream(database: DatabaseRef, report: PingLogStream | undefined, pitrFromAgent: boolean | undefined) {
-    const [stored] = await dbClient.select().from(logStream).where(eq(logStream.databaseId, database.id));
-    const pitr = isPitrOn(database, pitrFromAgent);
+export async function loadLogStreams(agentId: string, agentVersion: string | undefined) {
+    const rows = new Map<string, StoredLogStream>();
+    if (!agentSupportsLogStream(agentVersion)) return rows;
+    const found = await dbClient
+        .select()
+        .from(logStream)
+        .where(inArray(logStream.databaseId, sql`(select id from databases where agent_id = ${agentId})`));
+    for (const row of found) rows.set(row.databaseId, row);
+    return rows;
+}
 
-    if (!pitr) {
+async function notifyBackupError(databaseId: string) {
+    const databaseWithPolicies = await dbClient.query.database.findFirst({
+        where: eq(drizzleDb.schemas.database.id, databaseId),
+        with: {alertPolicies: true, project: {with: {alertPolicies: true}}},
+    });
+    if (databaseWithPolicies) await sendNotificationsBackupRestore(databaseWithPolicies as DatabaseWith, "error_backup");
+}
+
+export async function syncLogStream(
+    database: DatabaseRef,
+    report: PingLogStream | undefined,
+    pitrFromAgent: boolean | undefined,
+    stored: StoredLogStream | undefined,
+    notify: LogStreamNotifier = notifyBackupError,
+): Promise<StoredLogStream | undefined> {
+    if (!isPitrOn(database, pitrFromAgent)) {
         if (stored && report?.state === "stopped") {
             await dbClient.delete(logStream).where(eq(logStream.databaseId, database.id));
+            return undefined;
         }
-        return;
+        return stored;
     }
 
     if (!report) {
-        if (!stored) await dbClient.insert(logStream).values({databaseId: database.id}).onConflictDoNothing();
-        return;
+        if (stored) return stored;
+        const [inserted] = await dbClient.insert(logStream).values({databaseId: database.id}).onConflictDoNothing().returning();
+        return inserted;
     }
 
     const now = new Date();
     const newGap = report.gap != null && (stored?.gap?.from !== report.gap.from || stored?.gap?.to !== report.gap.to);
     const becameBroken = report.state === "broken" && stored?.state !== "broken";
-    const lineageChanged = report.lineage != null && stored?.cursorLineage != null && report.lineage !== stored.cursorLineage
-        && notifiedLineage.get(database.id) !== report.lineage;
+    const lineageChanged = report.lineage != null && stored?.reportedLineage != null && report.lineage !== stored.reportedLineage;
+    const errorChanged = report.error != null && report.error !== stored?.lastError;
+    const lineageStored = report.lineage != null && report.lineage !== stored?.reportedLineage;
 
-    const changes = {
-        state: report.state,
-        ...(report.error != null && {lastError: report.error, lastErrorAt: now}),
-        ...(newGap && report.gap && {gap: {from: report.gap.from, to: report.gap.to, at: now.toISOString()}}),
-    };
-    await dbClient
-        .insert(logStream)
-        .values({databaseId: database.id, ...changes})
-        .onConflictDoUpdate({target: logStream.databaseId, set: withUpdatedAt(changes)});
-
-    if (!becameBroken && !newGap && !lineageChanged) return;
-
-    if (lineageChanged && report.lineage) notifiedLineage.set(database.id, report.lineage);
-    const reason = becameBroken
-        ? `WAL streaming is broken${report.error ? `: ${report.error}` : ""}`
-        : newGap && report.gap
-            ? `WAL gap recorded (${report.gap.from} to ${report.gap.to})`
-            : `WAL lineage changed (${stored?.cursorLineage} to ${report.lineage})`;
-    log.warn({name: "syncLogStream", databaseId: database.id}, reason);
+    if (stored && stored.state === report.state && !newGap && !errorChanged && !lineageStored) return stored;
 
     if (newGap && report.gap) await requestGapBackup(database.id, report.gap);
 
-    try {
-        const databaseWithPolicies = await dbClient.query.database.findFirst({
-            where: eq(drizzleDb.schemas.database.id, database.id),
-            with: {alertPolicies: true, project: {with: {alertPolicies: true}}},
-        });
-        if (databaseWithPolicies) await sendNotificationsBackupRestore(databaseWithPolicies as DatabaseWith, "error_backup");
-    } catch (error) {
-        log.error({error, name: "syncLogStream"}, "Failed to send the log stream notification");
+    const changes = {
+        state: report.state,
+        ...(errorChanged && {lastError: report.error, lastErrorAt: now}),
+        ...(newGap && report.gap && {gap: {from: report.gap.from, to: report.gap.to, at: now.toISOString()}}),
+        ...(report.lineage != null && {reportedLineage: report.lineage}),
+    };
+    const [saved] = await dbClient
+        .insert(logStream)
+        .values({databaseId: database.id, ...changes})
+        .onConflictDoUpdate({target: logStream.databaseId, set: withUpdatedAt(changes)})
+        .returning();
+
+    if (becameBroken || newGap || lineageChanged) {
+        const reason = becameBroken
+            ? `WAL streaming is broken${report.error ? `: ${report.error}` : ""}`
+            : newGap && report.gap
+                ? `WAL gap recorded (${report.gap.from} to ${report.gap.to})`
+                : `WAL lineage changed (${stored?.reportedLineage} to ${report.lineage})`;
+        log.warn({name: "syncLogStream", databaseId: database.id}, reason);
+        try {
+            await notify(database.id);
+        } catch (error) {
+            log.error({error, name: "syncLogStream"}, "Failed to send the log stream notification");
+        }
     }
+    return saved;
 }
 
 async function requestGapBackup(databaseId: string, gap: { from: string; to: string }) {
@@ -102,12 +126,12 @@ async function requestGapBackup(databaseId: string, gap: { from: string; to: str
     });
 }
 
-export async function logStreamAction(
+export function logStreamAction(
     database: DatabaseRef,
     agentVersion: string | undefined,
     pitrFromAgent: boolean | undefined,
+    stored: StoredLogStream | undefined,
 ) {
-    const [stored] = await dbClient.select().from(logStream).where(eq(logStream.databaseId, database.id));
     const action = nextLogStreamAction({
         pitr: isPitrOn(database, pitrFromAgent),
         hasRow: stored != null,

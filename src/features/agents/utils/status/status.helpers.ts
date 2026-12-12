@@ -21,8 +21,7 @@ import {prepareRestoration} from "./restoration.helpers";
 import {resolveBackupCron, resolveEncryptionSource} from "@/features/database/utils/policy-resolution";
 import {agentSupportsPhysical, MIN_PHYSICAL_AGENT_VERSION} from "@/features/agents/utils/version";
 import {engineFromWire, hasBackupMethod, resolveMethodConflict} from "@/features/database/utils/backup-method";
-import {agentSupportsLogStream} from "@/features/agents/utils/version";
-import {logStreamAction, syncLogStream} from "./log-stream.helpers";
+import {loadLogStreams, logStreamAction, syncLogStream, StoredLogStream} from "./log-stream.helpers";
 import {agentActor, recordSystemEvent} from "@/features/audit/system";
 
 const log = logger.child({module: "api/agent/status/helpers"});
@@ -41,7 +40,7 @@ export async function handleDatabases(body: Body, agent: Agent, lastContact: Dat
 
     const isPhysicalUnsupported = (database: DatabaseWith) => database.backupEngine === "physical" && !agentSupportsPhysical(body.version);
 
-    const formatDatabase = (database: DatabaseWith, backupAction: boolean, restoreAction: boolean, UrlBackup: string | null, storages: PingDatabaseStorageChannels[], urlMeta: string | null, backupSize: number | null, cron: string | null, logStreamData?: Awaited<ReturnType<typeof logStreamAction>>) => {
+    const formatDatabase = (database: DatabaseWith, backupAction: boolean, restoreAction: boolean, UrlBackup: string | null, storages: PingDatabaseStorageChannels[], urlMeta: string | null, backupSize: number | null, cron: string | null, logStreamData?: ReturnType<typeof logStreamAction>) => {
         const rawConfig = database.deletedAt ? null : database.config;
         const config =
             rawConfig == null
@@ -76,6 +75,13 @@ export async function handleDatabases(body: Body, agent: Agent, lastContact: Dat
             config,
         };
     };
+
+    let storedLogStreams: Map<string, StoredLogStream> | null = null;
+    try {
+        storedLogStreams = await loadLogStreams(agent.id, body.version);
+    } catch (error) {
+        log.error({error, name: "handleDatabases"}, "Failed to load log streams; log stream actions withheld");
+    }
 
     for (const db of body.databases) {
 
@@ -261,10 +267,15 @@ export async function handleDatabases(body: Body, agent: Agent, lastContact: Dat
                 }
             }
 
-            if (agentSupportsLogStream(body.version)) {
-                await syncLogStream(databaseUpdated, db.logStream, db.pitr);
+            let logStreamData: ReturnType<typeof logStreamAction>;
+            if (storedLogStreams) {
+                try {
+                    const stored = await syncLogStream(databaseUpdated, db.logStream, db.pitr, storedLogStreams.get(databaseUpdated.id));
+                    logStreamData = logStreamAction(databaseUpdated, body.version, db.pitr, stored);
+                } catch (error) {
+                    log.error({error, name: "handleDatabases", databaseId: databaseUpdated.id}, "Log stream sync failed");
+                }
             }
-            const logStreamData = await logStreamAction(databaseUpdated, body.version, db.pitr);
 
             const restore = await prepareRestoration(databaseUpdated.id, agent, body.version, agentKey);
             if (restore) {
