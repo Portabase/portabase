@@ -25,6 +25,21 @@ async function softDeleteBackupStorage(id: string) {
     .where(eq(drizzleDb.schemas.backupStorage.id, id));
 }
 
+export async function deleteStoredFile(storageChannelId: string, path: string): Promise<string | undefined> {
+  try {
+    const result = await dispatchStorage({ action: "delete", data: { path } }, undefined, storageChannelId);
+    if (result.success) return undefined;
+    log.error(
+      { name: "deleteStoredFile", path, provider: result.provider, cause: result.error },
+      "Storage refused to delete a file",
+    );
+    return result.error ?? "storage refused the delete";
+  } catch (error) {
+    log.error({ name: "deleteStoredFile", path, error }, "Storage delete threw");
+    return error instanceof Error ? error.message : String(error);
+  }
+}
+
 /**
  * Deletes what one backup_storage row points at, then soft-deletes the row.
  * archive: the row goes first; a refused file delete only leaves an orphan (logged).
@@ -66,22 +81,8 @@ export async function deleteBackupStorageObject(
   await softDeleteBackupStorage(row.id);
   if (row.status !== "success" || !row.path) return { deleted: true };
 
-  try {
-    const result = await dispatchStorage(
-      { action: "delete", data: { path: row.path } },
-      undefined,
-      row.storageChannelId,
-    );
-    if (result.success) return { deleted: true };
-    log.error(
-      { name: "deleteBackupStorageObject", path: row.path, provider: result.provider, cause: result.error },
-      "Storage refused to delete a backup file",
-    );
-    return { deleted: true, error: result.error ?? "storage refused the delete" };
-  } catch (error) {
-    log.error({ name: "deleteBackupStorageObject", path: row.path, error }, "Storage delete threw");
-    return { deleted: true, error: error instanceof Error ? error.message : String(error) };
-  }
+  const error = await deleteStoredFile(row.storageChannelId, row.path);
+  return error ? { deleted: true, error } : { deleted: true };
 }
 
 export async function deleteBackupService(
