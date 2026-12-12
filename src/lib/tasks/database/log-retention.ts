@@ -22,19 +22,26 @@ export async function hasLogArchives(databaseId: string) {
   return row !== undefined;
 }
 
-async function deleteArchives(archiveIds: string[]) {
+async function deleteArchives(archiveIds: string[], guard: SQL | undefined) {
+  const { removed, copies } = await db.transaction(async (tx) => {
+    const locked = await tx
+      .select({ id: logArchive.id })
+      .from(logArchive)
+      .where(and(inArray(logArchive.id, archiveIds), guard))
+      .for("update");
+    if (locked.length === 0) return { removed: 0, copies: [] };
+    const lockedIds = locked.map((row) => row.id);
+    const removedCopies = await tx.delete(logArchiveStorage).where(inArray(logArchiveStorage.logArchiveId, lockedIds)).returning();
+    await tx.delete(logArchive).where(inArray(logArchive.id, lockedIds));
+    return { removed: lockedIds.length, copies: removedCopies };
+  });
   let failures = 0;
-  const copies = await db
-    .select()
-    .from(logArchiveStorage)
-    .where(and(inArray(logArchiveStorage.logArchiveId, archiveIds), isNull(logArchiveStorage.deletedAt)));
   for (const copy of copies) {
-    if (copy.status !== "success" || !copy.path) continue;
+    if (copy.status !== "success" || !copy.path || copy.deletedAt !== null) continue;
     const error = await deleteStoredFile(copy.storageChannelId, copy.path);
     if (error) failures++;
   }
-  await db.delete(logArchive).where(inArray(logArchive.id, archiveIds));
-  return failures;
+  return { removed, failures };
 }
 
 async function deleteArchivesWhere(databaseId: string, condition: SQL | undefined) {
@@ -47,8 +54,9 @@ async function deleteArchivesWhere(databaseId: string, condition: SQL | undefine
       .where(and(eq(logArchive.databaseId, databaseId), isNull(logArchive.deletedAt), condition))
       .limit(BATCH_SIZE);
     if (batch.length === 0) break;
-    failures += await deleteArchives(batch.map((row) => row.id));
-    deleted += batch.length;
+    const result = await deleteArchives(batch.map((row) => row.id), condition);
+    deleted += result.removed;
+    failures += result.failures;
   }
   return { deleted, failures };
 }
@@ -179,8 +187,9 @@ export async function enforceLogRetention(databaseId: string) {
     }));
     const expiredIds = expiredArchiveIds(keptBases, [...nodes, ...anchors], keepAfter);
     if (expiredIds.length === 0) continue;
-    failures += await deleteArchives(expiredIds);
-    deleted += expiredIds.length;
+    const result = await deleteArchives(expiredIds, ne(logArchive.status, "pending"));
+    deleted += result.removed;
+    failures += result.failures;
   }
 
   log.info({ name: "enforceLogRetention", databaseId, deleted, failures }, "Log retention finished");
