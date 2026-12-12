@@ -1,12 +1,22 @@
 import "server-only";
-import {and, eq} from "drizzle-orm";
+import {and, eq, inArray, isNull} from "drizzle-orm";
 import {z} from "zod";
 import {db} from "@/db";
 import * as drizzleDb from "@/db";
 import {withUpdatedAt} from "@/db/utils";
 import {isUUID} from "@/utils/text";
 import {uploadEncryptionKey} from "@/utils/status-crypto";
-import {decideBatch} from "@/features/database/utils/log-window";
+import {
+    decideBatch,
+    restorableStretches,
+    selectForTarget,
+    type LogArchiveCopy,
+    type LogArchiveNode,
+    type LogBase,
+} from "@/features/database/utils/log-window";
+import {missingLinkOnChannel} from "@/features/database/utils/physical-chain";
+import {loadChain} from "@/features/database/services/physical-chain.service";
+import {resolveEncryptionSource} from "@/features/database/utils/policy-resolution";
 import {getDatabaseStorageChannels} from "@/features/agents/utils/status/storage-channels.helpers";
 
 const positionSchema = z.string().regex(/^\d{1,39}$/);
@@ -170,4 +180,94 @@ export async function liveLogCopy(copyId: string, databaseId: string) {
         .innerJoin(logArchive, eq(logArchive.id, logArchiveStorage.logArchiveId))
         .where(and(eq(logArchiveStorage.id, copyId), eq(logArchiveStorage.status, "pending"), eq(logArchive.databaseId, databaseId)));
     return row?.copy ?? null;
+}
+
+const {backup, backupManifest} = drizzleDb.schemas;
+
+export async function loadLogWindow(databaseId: string) {
+    const chain = await loadChain(databaseId);
+    const manifestRows = await db
+        .select({backupId: backup.id, manifest: backupManifest})
+        .from(backupManifest)
+        .innerJoin(backup, eq(backup.id, backupManifest.backupId))
+        .where(and(eq(backup.databaseId, databaseId), eq(backup.status, "success"), isNull(backup.deletedAt)));
+    const bases: LogBase[] = manifestRows.flatMap(({backupId, manifest}) =>
+        manifest.lineage && manifest.startPosition !== null && manifest.endPosition !== null && manifest.consistentAt
+            ? [{
+                backupId,
+                lineage: manifest.lineage,
+                startPosition: BigInt(manifest.startPosition),
+                endPosition: BigInt(manifest.endPosition),
+                consistentAt: manifest.consistentAt,
+            }]
+            : [],
+    );
+    const archiveRows = await db.select().from(logArchive).where(and(eq(logArchive.databaseId, databaseId), isNull(logArchive.deletedAt)));
+    const archives: LogArchiveNode[] = archiveRows.flatMap((row) =>
+        row.coveredUntil
+            ? [{
+                id: row.id,
+                lineage: row.lineage,
+                startPosition: BigInt(row.startPosition),
+                endPosition: BigInt(row.endPosition),
+                coveredUntil: row.coveredUntil,
+                lastCommitAt: row.lastCommitAt,
+                status: row.status,
+                deletedAt: row.deletedAt,
+            }]
+            : [],
+    );
+    const copyRows = archives.length === 0 ? [] : await db
+        .select()
+        .from(logArchiveStorage)
+        .where(and(inArray(logArchiveStorage.logArchiveId, archives.map((archive) => archive.id)), isNull(logArchiveStorage.deletedAt)));
+    const copies: LogArchiveCopy[] = copyRows.map((row) => ({
+        logArchiveId: row.logArchiveId,
+        storageChannelId: row.storageChannelId,
+        status: row.status,
+        presence: row.presence,
+        deletedAt: row.deletedAt,
+    }));
+    return {bases, archives, copies, chain};
+}
+
+export type LogWindow = Awaited<ReturnType<typeof loadLogWindow>>;
+
+export const basesOnChannel = (window: LogWindow, channelId: string) =>
+    window.bases.filter((base) => missingLinkOnChannel(window.chain.nodes, window.chain.storages, base.backupId, channelId) === null);
+
+export async function channelStretches(databaseId: string) {
+    const window = await loadLogWindow(databaseId);
+    const channels = await getDatabaseStorageChannels(databaseId);
+    return new Map(channels.map((channel) => [
+        channel.id,
+        restorableStretches(basesOnChannel(window, channel.id), window.archives, window.copies, channel.id),
+    ]));
+}
+
+export async function selectionForRestoration(
+    restoration: { databaseId: string | null; backupId: string; logTargetAt: Date | null; logEndPosition: string | null },
+    channelId: string,
+) {
+    if (!restoration.databaseId) return null;
+    const window = await loadLogWindow(restoration.databaseId);
+    const bases = basesOnChannel(window, channelId).filter((base) => base.backupId === restoration.backupId);
+    const selection = selectForTarget(bases, window.archives, window.copies, channelId, restoration.logTargetAt);
+    if (!selection || restoration.logEndPosition === null) return selection;
+    const endCap = BigInt(restoration.logEndPosition);
+    return {...selection, archives: selection.archives.filter((archive) => archive.endPosition <= endCap)};
+}
+
+export async function restoreEncryptionRequired(databaseId: string) {
+    const database = await db.query.database.findFirst({
+        where: eq(drizzleDb.schemas.database.id, databaseId),
+        with: {project: {with: {organization: {columns: {encryption: true}}}}},
+    });
+    const [system] = await db.select().from(drizzleDb.schemas.setting).where(eq(drizzleDb.schemas.setting.name, "system"));
+    return resolveEncryptionSource({
+        system: system?.encryption,
+        organization: database?.project?.organization?.encryption,
+        project: database?.project?.encryption,
+        database: database?.encryption,
+    }) !== null;
 }
