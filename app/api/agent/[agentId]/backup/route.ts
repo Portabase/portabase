@@ -202,34 +202,37 @@ export const PATCH = withAgentCheck(async (request: Request, {params, agent}: {
             physicalFields ??= {parentBackupId: null};
         }
 
-        const [backupUpdated] = await dbClient
-            .update(drizzleDb.schemas.backup)
-            .set(withUpdatedAt({
-                status: finalStatus,
-                fileSize: backupSize,
-                durationMs: body.durationMs,
-                ...physicalFields,
-            }))
-            .where(eq(drizzleDb.schemas.backup.id, backup.id))
-            .returning();
+        const backupUpdated = await db.transaction(async (tx) => {
+            const [updated] = await tx
+                .update(drizzleDb.schemas.backup)
+                .set(withUpdatedAt({
+                    status: finalStatus,
+                    fileSize: backupSize,
+                    durationMs: body.durationMs,
+                    ...physicalFields,
+                }))
+                .where(eq(drizzleDb.schemas.backup.id, backup.id))
+                .returning();
 
-        if (acceptedManifest !== null) {
-            await dbClient
-                .insert(drizzleDb.schemas.backupManifest)
-                .values({backupId: backup.id, manifest: acceptedManifest})
-                .onConflictDoUpdate({target: drizzleDb.schemas.backupManifest.backupId, set: {manifest: acceptedManifest}});
-            if (acceptedLogBase !== null) {
-                await dbClient
-                    .update(drizzleDb.schemas.backupManifest)
-                    .set({
-                        lineage: acceptedLogBase.lineage,
-                        startPosition: acceptedLogBase.startPosition,
-                        endPosition: acceptedLogBase.endPosition,
-                        consistentAt: new Date(acceptedLogBase.consistentAt),
-                    })
-                    .where(eq(drizzleDb.schemas.backupManifest.backupId, backup.id));
+            if (acceptedManifest !== null) {
+                await tx
+                    .insert(drizzleDb.schemas.backupManifest)
+                    .values({backupId: backup.id, manifest: acceptedManifest})
+                    .onConflictDoUpdate({target: drizzleDb.schemas.backupManifest.backupId, set: {manifest: acceptedManifest}});
+                if (acceptedLogBase !== null) {
+                    await tx
+                        .update(drizzleDb.schemas.backupManifest)
+                        .set({
+                            lineage: acceptedLogBase.lineage,
+                            startPosition: acceptedLogBase.startPosition,
+                            endPosition: acceptedLogBase.endPosition,
+                            consistentAt: new Date(acceptedLogBase.consistentAt),
+                        })
+                        .where(eq(drizzleDb.schemas.backupManifest.backupId, backup.id));
+                }
             }
-        }
+            return updated;
+        });
 
         if (rejection !== null || backup.deletedAt !== null) {
             const liveStorages = await db.query.backupStorage.findMany({
