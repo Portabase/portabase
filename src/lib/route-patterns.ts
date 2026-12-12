@@ -1,4 +1,4 @@
-export const routePatterns = [
+const routePatterns = [
   /^\/api\/agent\/[^/]+\/status\/?$/,
   /^\/api\/agent\/[^/]+\/backup\/?$/,
   /^\/api\/agent\/[^/]+\/backup\/upload\/init\/?$/,
@@ -18,7 +18,6 @@ export const routePatterns = [
   /^\/api\/health\/?$/,
   /^\/api\/google\/drive\/callback\/?$/,
   /^\/api\/avatar\/?$/,
-  // v1 external API
   /^\/api\/v1\/mcp\/?$/,
   /^\/api\/v1\/docs\/?$/,
   /^\/api\/v1\/openapi\/?$/,
