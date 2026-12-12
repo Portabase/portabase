@@ -35,6 +35,16 @@ export function restoreColumns(
     {
       accessorKey: "id",
       header: "Reference",
+      cell: ({ row }) => (
+        <div className="flex flex-col">
+          <span>{row.original.id}</span>
+          {row.original.logReplay && (
+            <span className="text-xs text-muted-foreground">
+              {row.original.logTargetAt ? `to ${formatLocalizedDate(row.original.logTargetAt)}` : "to the latest moment"}
+            </span>
+          )}
+        </div>
+      ),
     },
     {
       accessorKey: "createdAt",
