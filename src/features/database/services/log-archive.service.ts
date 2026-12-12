@@ -76,6 +76,7 @@ export async function declareArchive(database: DatabaseRef, body: DeclareBody) {
         if (!decision.accept) return {kind: "conflict" as const, cursor};
         const [pending] = await tx.select().from(logArchive).where(and(
             eq(logArchive.databaseId, database.id),
+            isNull(logArchive.deletedAt),
             eq(logArchive.status, "pending"),
             eq(logArchive.lineage, body.lineage),
             eq(logArchive.startPosition, body.startPosition),

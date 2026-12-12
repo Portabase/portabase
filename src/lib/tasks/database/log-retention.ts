@@ -1,7 +1,6 @@
 import { and, asc, eq, gt, inArray, isNotNull, isNull, lt, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
 import * as drizzleDb from "@/db";
-import { withUpdatedAt } from "@/db/utils";
 import { logger } from "@/lib/logger";
 import { expiredArchiveIds, type LogArchiveNode, type LogBase } from "@/features/database/utils/log-window";
 import { deleteStoredFile } from "@/lib/tasks/database/utils/backup-delete.service";
@@ -34,15 +33,7 @@ async function deleteArchives(archiveIds: string[]) {
     const error = await deleteStoredFile(copy.storageChannelId, copy.path);
     if (error) failures++;
   }
-  const deletedAt = new Date();
-  await db
-    .update(logArchiveStorage)
-    .set(withUpdatedAt({ deletedAt }))
-    .where(and(inArray(logArchiveStorage.logArchiveId, archiveIds), isNull(logArchiveStorage.deletedAt)));
-  await db
-    .update(logArchive)
-    .set(withUpdatedAt({ deletedAt }))
-    .where(inArray(logArchive.id, archiveIds));
+  await db.delete(logArchive).where(inArray(logArchive.id, archiveIds));
   return failures;
 }
 
