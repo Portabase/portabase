@@ -764,6 +764,13 @@
       "when": 1797054499555,
       "tag": "0108_log_stream_reported_lineage",
       "breakpoints": true
+    },
+    {
+      "idx": 109,
+      "version": "7",
+      "when": 1797109330334,
+      "tag": "0109_log_archive_presence",
+      "breakpoints": true
     }
   ]
 }

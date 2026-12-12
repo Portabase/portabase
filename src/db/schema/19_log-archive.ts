@@ -50,10 +50,13 @@ export const logArchiveStorage = pgTable("log_archive_storage", {
     path: text("path"),
     size: bigint("size", {mode: "number"}),
     presence: backupPresenceEnum("presence").notNull().default("unknown"),
+    lastCheckedAt: timestamp("last_checked_at", {withTimezone: true}),
+    lastCheckError: text("last_check_error"),
     encryptionKey: text("encryption_key"),
     ...timestamps,
 }, (table) => [
     index("idx_log_archive_storage_archive").on(table.logArchiveId),
+    index("idx_log_archive_storage_presence_due").on(table.presence, table.lastCheckedAt).where(sql`deleted_at IS NULL AND status = 'success'`),
 ]);
 
 export const logStreamRelations = relations(logStream, ({one}) => ({
