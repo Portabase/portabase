@@ -21,6 +21,8 @@ import {prepareRestoration} from "./restoration.helpers";
 import {resolveBackupCron, resolveEncryptionSource} from "@/features/database/utils/policy-resolution";
 import {agentSupportsPhysical, MIN_PHYSICAL_AGENT_VERSION} from "@/features/agents/utils/version";
 import {engineFromWire, hasBackupMethod, resolveMethodConflict} from "@/features/database/utils/backup-method";
+import {agentSupportsLogStream} from "@/features/agents/utils/version";
+import {logStreamAction, syncLogStream} from "./log-stream.helpers";
 import {agentActor, recordSystemEvent} from "@/features/audit/system";
 
 const log = logger.child({module: "api/agent/status/helpers"});
@@ -39,7 +41,7 @@ export async function handleDatabases(body: Body, agent: Agent, lastContact: Dat
 
     const isPhysicalUnsupported = (database: DatabaseWith) => database.backupEngine === "physical" && !agentSupportsPhysical(body.version);
 
-    const formatDatabase = (database: DatabaseWith, backupAction: boolean, restoreAction: boolean, UrlBackup: string | null, storages: PingDatabaseStorageChannels[], urlMeta: string | null, backupSize: number | null, cron: string | null) => {
+    const formatDatabase = (database: DatabaseWith, backupAction: boolean, restoreAction: boolean, UrlBackup: string | null, storages: PingDatabaseStorageChannels[], urlMeta: string | null, backupSize: number | null, cron: string | null, logStreamData?: Awaited<ReturnType<typeof logStreamAction>>) => {
         const rawConfig = database.deletedAt ? null : database.config;
         const config =
             rawConfig == null
@@ -69,6 +71,7 @@ export async function handleDatabases(body: Body, agent: Agent, lastContact: Dat
             data: {
                 backup: {action: physicalUnsupported ? false : backupAction, cron: physicalUnsupported ? null : cron, engine: database.backupEngine},
                 restore: {action: restoreAction, file: UrlBackup, metaFile: urlMeta, size: backupSize},
+                ...(logStreamData && {logStream: logStreamData}),
             },
             config,
         };
@@ -258,6 +261,11 @@ export async function handleDatabases(body: Body, agent: Agent, lastContact: Dat
                 }
             }
 
+            if (agentSupportsLogStream(body.version)) {
+                await syncLogStream(databaseUpdated, db.logStream, db.pitr);
+            }
+            const logStreamData = await logStreamAction(databaseUpdated, body.version, db.pitr);
+
             const restore = await prepareRestoration(databaseUpdated.id, agent, body.version, agentKey);
             if (restore) {
                 restoreAction = true
@@ -272,7 +280,7 @@ export async function handleDatabases(body: Body, agent: Agent, lastContact: Dat
             } as DatabaseWith;
             const resolvedCron = resolveBackupCron(databaseWithProject);
             const storages = await getDatabaseStorageChannels(databaseUpdated.id)
-            const entry = formatDatabase(databaseWithProject, backupAction, restoreAction, urlBackup, storages, urlMeta, backupSize, methodConflict ? null : resolvedCron);
+            const entry = formatDatabase(databaseWithProject, backupAction, restoreAction, urlBackup, storages, urlMeta, backupSize, methodConflict ? null : resolvedCron, logStreamData);
             if (enginePayload) Object.assign(entry.data.restore, enginePayload);
             applyStorageEncryption(entry, body.version, agentKey, agent.id);
             applyConfigEncryption(entry, body.version, keyring, agentKey, agent.id);
