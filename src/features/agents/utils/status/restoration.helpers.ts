@@ -223,9 +223,8 @@ export async function prepareRestoration(
         if (!selection) return fail("The archived logs needed for this point in time restore are no longer available.");
         await dbClient
             .update(drizzleDb.schemas.restoration)
-            .set(withUpdatedAt({logEndPosition: selection.endPosition.toString()}))
+            .set(withUpdatedAt({logEndPosition: selection.endPosition.toString(), status: "ongoing"}))
             .where(eq(drizzleDb.schemas.restoration.id, restoration.id));
-        await setStatus("ongoing");
         const logs = {
             restorationId: restoration.id,
             count: selection.archives.length,
@@ -299,13 +298,21 @@ export async function prepareRestoration(
     return {file, metaFile, size: restoration.backupStorage.size, enginePayload: key.keyCiphertext ? {keyCiphertext: key.keyCiphertext} : null};
 }
 
+export type LogArchiveFile = {
+    url: string;
+    size: number | null;
+    keyCiphertext?: string;
+    startPosition: string;
+    endPosition: string;
+};
+
 export async function buildLogArchivePage(
     restoration: typeof drizzleDb.schemas.restoration.$inferSelect & {backupStorage: BackupStorage | null},
     agent: Agent,
     agentKey: Buffer | null,
     offset: number,
     limit: number,
-): Promise<{files: Record<string, unknown>[]} | {error: string}> {
+): Promise<{files: LogArchiveFile[]} | {error: string}> {
     await dbClient
         .update(drizzleDb.schemas.restoration)
         .set(withUpdatedAt({}))
@@ -316,16 +323,13 @@ export async function buildLogArchivePage(
     if (!selection) return {error: "The archived logs of this restoration are no longer available"};
     const page = selection.archives.slice(offset, offset + limit);
     if (page.length === 0) return {files: []};
+    const usableCopies = new Map(selection.copyRows
+        .filter((copy) => copy.storageChannelId === channelId && copy.status === "success" && copy.presence !== "missing" && copy.deletedAt === null)
+        .map((copy) => [copy.logArchiveId, copy]));
     const agentVersion = agent.version ?? undefined;
-    const files: Record<string, unknown>[] = [];
+    const files: LogArchiveFile[] = [];
     for (const archive of page) {
-        const copy = selection.copyRows.find((candidate) =>
-            candidate.logArchiveId === archive.id
-            && candidate.storageChannelId === channelId
-            && candidate.status === "success"
-            && candidate.presence !== "missing"
-            && candidate.deletedAt === null
-            && candidate.path);
+        const copy = usableCopies.get(archive.id);
         if (!copy?.path) return {error: "An archived log file is missing on this storage"};
         const signed = await dispatchStorage({
             action: "get",

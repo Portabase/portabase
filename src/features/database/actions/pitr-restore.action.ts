@@ -9,6 +9,9 @@ import {Restoration} from "@/db/schema/07_database";
 import {assertCanOperateDatabase} from "@/features/database/utils/database-acl";
 import {nearestRestorable, restorableStretches, selectForTarget} from "@/features/database/utils/log-window";
 import {basesOnChannel, loadLogWindow} from "@/features/database/services/log-archive.service";
+import {logger} from "@/lib/logger";
+
+const log = logger.child({module: "actions/pitr-restore"});
 
 const refusal = (message: string) => ({
     success: false as const,
@@ -32,13 +35,13 @@ export const createPointInTimeRestorationAction = userAction
         }
         try {
             const targetAt = parsedInput.targetAt === null ? null : new Date(parsedInput.targetAt);
-            const window = await loadLogWindow(parsedInput.databaseId);
-            const bases = basesOnChannel(window, parsedInput.storageChannelId);
-            const selection = selectForTarget(bases, window.archives, window.copies, parsedInput.storageChannelId, targetAt);
+            const logWindow = await loadLogWindow(parsedInput.databaseId);
+            const bases = basesOnChannel(logWindow, parsedInput.storageChannelId);
+            const selection = selectForTarget(bases, logWindow.archives, logWindow.copies, parsedInput.storageChannelId, targetAt);
             if (!selection) {
                 if (targetAt === null) return refusal("No point in time can be restored from this storage.");
                 const nearest = nearestRestorable(
-                    restorableStretches(bases, window.archives, window.copies, parsedInput.storageChannelId),
+                    restorableStretches(bases, logWindow.archives, logWindow.copies, parsedInput.storageChannelId),
                     targetAt,
                 );
                 const alternatives = [nearest.before && `latest before: ${nearest.before.toISOString()}`, nearest.after && `earliest after: ${nearest.after.toISOString()}`]
@@ -76,12 +79,12 @@ export const createPointInTimeRestorationAction = userAction
                 },
             };
         } catch (error) {
+            log.error({error, databaseId: parsedInput.databaseId}, "Failed to create a point-in-time restoration");
             return {
                 success: false,
                 actionError: {
                     message: "Failed to create restoration.",
                     status: 500,
-                    cause: error instanceof Error ? error.message : "Unknown error",
                     messageParams: {message: "Error creating the restoration"},
                 },
             };

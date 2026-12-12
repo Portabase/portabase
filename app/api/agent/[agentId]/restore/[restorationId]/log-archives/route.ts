@@ -39,7 +39,10 @@ export const GET = withAgentCheck(async (
             return NextResponse.json({error: "Restoration not found"}, {status: 404});
         }
         const page = await buildLogArchivePage(restoration, agent, await getAgentKey(agent).catch(() => null), offset, limit);
-        if ("error" in page) return NextResponse.json({error: page.error}, {status: 409});
+        if ("error" in page) {
+            log.warn({restorationId: restoration.id, reason: page.error}, "Refused a log archive page");
+            return NextResponse.json({error: page.error}, {status: 409});
+        }
         return NextResponse.json(page, {status: 200});
     } catch (error) {
         log.error({error}, "Error in GET log archives page");

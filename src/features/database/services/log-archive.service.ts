@@ -272,15 +272,15 @@ export async function loadLogWindow(databaseId: string, scope?: WindowScope) {
 
 export type LogWindow = Awaited<ReturnType<typeof loadLogWindow>>;
 
-export const basesOnChannel = (window: LogWindow, channelId: string) =>
-    window.bases.filter((base) => missingLinkOnChannel(window.chain.nodes, window.chain.storages, base.backupId, channelId) === null);
+export const basesOnChannel = (logWindow: LogWindow, channelId: string) =>
+    logWindow.bases.filter((base) => missingLinkOnChannel(logWindow.chain.nodes, logWindow.chain.storages, base.backupId, channelId) === null);
 
 export async function channelStretches(databaseId: string) {
-    const window = await loadLogWindow(databaseId);
+    const logWindow = await loadLogWindow(databaseId);
     const channels = await getDatabaseStorageChannels(databaseId);
     return new Map(channels.map((channel) => [
         channel.id,
-        restorableStretches(basesOnChannel(window, channel.id), window.archives, window.copies, channel.id),
+        restorableStretches(basesOnChannel(logWindow, channel.id), logWindow.archives, logWindow.copies, channel.id),
     ]));
 }
 
@@ -321,13 +321,13 @@ export async function selectionForRestoration(
     channelId: string,
 ) {
     if (!restoration.databaseId) return null;
-    const window = await loadLogWindow(restoration.databaseId, {backupId: restoration.backupId, logEndPosition: restoration.logEndPosition});
-    const bases = basesOnChannel(window, channelId).filter((base) => base.backupId === restoration.backupId);
-    const selection = selectForTarget(bases, window.archives, window.copies, channelId, restoration.logTargetAt);
+    const logWindow = await loadLogWindow(restoration.databaseId, {backupId: restoration.backupId, logEndPosition: restoration.logEndPosition});
+    const bases = basesOnChannel(logWindow, channelId).filter((base) => base.backupId === restoration.backupId);
+    const selection = selectForTarget(bases, logWindow.archives, logWindow.copies, channelId, restoration.logTargetAt);
     if (!selection) return selection;
-    if (restoration.logEndPosition === null) return {...selection, copyRows: window.copyRows};
+    if (restoration.logEndPosition === null) return {...selection, copyRows: logWindow.copyRows};
     const endCap = BigInt(restoration.logEndPosition);
-    return {...selection, copyRows: window.copyRows, archives: selection.archives.filter((archive) => archive.endPosition <= endCap)};
+    return {...selection, copyRows: logWindow.copyRows, archives: selection.archives.filter((archive) => archive.endPosition <= endCap)};
 }
 
 export async function restoreEncryptionRequired(databaseId: string) {
