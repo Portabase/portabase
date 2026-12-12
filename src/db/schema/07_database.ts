@@ -11,6 +11,7 @@ import {AlertPolicy, alertPolicy} from "@/db/schema/10_alert-policy";
 import {StoragePolicy, storagePolicy} from "@/db/schema/13_storage-policy";
 import {BackupStorageWith, backupStorage} from "@/db/schema/14_storage-backup";
 import {JobLog, jobLog} from "@/db/schema/17_job-log";
+import {logArchive, logStream} from "@/db/schema/19_log-archive";
 
 export const database = pgTable("databases", {
     id: uuid("id").primaryKey().defaultRandom(),
@@ -127,6 +128,8 @@ export const databaseRelations = relations(database, ({one, many}) => ({
     restorations: many(restoration),
     alertPolicies: many(alertPolicy),
     storagePolicies: many(storagePolicy),
+    logStream: one(logStream),
+    logArchives: many(logArchive),
 }));
 
 export const backupRelations = relations(backup, ({one, many}) => ({
