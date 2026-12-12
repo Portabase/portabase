@@ -9,7 +9,7 @@ import { PasswordInput } from "@/components/ui/password-input";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { agentSupportsPhysical, MIN_PHYSICAL_AGENT_VERSION } from "@/features/agents/utils/version";
+import { agentSupportsLogStream, agentSupportsPhysical, MIN_LOG_STREAM_AGENT_VERSION, MIN_PHYSICAL_AGENT_VERSION } from "@/features/agents/utils/version";
 import { Button } from "@/components/ui/button";
 import { X } from "lucide-react";
 
@@ -34,7 +34,11 @@ export const DatabaseConfigFields = ({ dbms, form, editing, agentVersion }: Prop
                 {fieldDef.widget === "password" ? (
                   <PasswordInput {...field} value={field.value ?? ""} placeholder={fieldDef.placeholder} />
                 ) : fieldDef.widget === "switch" ? (
-                  <Switch checked={!!field.value} onCheckedChange={field.onChange} />
+                  <Switch
+                    checked={!!field.value}
+                    onCheckedChange={field.onChange}
+                    disabled={!!fieldDef.needsLogStreamAgent && !field.value && !agentSupportsLogStream(agentVersion)}
+                  />
                 ) : fieldDef.widget === "select" ? (
                   <div className="flex items-center gap-2">
                     <Select value={field.value ?? ""} onValueChange={field.onChange} disabled={!!editing && !!fieldDef.lockedOnEdit}>
@@ -93,6 +97,9 @@ export const DatabaseConfigFields = ({ dbms, form, editing, agentVersion }: Prop
                     </>
                   ) : null}
                 </FormDescription>
+              ) : null}
+              {fieldDef.needsLogStreamAgent && !field.value && !agentSupportsLogStream(agentVersion) ? (
+                <FormDescription>needs agent {MIN_LOG_STREAM_AGENT_VERSION} or later</FormDescription>
               ) : null}
               <FormMessage />
             </FormItem>

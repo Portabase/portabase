@@ -52,10 +52,24 @@ const ChainOptions = {
   ),
 };
 
+const PitrOptions = {
+  pitr: z.boolean().optional(),
+  log_ship_seconds: z.preprocess(
+    blankToUndefined,
+    z.coerce.number().int("Must be a whole number").min(10, "Must be between 10 and 3600").max(3600, "Must be between 10 and 3600").optional(),
+  ),
+};
+
 export const PostgresqlClusterConfigSchema = z.object({
   host, port, username, password: z.string().optional(),
   database: z.string().optional().default("postgres"),
-  options: PostgresOptionsBase.extend(ChainOptions).optional(),
+  options: PostgresOptionsBase.extend(ChainOptions).extend(PitrOptions)
+    .superRefine((options, ctx) => {
+      if (options.pitr && options.method !== "physical") {
+        ctx.addIssue({ code: "custom", path: ["pitr"], message: "Point-in-time recovery needs the physical method" });
+      }
+    })
+    .optional(),
 });
 export const MysqlConfigSchema = z.object({
   host, port, username, password, database: databaseName,
@@ -183,6 +197,7 @@ export type FieldDef = {
   description?: string;
   docsHref?: string;
   lockedOnEdit?: boolean;
+  needsLogStreamAgent?: boolean;
   visibleWhen?: (values: { config?: { options?: Record<string, unknown> } }) => boolean;
 };
 
@@ -254,6 +269,20 @@ const FULL_EVERY_DAYS: FieldDef = {
   visibleWhen: physicalOnly,
   description: "A new full backup starts the next chain once the current one is this many days old. Defaults to 7.",
 };
+const pitrOn: FieldDef["visibleWhen"] = (values) =>
+  values.config?.options?.method === "physical" && values.config?.options?.pitr === true;
+const PITR: FieldDef = {
+  ...f("options.pitr", "Point-in-time recovery", "switch"),
+  visibleWhen: physicalOnly,
+  needsLogStreamAgent: true,
+  description:
+    "Archives the WAL continuously so the cluster can be restored to any moment. Needs max_slot_wal_keep_size set and GRANT EXECUTE ON FUNCTION pg_switch_wal() to the role.",
+  docsHref: "https://portabase.io/docs/agent/db/postgresql#point-in-time-recovery",
+};
+const LOG_SHIP_SECONDS: FieldDef = {
+  ...f("options.log_ship_seconds", "Ship WAL every N seconds", "number", "60"),
+  visibleWhen: pitrOn,
+};
 const BACKUP_FORMAT: FieldDef = {
   ...f("options.backup_format", "Backup format", "select", undefined, [
     { value: "dacpac", label: "dacpac (agent default)" },
@@ -295,6 +324,8 @@ export const databaseFieldDefs: Record<EDbmsSchema, FieldDef[]> = {
       docsHref: "https://portabase.io/docs/agent/db/postgresql#physical-incremental-backups",
     },
     FULL_EVERY_DAYS,
+    PITR,
+    LOG_SHIP_SECONDS,
     { ...f("database", "Database", "text", "defaults to postgres"), visibleWhen: notPhysical },
     { ...KEEP_OWNERSHIP, visibleWhen: notPhysical },
     { ...CLEAN_MODE, visibleWhen: notPhysical },

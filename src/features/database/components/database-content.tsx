@@ -31,6 +31,8 @@ import {agentSupportsPhysical, MIN_PHYSICAL_AGENT_VERSION} from "@/features/agen
 import {EncryptionToggleButton} from "@/features/database/components/encryption-switch";
 import {DownloadBackupKeyButton} from "@/features/database/components/download-backup-key-button";
 import type {EncryptionLevel} from "@/features/database/utils/policy-resolution";
+import {PitrCard} from "@/features/database/components/pitr-card";
+import type {PitrStatus} from "@/features/database/services/log-archive.service";
 
 export type DatabaseContentProps = {
     isAlreadyRestore: boolean;
@@ -44,6 +46,7 @@ export type DatabaseContentProps = {
     activeOrganizationStorageChannels: any[];
     databaseHealthLogs: HealthcheckLog[]
     encryptionEnforcedBy: EncryptionLevel | null;
+    pitr: PitrStatus | null;
 };
 
 export const DatabaseContent = (props: DatabaseContentProps) => {
@@ -226,6 +229,7 @@ export const DatabaseContent = (props: DatabaseContentProps) => {
                     availableBackups={stats.availableBackups}
                     totalBackups={stats.totalBackups}
                 />
+                {props.pitr && <PitrCard databaseId={database.id} status={props.pitr} canRestore={!isMember}/>}
                 <LogsModal/>
                 <DatabaseBackupActionsModal dbms={database.dbms}/>
                 <DatabaseTabs

@@ -1,5 +1,5 @@
 import "server-only";
-import {and, eq, gt, isNull, lte, sql} from "drizzle-orm";
+import {and, eq, gt, inArray, isNull, lte, sql} from "drizzle-orm";
 import {z} from "zod";
 import {db} from "@/db";
 import * as drizzleDb from "@/db";
@@ -9,6 +9,7 @@ import {uploadEncryptionKey} from "@/utils/status-crypto";
 import {
     decideBatch,
     restorableStretches,
+    restorableUntil,
     selectForTarget,
     type LogArchiveCopy,
     type LogArchiveNode,
@@ -263,6 +264,38 @@ export async function channelStretches(databaseId: string) {
         restorableStretches(basesOnChannel(window, channel.id), window.archives, window.copies, channel.id),
     ]));
 }
+
+export async function loadPitrStatus(databaseId: string) {
+    const [stream] = await db.select().from(drizzleDb.schemas.logStream).where(eq(drizzleDb.schemas.logStream.databaseId, databaseId));
+    if (!stream) return null;
+    const stretchesByChannel = await channelStretches(databaseId);
+    const channelRows = stretchesByChannel.size === 0
+        ? []
+        : await db
+            .select({id: drizzleDb.schemas.storageChannel.id, name: drizzleDb.schemas.storageChannel.name})
+            .from(drizzleDb.schemas.storageChannel)
+            .where(inArray(drizzleDb.schemas.storageChannel.id, [...stretchesByChannel.keys()]));
+    const channels = channelRows.map((channelRow) => {
+        const stretches = stretchesByChannel.get(channelRow.id) ?? [];
+        return {
+            id: channelRow.id,
+            name: channelRow.name,
+            stretches: stretches.map((stretch) => ({from: stretch.from.toISOString(), to: stretch.to.toISOString()})),
+            restorableUntil: restorableUntil(stretches)?.toISOString() ?? null,
+        };
+    });
+    return {
+        state: stream.state,
+        since: (stream.updatedAt ?? stream.createdAt)?.toISOString() ?? null,
+        lastShippedAt: stream.lastShippedAt?.toISOString() ?? null,
+        lastError: stream.lastError,
+        lastErrorAt: stream.lastErrorAt?.toISOString() ?? null,
+        gap: stream.gap,
+        channels,
+    };
+}
+
+export type PitrStatus = NonNullable<Awaited<ReturnType<typeof loadPitrStatus>>>;
 
 export async function selectionForRestoration(
     restoration: { databaseId: string | null; backupId: string; logTargetAt: Date | null; logEndPosition: string | null },

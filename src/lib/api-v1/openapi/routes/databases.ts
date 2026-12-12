@@ -198,6 +198,12 @@ export function registerDatabaseRoutes(registry: OpenAPIRegistry) {
                 lastContact: datetimeNullable,
                 latestBackup: BackupSchema.nullable(),
                 latestRestoration: RestorationSchema.nullable(),
+                restorableUntil: z
+                  .string()
+                  .datetime()
+                  .nullable()
+                  .optional()
+                  .describe("Latest moment a point-in-time restore can reach. Only present on sources with point-in-time recovery enabled."),
               }),
             }),
           },
