@@ -1,4 +1,4 @@
-import {pgTable, text, boolean, timestamp, uuid, integer, pgEnum, bigint, index, check, jsonb, type AnyPgColumn} from "drizzle-orm/pg-core";
+import {pgTable, text, boolean, timestamp, uuid, integer, pgEnum, bigint, index, check, jsonb, numeric, type AnyPgColumn} from "drizzle-orm/pg-core";
 import {Agent, agent, AgentWith} from "./08_agent";
 import {Project, project} from "./06_project";
 import type {Organization} from "./03_organization";
@@ -73,6 +73,10 @@ export const backupManifest = pgTable("backup_manifests", {
         .primaryKey()
         .references(() => backup.id, {onDelete: "cascade"}),
     manifest: text("manifest").notNull(),
+    lineage: text("lineage"),
+    startPosition: numeric("start_position", {precision: 39, scale: 0}),
+    endPosition: numeric("end_position", {precision: 39, scale: 0}),
+    consistentAt: timestamp("consistent_at", {withTimezone: true}),
 });
 
 export const retentionPolicyType = pgEnum("retention_policy_type", ["count", "days", "gfs"]);
@@ -105,6 +109,9 @@ export const restoration = pgTable("restorations", {
         .notNull()
         .references(() => backup.id, {onDelete: "cascade"}),
     databaseId: uuid("database_id").references(() => database.id, {onDelete: "cascade"}),
+    logReplay: boolean("log_replay").notNull().default(false),
+    logTargetAt: timestamp("log_target_at", {withTimezone: true}),
+    logEndPosition: numeric("log_end_position", {precision: 39, scale: 0}),
     ...timestamps
 
 });
