@@ -1,4 +1,5 @@
 import {NextResponse} from "next/server";
+import {z} from "zod";
 import {and, eq, isNull} from "drizzle-orm";
 import * as drizzleDb from "@/db";
 import {db as dbClient, db} from "@/db";
@@ -29,7 +30,15 @@ export type BodyPatch = {
     durationMs: number
     parentBackupId?: string | null
     manifest?: string
+    logBase?: { lineage: string, startPosition: string, endPosition: string, consistentAt: string }
 }
+
+const logBaseSchema = z.object({
+    lineage: z.string().min(1).max(256),
+    startPosition: z.string().regex(/^\d{1,39}$/),
+    endPosition: z.string().regex(/^\d{1,39}$/),
+    consistentAt: z.iso.datetime(),
+});
 
 export const POST = withAgentCheck(async (request: Request, {params, agent}: {
     params: Promise<{ agentId: string }>,
@@ -163,6 +172,7 @@ export const PATCH = withAgentCheck(async (request: Request, {params, agent}: {
         let rejection: string | null = null;
         let physicalFields: {parentBackupId: string | null} | null = null;
         let acceptedManifest: string | null = null;
+        let acceptedLogBase: z.infer<typeof logBaseSchema> | null = null;
 
         if (database.backupEngine === "physical") {
             if (status === "success") {
@@ -184,6 +194,8 @@ export const PATCH = withAgentCheck(async (request: Request, {params, agent}: {
                 if (rejection === null) {
                     physicalFields = {parentBackupId: reportedParentId};
                     acceptedManifest = body.manifest ?? null;
+                    const parsedLogBase = logBaseSchema.safeParse(body.logBase);
+                    if (parsedLogBase.success) acceptedLogBase = parsedLogBase.data;
                 }
             }
             if (rejection !== null) finalStatus = "failed";
@@ -206,6 +218,17 @@ export const PATCH = withAgentCheck(async (request: Request, {params, agent}: {
                 .insert(drizzleDb.schemas.backupManifest)
                 .values({backupId: backup.id, manifest: acceptedManifest})
                 .onConflictDoUpdate({target: drizzleDb.schemas.backupManifest.backupId, set: {manifest: acceptedManifest}});
+            if (acceptedLogBase !== null) {
+                await dbClient
+                    .update(drizzleDb.schemas.backupManifest)
+                    .set({
+                        lineage: acceptedLogBase.lineage,
+                        startPosition: acceptedLogBase.startPosition,
+                        endPosition: acceptedLogBase.endPosition,
+                        consistentAt: new Date(acceptedLogBase.consistentAt),
+                    })
+                    .where(eq(drizzleDb.schemas.backupManifest.backupId, backup.id));
+            }
         }
 
         if (rejection !== null || backup.deletedAt !== null) {
