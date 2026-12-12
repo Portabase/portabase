@@ -94,11 +94,12 @@ export async function POST(request: Request) {
                     ),
                     with: {backup: true},
                 });
+                const logCopy = storage ? null : await liveLogCopy(backupStorageId, database.id);
+                const matched = storage
+                    ? {databaseId: storage.backup?.databaseId, path: storage.path}
+                    : logCopy && {databaseId: database.id, path: logCopy.path};
 
-                const matchedStorage = storage ?? await liveLogCopy(backupStorageId, database.id);
-                const matchedDatabaseId = storage ? storage.backup?.databaseId : matchedStorage ? database.id : undefined;
-
-                if (!matchedStorage || matchedDatabaseId !== database.id || (matchedStorage.path && matchedStorage.path !== filePath)) {
+                if (!matched || matched.databaseId !== database.id || (matched.path && matched.path !== filePath)) {
                     log.warn({backupStorageId, generatedId}, "No pending backup storage matches TUS hook");
                     return NextResponse.json({error: "Forbidden"}, {status: 403});
                 }
