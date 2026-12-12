@@ -14,7 +14,7 @@ const {logStream, backup, jobLog} = drizzleDb.schemas;
 
 type DatabaseRef = { id: string; config: Record<string, unknown> | null; methodConflict: string | null };
 export type StoredLogStream = typeof logStream.$inferSelect;
-export type LogStreamNotifier = (databaseId: string) => Promise<void>;
+export type LogStreamNotifier = (databaseId: string, reason: string) => Promise<void>;
 
 function isPitrOn(database: DatabaseRef, pitrFromAgent: boolean | undefined) {
     if (database.config == null) return pitrFromAgent === true;
@@ -23,8 +23,8 @@ function isPitrOn(database: DatabaseRef, pitrFromAgent: boolean | undefined) {
 }
 
 export async function loadLogStreams(agentId: string, agentVersion: string | undefined) {
+    if (!agentSupportsLogStream(agentVersion)) return null;
     const rows = new Map<string, StoredLogStream>();
-    if (!agentSupportsLogStream(agentVersion)) return rows;
     const found = await dbClient
         .select()
         .from(logStream)
@@ -33,12 +33,16 @@ export async function loadLogStreams(agentId: string, agentVersion: string | und
     return rows;
 }
 
-async function notifyBackupError(databaseId: string) {
+async function notifyBackupError(databaseId: string, reason: string) {
     const databaseWithPolicies = await dbClient.query.database.findFirst({
         where: eq(drizzleDb.schemas.database.id, databaseId),
         with: {alertPolicies: true, project: {with: {alertPolicies: true}}},
     });
-    if (databaseWithPolicies) await sendNotificationsBackupRestore(databaseWithPolicies as DatabaseWith, "error_backup");
+    if (databaseWithPolicies) {
+        await sendNotificationsBackupRestore(databaseWithPolicies as DatabaseWith, "error_backup", {
+            message: `Point-in-time recovery for ${databaseWithPolicies.name}: ${reason}`,
+        });
+    }
 }
 
 export async function syncLogStream(
@@ -71,7 +75,8 @@ export async function syncLogStream(
 
     if (stored && stored.state === report.state && !newGap && !errorChanged && !lineageStored) return stored;
 
-    if (newGap && report.gap) await requestGapBackup(database.id, report.gap);
+    if (newGap && report.gap) await requestBackup(database.id, `Backup requested after a WAL gap (${report.gap.from} to ${report.gap.to})`);
+    if (lineageChanged) await requestBackup(database.id, `Backup requested after a lineage change (${stored?.reportedLineage} to ${report.lineage})`);
 
     const changes = {
         state: report.state,
@@ -93,7 +98,7 @@ export async function syncLogStream(
                 : `WAL lineage changed (${stored?.reportedLineage} to ${report.lineage})`;
         log.warn({name: "syncLogStream", databaseId: database.id}, reason);
         try {
-            await notify(database.id);
+            await notify(database.id, reason);
         } catch (error) {
             log.error({error, name: "syncLogStream"}, "Failed to send the log stream notification");
         }
@@ -101,7 +106,7 @@ export async function syncLogStream(
     return saved;
 }
 
-async function requestGapBackup(databaseId: string, gap: { from: string; to: string }) {
+async function requestBackup(databaseId: string, message: string) {
     const active = await dbClient.query.backup.findFirst({
         where: and(eq(backup.databaseId, databaseId), inArray(backup.status, ["waiting", "ongoing"])),
         columns: {id: true},
@@ -118,7 +123,7 @@ async function requestGapBackup(databaseId: string, gap: { from: string; to: str
         loggedAt: new Date(),
         entryType: "log",
         level: "info",
-        message: `Backup requested after a WAL gap (${gap.from} to ${gap.to})`,
+        message,
         command: null,
         output: null,
         exitCode: null,
