@@ -28,6 +28,7 @@ async function deleteArchives(archiveIds: string[], guard: SQL | undefined) {
       .select({ id: logArchive.id })
       .from(logArchive)
       .where(and(inArray(logArchive.id, archiveIds), guard))
+      .orderBy(asc(logArchive.id))
       .for("update");
     if (locked.length === 0) return { removed: 0, copies: [] };
     const lockedIds = locked.map((row) => row.id);
