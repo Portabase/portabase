@@ -6,6 +6,7 @@ import {withUpdatedAt} from "@/db/utils";
 import {logger} from "@/lib/logger";
 import {purgeRepo} from "@/lib/restic";
 import {purgeSyncReplica} from "@/lib/sync";
+import {purgeLogArchives} from "@/lib/tasks/database/log-retention";
 import {deleteBackupService} from "@/lib/tasks/database/utils/backup-delete.service";
 import {assertCanDeleteDatabase, DatabaseNotFoundError} from "@/features/database/utils/database-acl";
 import {REPLICA_ENGINES} from "@/features/database/utils/backup-method";
@@ -87,6 +88,7 @@ async function purgeDatabaseBackups(databaseId: string): Promise<number> {
     });
     await purgeResticRepos(databaseId, database?.agentDatabaseId ?? null);
     await purgeSyncReplicas(databaseId, database?.agentDatabaseId ?? null);
+    await purgeLogArchives(databaseId);
 
     const backups = await db.query.backup.findMany({
         where: and(

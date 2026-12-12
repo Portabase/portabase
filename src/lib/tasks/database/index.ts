@@ -8,6 +8,7 @@ import * as drizzleDb from "@/db";
 import { logger } from "@/lib/logger";
 import { forgetOrphanSnapshots, pruneRepo } from "@/lib/restic";
 import { resolveRetentionPolicy } from "@/features/database/utils/policy-resolution";
+import { enforceLogRetention, hasLogArchives } from "@/lib/tasks/database/log-retention";
 import { recordSystemEvent } from "@/features/audit/system";
 
 const log = logger.child({ module: "tasks/database" });
@@ -27,8 +28,12 @@ export const retentionCleanTask = async () => {
     log.info(`Retention databases number: ${databases.length}`);
     for (const dbRow of databases) {
       const policy = resolveRetentionPolicy(dbRow as DatabaseWith);
-      if (!policy) continue;
-      await enforceRetention(dbRow.id, policy);
+      if (policy) await enforceRetention(dbRow.id, policy);
+      try {
+        if (await hasLogArchives(dbRow.id)) await enforceLogRetention(dbRow.id);
+      } catch (error) {
+        log.error({ name: "retentionCleanTask", databaseId: dbRow.id, error }, "Log retention failed");
+      }
     }
     await pruneResticRepos();
   } catch (e: any) {
