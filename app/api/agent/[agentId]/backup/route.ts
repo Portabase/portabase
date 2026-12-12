@@ -37,7 +37,7 @@ const logBaseSchema = z.object({
     lineage: z.string().min(1).max(256),
     startPosition: z.string().regex(/^\d{1,39}$/),
     endPosition: z.string().regex(/^\d{1,39}$/),
-    consistentAt: z.iso.datetime(),
+    consistentAt: z.iso.datetime({offset: true}),
 });
 
 export const POST = withAgentCheck(async (request: Request, {params, agent}: {
