@@ -1,0 +1,153 @@
+import "server-only";
+import {and, eq} from "drizzle-orm";
+import {z} from "zod";
+import {db} from "@/db";
+import * as drizzleDb from "@/db";
+import {withUpdatedAt} from "@/db/utils";
+import {isUUID} from "@/utils/text";
+import {uploadEncryptionKey} from "@/utils/status-crypto";
+import {decideBatch} from "@/features/database/utils/log-window";
+import {getDatabaseStorageChannels} from "@/features/agents/utils/status/storage-channels.helpers";
+
+const positionSchema = z.string().regex(/^\d{1,39}$/);
+
+export const declareBodySchema = z.object({
+    generatedId: z.string().min(1),
+    lineage: z.string().min(1).max(256),
+    startPosition: positionSchema,
+    endPosition: positionSchema,
+    coveredUntil: z.iso.datetime(),
+    lastCommitAt: z.iso.datetime().nullable(),
+    gap: z.boolean(),
+    meta: z.record(z.string(), z.unknown()).refine((meta) => Buffer.byteLength(JSON.stringify(meta)) <= 4096),
+}).refine((body) => BigInt(body.startPosition) < BigInt(body.endPosition));
+
+export const copyBodySchema = z.object({
+    generatedId: z.string().min(1),
+    copyId: z.string().min(1),
+    status: z.enum(["success", "failed"]),
+    path: z.string().min(1),
+    size: z.number().int().nonnegative(),
+    encryptionKey: z.string().optional(),
+});
+
+export const finishBodySchema = z.object({
+    generatedId: z.string().min(1),
+    status: z.enum(["success", "failed"]),
+});
+
+export type DeclareBody = z.infer<typeof declareBodySchema>;
+export type CopyBody = z.infer<typeof copyBodySchema>;
+type DatabaseRef = { id: string; agentDatabaseId: string | null };
+type Cursor = { position: string; lineage: string; coveredUntil?: string } | null;
+
+const {logStream, logArchive, logArchiveStorage} = drizzleDb.schemas;
+
+const cursorOf = (stream: typeof logStream.$inferSelect | undefined): Cursor =>
+    stream?.cursorPosition != null && stream.cursorLineage != null
+        ? {
+            position: stream.cursorPosition,
+            lineage: stream.cursorLineage,
+            ...(stream.cursorCoveredUntil && {coveredUntil: stream.cursorCoveredUntil.toISOString()}),
+        }
+        : null;
+
+export async function declareArchive(database: DatabaseRef, body: DeclareBody) {
+    const channels = await getDatabaseStorageChannels(database.id);
+    return db.transaction(async (tx) => {
+        const [stream] = await tx.select().from(logStream).where(eq(logStream.databaseId, database.id)).for("update");
+        if (!stream) return {kind: "notEnabled" as const};
+        const cursor = cursorOf(stream);
+        const decision = decideBatch(
+            cursor ? {position: BigInt(cursor.position), lineage: cursor.lineage} : null,
+            {lineage: body.lineage, startPosition: BigInt(body.startPosition), gap: body.gap},
+        );
+        if (!decision.accept) return {kind: "conflict" as const, cursor};
+        const [archive] = await tx.insert(logArchive).values({
+            databaseId: database.id,
+            lineage: body.lineage,
+            startPosition: body.startPosition,
+            endPosition: body.endPosition,
+            coveredUntil: new Date(body.coveredUntil),
+            lastCommitAt: body.lastCommitAt ? new Date(body.lastCommitAt) : null,
+            gapBefore: decision.gap,
+            meta: body.meta,
+        }).returning();
+        const copies = channels.length === 0 ? [] : await tx.insert(logArchiveStorage)
+            .values(channels.map((channel) => ({logArchiveId: archive.id, storageChannelId: channel.id})))
+            .returning();
+        return {
+            kind: "declared" as const,
+            archiveId: archive.id,
+            copies: copies.map((copy) => ({storageChannelId: copy.storageChannelId, copyId: copy.id})),
+        };
+    });
+}
+
+async function findArchive(database: DatabaseRef, archiveId: string) {
+    if (!isUUID(archiveId)) return undefined;
+    return db.query.logArchive.findFirst({
+        where: and(eq(logArchive.id, archiveId), eq(logArchive.databaseId, database.id)),
+    });
+}
+
+export async function recordCopy(
+    database: DatabaseRef,
+    archiveId: string,
+    body: CopyBody,
+    agent: { id: string; keyGeneration: number },
+): Promise<"ok" | "not_found" | "conflict"> {
+    const archive = await findArchive(database, archiveId);
+    if (!archive || !isUUID(body.copyId)) return "not_found";
+    const copyScope = and(eq(logArchiveStorage.id, body.copyId), eq(logArchiveStorage.logArchiveId, archive.id));
+    const [updated] = await db.update(logArchiveStorage)
+        .set(withUpdatedAt({
+            status: body.status,
+            path: body.path,
+            size: body.size,
+            encryptionKey: uploadEncryptionKey(body.path, body.encryptionKey, body.generatedId, agent),
+        }))
+        .where(and(copyScope, eq(logArchiveStorage.status, "pending")))
+        .returning();
+    if (updated) return "ok";
+    const current = await db.query.logArchiveStorage.findFirst({where: copyScope});
+    if (!current) return "not_found";
+    return current.status === body.status ? "ok" : "conflict";
+}
+
+export async function finishArchive(database: DatabaseRef, archiveId: string, status: "success" | "failed") {
+    const archive = await findArchive(database, archiveId);
+    if (!archive) return null;
+    return db.transaction(async (tx) => {
+        const [stream] = await tx.select().from(logStream).where(eq(logStream.databaseId, database.id)).for("update");
+        const [current] = await tx.select().from(logArchive).where(eq(logArchive.id, archive.id)).for("update");
+        if (current.status !== "pending") {
+            return {accepted: current.status === "success", cursor: cursorOf(stream)};
+        }
+        const copies = await tx.select().from(logArchiveStorage).where(eq(logArchiveStorage.logArchiveId, archive.id));
+        const accepted = status === "success" && copies.some((copy) => copy.status === "success");
+        await tx.update(logArchive)
+            .set(withUpdatedAt({status: accepted ? "success" : "failed", size: copies.find((copy) => copy.status === "success")?.size ?? null}))
+            .where(eq(logArchive.id, archive.id));
+        if (!accepted) return {accepted: false, cursor: cursorOf(stream)};
+        const [updatedStream] = await tx.update(logStream)
+            .set(withUpdatedAt({
+                cursorPosition: archive.endPosition,
+                cursorLineage: archive.lineage,
+                cursorCoveredUntil: archive.coveredUntil,
+                lastShippedAt: new Date(),
+            }))
+            .where(eq(logStream.databaseId, database.id))
+            .returning();
+        return {accepted: true, cursor: cursorOf(updatedStream)};
+    });
+}
+
+export async function liveLogCopy(copyId: string, databaseId: string) {
+    if (!isUUID(copyId)) return null;
+    const [row] = await db.select({copy: logArchiveStorage})
+        .from(logArchiveStorage)
+        .innerJoin(logArchive, eq(logArchive.id, logArchiveStorage.logArchiveId))
+        .where(and(eq(logArchiveStorage.id, copyId), eq(logArchive.databaseId, databaseId)));
+    return row?.copy ?? null;
+}
