@@ -1,5 +1,5 @@
 import "server-only";
-import {and, eq, gt, inArray, isNull, lte, sql} from "drizzle-orm";
+import {and, desc, eq, gt, inArray, isNull, lte, sql} from "drizzle-orm";
 import {z} from "zod";
 import {db} from "@/db";
 import * as drizzleDb from "@/db";
@@ -32,6 +32,13 @@ export const declareBodySchema = z.object({
     gap: z.boolean(),
     meta: z.record(z.string(), z.unknown()).refine((meta) => Buffer.byteLength(JSON.stringify(meta)) <= 4096),
 }).refine((body) => BigInt(body.startPosition) < BigInt(body.endPosition));
+
+export const logBaseSchema = z.object({
+    lineage: z.string().min(1).max(256),
+    startPosition: positionSchema,
+    endPosition: positionSchema,
+    consistentAt: z.iso.datetime({offset: true}),
+}).refine((logBase) => BigInt(logBase.startPosition) < BigInt(logBase.endPosition));
 
 export const copyBodySchema = z.object({
     generatedId: z.string().min(1),
@@ -82,15 +89,7 @@ export async function declareArchive(database: DatabaseRef, body: DeclareBody) {
             eq(logArchive.startPosition, body.startPosition),
             eq(logArchive.endPosition, body.endPosition),
         ));
-        if (pending) {
-            const existingCopies = await tx.select().from(logArchiveStorage).where(eq(logArchiveStorage.logArchiveId, pending.id));
-            return {
-                kind: "declared" as const,
-                archiveId: pending.id,
-                copies: existingCopies.map((copy) => ({storageChannelId: copy.storageChannelId, copyId: copy.id})),
-            };
-        }
-        const [archive] = await tx.insert(logArchive).values({
+        const [archive] = pending ? [pending] : await tx.insert(logArchive).values({
             databaseId: database.id,
             lineage: body.lineage,
             startPosition: body.startPosition,
@@ -100,21 +99,16 @@ export async function declareArchive(database: DatabaseRef, body: DeclareBody) {
             gapBefore: decision.gap,
             meta: body.meta,
         }).returning();
-        const copies = channels.length === 0 ? [] : await tx.insert(logArchiveStorage)
-            .values(channels.map((channel) => ({logArchiveId: archive.id, storageChannelId: channel.id})))
+        const existingCopies = pending ? await tx.select().from(logArchiveStorage).where(eq(logArchiveStorage.logArchiveId, pending.id)) : [];
+        const missingChannels = channels.filter((channel) => !existingCopies.some((copy) => copy.storageChannelId === channel.id));
+        const addedCopies = missingChannels.length === 0 ? [] : await tx.insert(logArchiveStorage)
+            .values(missingChannels.map((channel) => ({logArchiveId: archive.id, storageChannelId: channel.id})))
             .returning();
         return {
             kind: "declared" as const,
             archiveId: archive.id,
-            copies: copies.map((copy) => ({storageChannelId: copy.storageChannelId, copyId: copy.id})),
+            copies: [...existingCopies, ...addedCopies].map((copy) => ({storageChannelId: copy.storageChannelId, copyId: copy.id})),
         };
-    });
-}
-
-async function findArchive(database: DatabaseRef, archiveId: string) {
-    if (!isUUID(archiveId)) return undefined;
-    return db.query.logArchive.findFirst({
-        where: and(eq(logArchive.id, archiveId), eq(logArchive.databaseId, database.id)),
     });
 }
 
@@ -124,44 +118,70 @@ export async function recordCopy(
     body: CopyBody,
     agent: { id: string; keyGeneration: number },
 ): Promise<"ok" | "not_found" | "conflict"> {
-    const archive = await findArchive(database, archiveId);
-    if (!archive || !isUUID(body.copyId)) return "not_found";
-    const copyScope = and(eq(logArchiveStorage.id, body.copyId), eq(logArchiveStorage.logArchiveId, archive.id));
-    const [updated] = await db.update(logArchiveStorage)
-        .set(withUpdatedAt({
-            status: body.status,
-            path: body.path,
-            size: body.size,
-            encryptionKey: uploadEncryptionKey(body.path, body.encryptionKey, body.generatedId, agent),
-        }))
-        .where(and(copyScope, eq(logArchiveStorage.status, "pending")))
-        .returning();
-    if (updated) return "ok";
-    const current = await db.query.logArchiveStorage.findFirst({where: copyScope});
-    if (!current) return "not_found";
-    return current.status === body.status ? "ok" : "conflict";
+    if (!isUUID(archiveId) || !isUUID(body.copyId)) return "not_found";
+    return db.transaction(async (tx) => {
+        const [archive] = await tx.select({status: logArchive.status}).from(logArchive)
+            .where(and(eq(logArchive.id, archiveId), eq(logArchive.databaseId, database.id)))
+            .for("share");
+        if (!archive) return "not_found";
+        if (archive.status !== "pending") return "conflict";
+        const copyScope = and(eq(logArchiveStorage.id, body.copyId), eq(logArchiveStorage.logArchiveId, archiveId));
+        const [updated] = await tx.update(logArchiveStorage)
+            .set(withUpdatedAt({
+                status: body.status,
+                path: body.path,
+                size: body.size,
+                encryptionKey: uploadEncryptionKey(body.path, body.encryptionKey, body.generatedId, agent),
+            }))
+            .where(and(copyScope, eq(logArchiveStorage.status, "pending")))
+            .returning();
+        if (updated) return "ok";
+        const [current] = await tx.select().from(logArchiveStorage).where(copyScope);
+        if (!current) return "not_found";
+        return current.status === body.status ? "ok" : "conflict";
+    });
+}
+
+type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+async function declaredAfterCursor(tx: Transaction, databaseId: string, cursor: NonNullable<Cursor>, createdAt: Date) {
+    const [cursorArchive] = await tx.select({createdAt: logArchive.createdAt}).from(logArchive).where(and(
+        eq(logArchive.databaseId, databaseId),
+        isNull(logArchive.deletedAt),
+        eq(logArchive.status, "success"),
+        eq(logArchive.lineage, cursor.lineage),
+        eq(logArchive.endPosition, cursor.position),
+    )).orderBy(desc(logArchive.createdAt)).limit(1);
+    return !cursorArchive || createdAt > cursorArchive.createdAt;
 }
 
 export async function finishArchive(database: DatabaseRef, archiveId: string, status: "success" | "failed") {
-    const archive = await findArchive(database, archiveId);
-    if (!archive) return null;
+    if (!isUUID(archiveId)) return null;
     return db.transaction(async (tx) => {
         const [stream] = await tx.select().from(logStream).where(eq(logStream.databaseId, database.id)).for("update");
-        const [current] = await tx.select().from(logArchive).where(eq(logArchive.id, archive.id)).for("update");
-        if (current.status !== "pending") {
-            return {accepted: current.status === "success", cursor: cursorOf(stream)};
+        const [archive] = await tx.select().from(logArchive)
+            .where(and(eq(logArchive.id, archiveId), eq(logArchive.databaseId, database.id)))
+            .for("update");
+        if (!archive) return null;
+        if (!stream) {
+            if (archive.status === "pending") {
+                await tx.update(logArchive).set(withUpdatedAt({status: "failed"})).where(eq(logArchive.id, archive.id));
+            }
+            return {kind: "notEnabled" as const};
         }
-        const copies = await tx.select().from(logArchiveStorage).where(eq(logArchiveStorage.logArchiveId, archive.id));
         const cursor = cursorOf(stream);
-        const follows = decideBatch(
+        if (archive.status !== "pending") return {kind: "finished" as const, accepted: archive.status === "success", cursor};
+        const copies = await tx.select().from(logArchiveStorage).where(eq(logArchiveStorage.logArchiveId, archive.id));
+        const decision = decideBatch(
             cursor ? {position: BigInt(cursor.position), lineage: cursor.lineage} : null,
             {lineage: archive.lineage, startPosition: BigInt(archive.startPosition), gap: archive.gapBefore},
-        ).accept;
+        );
+        const follows = decision.accept && (!decision.newLineage || cursor === null || await declaredAfterCursor(tx, database.id, cursor, archive.createdAt));
         const accepted = follows && status === "success" && copies.some((copy) => copy.status === "success");
         await tx.update(logArchive)
             .set(withUpdatedAt({status: accepted ? "success" : "failed", size: copies.find((copy) => copy.status === "success")?.size ?? null}))
             .where(eq(logArchive.id, archive.id));
-        if (!accepted) return {accepted: false, cursor: cursorOf(stream)};
+        if (!accepted) return {kind: "finished" as const, accepted: false, cursor};
         const [updatedStream] = await tx.update(logStream)
             .set(withUpdatedAt({
                 cursorPosition: archive.endPosition,
@@ -171,7 +191,7 @@ export async function finishArchive(database: DatabaseRef, archiveId: string, st
             }))
             .where(eq(logStream.databaseId, database.id))
             .returning();
-        return {accepted: true, cursor: cursorOf(updatedStream)};
+        return {kind: "finished" as const, accepted: true, cursor: cursorOf(updatedStream)};
     });
 }
 

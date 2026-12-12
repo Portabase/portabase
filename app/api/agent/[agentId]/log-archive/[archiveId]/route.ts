@@ -17,7 +17,10 @@ export const PATCH = withAgentCheck(async (
         const database = await getDatabaseOrThrow(parsed.data.generatedId, agent.id);
         const result = await finishArchive(database, (await params).archiveId, parsed.data.status);
         if (!result) return NextResponse.json({error: "Log archive not found"}, {status: 404});
-        return NextResponse.json(result, {status: 200});
+        if (result.kind === "notEnabled") {
+            return NextResponse.json({error: "PITR is not enabled for this source", cursor: null}, {status: 409});
+        }
+        return NextResponse.json({accepted: result.accepted, cursor: result.cursor}, {status: 200});
     } catch (error) {
         if (error instanceof Response) return error;
         log.error({error}, "Error in PATCH log archive");

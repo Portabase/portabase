@@ -5,9 +5,15 @@ import {declareArchive, declareBodySchema} from "@/features/database/services/lo
 
 const log = logger.child({module: "api/agent/log-archive"});
 
+const MAX_DECLARE_BYTES = 64 * 1024;
+
 export const POST = withAgentCheck(async (request: Request, {agent}: { agent: any }) => {
     try {
-        const parsed = declareBodySchema.safeParse(await request.json().catch(() => null));
+        const raw = await request.arrayBuffer();
+        if (raw.byteLength > MAX_DECLARE_BYTES) {
+            return NextResponse.json({error: "Log archive declaration too large"}, {status: 413});
+        }
+        const parsed = declareBodySchema.safeParse(await new Response(raw).json().catch(() => null));
         if (!parsed.success) {
             return NextResponse.json({error: "Invalid log archive declaration"}, {status: 400});
         }

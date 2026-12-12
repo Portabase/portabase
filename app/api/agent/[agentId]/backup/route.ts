@@ -13,6 +13,7 @@ import {logger} from "@/lib/logger";
 import {JobLogEntry} from "@/features/logs/types";
 import {fullBackupReason, parentOffer} from "@/features/database/services/physical-chain.service";
 import {deleteBackupStorageObject} from "@/lib/tasks/database/utils/backup-delete.service";
+import {logBaseSchema} from "@/features/database/services/log-archive.service";
 
 const log = logger.child({module: "api/agent/backup/route"});
 
@@ -32,13 +33,6 @@ export type BodyPatch = {
     manifest?: string
     logBase?: { lineage: string, startPosition: string, endPosition: string, consistentAt: string }
 }
-
-const logBaseSchema = z.object({
-    lineage: z.string().min(1).max(256),
-    startPosition: z.string().regex(/^\d{1,39}$/),
-    endPosition: z.string().regex(/^\d{1,39}$/),
-    consistentAt: z.iso.datetime({offset: true}),
-});
 
 export const POST = withAgentCheck(async (request: Request, {params, agent}: {
     params: Promise<{ agentId: string }>,
@@ -196,6 +190,7 @@ export const PATCH = withAgentCheck(async (request: Request, {params, agent}: {
                     acceptedManifest = body.manifest ?? null;
                     const parsedLogBase = logBaseSchema.safeParse(body.logBase);
                     if (parsedLogBase.success) acceptedLogBase = parsedLogBase.data;
+                    else if (body.logBase != null) log.warn({backupId: backup.id}, "Ignoring an invalid logBase on a physical backup");
                 }
             }
             if (rejection !== null) finalStatus = "failed";
