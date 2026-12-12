@@ -78,7 +78,7 @@ export async function handleDatabases(body: Body, agent: Agent, lastContact: Dat
 
     let storedLogStreams: Map<string, StoredLogStream> | null = null;
     try {
-        storedLogStreams = await loadLogStreams(agent.id, body.version);
+        storedLogStreams = await loadLogStreams(agent.id, body.version, body.databases);
     } catch (error) {
         log.error({error, name: "handleDatabases"}, "Failed to load log streams; log stream actions withheld");
     }

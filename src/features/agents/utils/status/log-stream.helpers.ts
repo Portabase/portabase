@@ -1,9 +1,9 @@
 import {and, eq, inArray, sql} from "drizzle-orm";
 import * as drizzleDb from "@/db";
-import {db as dbClient} from "@/db";
+import {db as dbClient, type Transaction} from "@/db";
 import {withUpdatedAt} from "@/db/utils";
 import {logger} from "@/lib/logger";
-import type {PingLogStream} from "@/features/agents/types";
+import type {databaseAgent, PingLogStream} from "@/features/agents/types";
 import type {DatabaseWith} from "@/db/schema/07_database";
 import {agentSupportsLogStream} from "@/features/agents/utils/version";
 import {sendNotificationsBackupRestore} from "@/features/notifications/utils/notifications.helpers";
@@ -22,15 +22,30 @@ function isPitrOn(database: DatabaseRef, pitrFromAgent: boolean | undefined) {
     return options?.pitr === true && options?.method === "physical";
 }
 
-export async function loadLogStreams(agentId: string, agentVersion: string | undefined) {
+export async function loadLogStreams(
+    agentId: string,
+    agentVersion: string | undefined,
+    pings: Pick<databaseAgent, "pitr" | "logStream">[],
+) {
     if (!agentSupportsLogStream(agentVersion)) return null;
     const rows = new Map<string, StoredLogStream>();
+    const reported = pings.some((ping) => ping.pitr === true || ping.logStream != null);
+    if (!reported && !(await hasPitrSource(agentId))) return rows;
     const found = await dbClient
         .select()
         .from(logStream)
         .where(inArray(logStream.databaseId, sql`(select id from databases where agent_id = ${agentId})`));
     for (const row of found) rows.set(row.databaseId, row);
     return rows;
+}
+
+async function hasPitrSource(agentId: string) {
+    const result = await dbClient.execute(sql`select exists (
+        select 1 from databases
+        where agent_id = ${agentId}
+          and (config -> 'options' ->> 'pitr' = 'true' or exists (select 1 from log_streams where log_streams.database_id = databases.id))
+    ) as "found"`);
+    return (result.rows[0] as { found: boolean }).found;
 }
 
 async function notifyBackupError(databaseId: string, reason: string) {
@@ -53,11 +68,18 @@ export async function syncLogStream(
     notify: LogStreamNotifier = notifyBackupError,
 ): Promise<StoredLogStream | undefined> {
     if (!isPitrOn(database, pitrFromAgent)) {
-        if (stored && report?.state === "stopped") {
+        if (!stored) return stored;
+        if (report?.state === "stopped") {
             await dbClient.delete(logStream).where(eq(logStream.databaseId, database.id));
             return undefined;
         }
-        return stored;
+        if (report?.error == null || report.error === stored.lastError) return stored;
+        const [saved] = await dbClient
+            .update(logStream)
+            .set(withUpdatedAt({lastError: report.error, lastErrorAt: new Date()}))
+            .where(eq(logStream.databaseId, database.id))
+            .returning();
+        return saved;
     }
 
     if (!report) {
@@ -75,20 +97,33 @@ export async function syncLogStream(
 
     if (stored && stored.state === report.state && !newGap && !errorChanged && !lineageStored) return stored;
 
-    if (newGap && report.gap) await requestBackup(database.id, `Backup requested after a WAL gap (${report.gap.from} to ${report.gap.to})`);
-    if (lineageChanged) await requestBackup(database.id, `Backup requested after a lineage change (${stored?.reportedLineage} to ${report.lineage})`);
-
     const changes = {
         state: report.state,
         ...(errorChanged && {lastError: report.error, lastErrorAt: now}),
         ...(newGap && report.gap && {gap: {from: report.gap.from, to: report.gap.to, at: now.toISOString()}}),
         ...(report.lineage != null && {reportedLineage: report.lineage}),
     };
-    const [saved] = await dbClient
-        .insert(logStream)
-        .values({databaseId: database.id, ...changes})
-        .onConflictDoUpdate({target: logStream.databaseId, set: withUpdatedAt(changes)})
-        .returning();
+    const saved = await dbClient.transaction(async (tx) => {
+        const [row] = stored
+            ? await tx
+                .update(logStream)
+                .set(withUpdatedAt(changes))
+                .where(and(
+                    eq(logStream.databaseId, database.id),
+                    eq(logStream.state, stored.state),
+                    sql`${logStream.gap} is not distinct from ${stored.gap ? JSON.stringify(stored.gap) : null}::jsonb`,
+                    sql`${logStream.reportedLineage} is not distinct from ${stored.reportedLineage}`,
+                ))
+                .returning()
+            : await tx.insert(logStream).values({databaseId: database.id, ...changes}).onConflictDoNothing().returning();
+        if (row && newGap && report.gap) await requestBackup(tx, database.id, `Backup requested after a WAL gap (${report.gap.from} to ${report.gap.to})`);
+        if (row && lineageChanged) await requestBackup(tx, database.id, `Backup requested after a lineage change (${stored?.reportedLineage} to ${report.lineage})`);
+        return row;
+    });
+    if (!saved) {
+        const [current] = await dbClient.select().from(logStream).where(eq(logStream.databaseId, database.id));
+        return current;
+    }
 
     if (becameBroken || newGap || lineageChanged) {
         const reason = becameBroken
@@ -106,18 +141,19 @@ export async function syncLogStream(
     return saved;
 }
 
-async function requestBackup(databaseId: string, message: string) {
-    const active = await dbClient.query.backup.findFirst({
-        where: and(eq(backup.databaseId, databaseId), inArray(backup.status, ["waiting", "ongoing"])),
-        columns: {id: true},
-    });
+async function requestBackup(tx: Transaction, databaseId: string, message: string) {
+    const [active] = await tx
+        .select({id: backup.id})
+        .from(backup)
+        .where(and(eq(backup.databaseId, databaseId), inArray(backup.status, ["waiting", "ongoing"])))
+        .limit(1);
     if (active) return;
 
-    const [created] = await dbClient
+    const [created] = await tx
         .insert(backup)
         .values({databaseId, status: "waiting", fullRequested: false})
         .returning({id: backup.id});
-    await dbClient.insert(jobLog).values({
+    await tx.insert(jobLog).values({
         backupId: created.id,
         restorationId: null,
         loggedAt: new Date(),

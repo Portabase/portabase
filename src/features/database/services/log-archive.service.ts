@@ -1,7 +1,7 @@
 import "server-only";
 import {and, desc, eq, gt, inArray, isNull, lte, sql} from "drizzle-orm";
 import {z} from "zod";
-import {db} from "@/db";
+import {db, type Transaction} from "@/db";
 import * as drizzleDb from "@/db";
 import {withUpdatedAt} from "@/db/utils";
 import {isUUID} from "@/utils/text";
@@ -141,8 +141,6 @@ export async function recordCopy(
         return current.status === body.status ? "ok" : "conflict";
     });
 }
-
-type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 async function declaredAfterCursor(tx: Transaction, databaseId: string, cursor: NonNullable<Cursor>, createdAt: Date) {
     const [cursorArchive] = await tx.select({createdAt: logArchive.createdAt}).from(logArchive).where(and(

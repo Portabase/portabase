@@ -73,6 +73,8 @@ export const db = drizzle({
 
 });
 
+export type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
 export async function makeMigration() {
     if (process.env.NODE_ENV != "development") {
         const pool = new Pool(poolConfig);
