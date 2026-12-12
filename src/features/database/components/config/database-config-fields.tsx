@@ -2,7 +2,7 @@
 
 import { UseFormReturn } from "react-hook-form";
 import { EDbmsSchema } from "@/db/schema/types";
-import { databaseFieldDefs } from "@/features/database/schemas/database-config.schema";
+import { databaseFieldDefs, type FieldDef } from "@/features/database/schemas/database-config.schema";
 import { FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
@@ -17,6 +17,8 @@ type Props = { dbms: EDbmsSchema; form: UseFormReturn<any>; editing?: boolean; a
 
 export const DatabaseConfigFields = ({ dbms, form, editing, agentVersion }: Props) => {
   const formValues = form.watch();
+  const logStreamLocked = (fieldDef: FieldDef, value: unknown) =>
+    !!fieldDef.needsLogStreamAgent && !value && !agentSupportsLogStream(agentVersion);
   const visibleFieldDefs = (databaseFieldDefs[dbms] ?? []).filter(
     (fieldDef) => !fieldDef.visibleWhen || fieldDef.visibleWhen(formValues),
   );
@@ -37,7 +39,7 @@ export const DatabaseConfigFields = ({ dbms, form, editing, agentVersion }: Prop
                   <Switch
                     checked={!!field.value}
                     onCheckedChange={field.onChange}
-                    disabled={!!fieldDef.needsLogStreamAgent && !field.value && !agentSupportsLogStream(agentVersion)}
+                    disabled={logStreamLocked(fieldDef, field.value)}
                   />
                 ) : fieldDef.widget === "select" ? (
                   <div className="flex items-center gap-2">
@@ -98,7 +100,7 @@ export const DatabaseConfigFields = ({ dbms, form, editing, agentVersion }: Prop
                   ) : null}
                 </FormDescription>
               ) : null}
-              {fieldDef.needsLogStreamAgent && !field.value && !agentSupportsLogStream(agentVersion) ? (
+              {logStreamLocked(fieldDef, field.value) ? (
                 <FormDescription>needs agent {MIN_LOG_STREAM_AGENT_VERSION} or later</FormDescription>
               ) : null}
               <FormMessage />

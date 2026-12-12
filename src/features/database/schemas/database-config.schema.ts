@@ -71,6 +71,7 @@ export const PostgresqlClusterConfigSchema = z.object({
     })
     .optional(),
 });
+export type PostgresqlClusterOptions = NonNullable<z.infer<typeof PostgresqlClusterConfigSchema>["options"]>;
 export const MysqlConfigSchema = z.object({
   host, port, username, password, database: databaseName,
   max_packet_size: z.string().optional().default("512M"),

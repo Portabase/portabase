@@ -102,6 +102,12 @@ export const restorableStretches = (bases: LogBase[], archives: LogArchiveNode[]
 export const restorableUntil = (stretches: Stretch[]) =>
     stretches.reduce<Date | null>((latest, stretch) => (latest === null || stretch.to > latest ? stretch.to : latest), null);
 
+export const sourceRestorableUntil = (channels: { restorableUntil: string | null }[]) =>
+    channels.reduce<string | null>(
+        (latest, channel) => (channel.restorableUntil !== null && (latest === null || channel.restorableUntil > latest) ? channel.restorableUntil : latest),
+        null,
+    );
+
 export const selectForTarget = (
     bases: LogBase[],
     archives: LogArchiveNode[],

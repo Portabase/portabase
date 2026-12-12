@@ -12,6 +12,7 @@ const STATE_STYLES: Record<PitrStatus["state"], string> = {
   stalled: "border-yellow-600/50 bg-yellow-400/20 text-yellow-700",
   broken: "border-red-600/50 bg-red-400/10 text-red-600",
   stopped: "",
+  off: "",
 };
 
 const LocalTime = ({ value }: { value: string }) => (
@@ -36,17 +37,19 @@ export const PitrCard = ({
       <div className="flex flex-wrap items-center gap-2">
         <CardTitle>Point-in-time recovery</CardTitle>
         <Badge variant="outline" className={pitrEnabled ? STATE_STYLES[status.state] : ""}>
-          {pitrEnabled ? status.state : "stopping"}
+          {pitrEnabled || status.state === "off" || status.state === "stopped" ? status.state : "stopping"}
         </Badge>
         {pitrEnabled && (status.state === "stalled" || status.state === "broken") && status.lastErrorAt && (
           <span className="text-xs text-muted-foreground" suppressHydrationWarning>
             since {timeAgo(status.lastErrorAt)}
           </span>
         )}
-        {pitrEnabled && status.state === "streaming" && (
+        {status.lastShippedAt ? (
           <span className="text-xs text-muted-foreground" suppressHydrationWarning>
-            {status.lastShippedAt ? `last WAL shipped ${timeAgo(status.lastShippedAt)}` : "no WAL shipped yet"}
+            last WAL shipped {timeAgo(status.lastShippedAt)}
           </span>
+        ) : (
+          pitrEnabled && status.state === "streaming" && <span className="text-xs text-muted-foreground">no WAL shipped yet</span>
         )}
       </div>
       {canRestore && <PitrRestoreDialog databaseId={databaseId} channels={status.channels} />}
@@ -68,7 +71,7 @@ export const PitrCard = ({
           </div>
           <ul className="flex flex-col gap-0.5 text-xs text-muted-foreground">
             {channel.stretches.map((stretch, index) => (
-              <li key={stretch.from}>
+              <li key={`${stretch.from}-${stretch.to}`}>
                 <LocalTime value={stretch.from} /> to <LocalTime value={stretch.to} />
                 {index > 0 && " (gap before)"}
               </li>

@@ -7,6 +7,7 @@ import type {databaseAgent, PingLogStream} from "@/features/agents/types";
 import type {DatabaseWith} from "@/db/schema/07_database";
 import {agentSupportsLogStream} from "@/features/agents/utils/version";
 import {sendNotificationsBackupRestore} from "@/features/notifications/utils/notifications.helpers";
+import type {PostgresqlClusterOptions} from "@/features/database/schemas/database-config.schema";
 import {nextLogStreamAction} from "./log-stream-action";
 
 const log = logger.child({module: "api/agent/status/log-stream"});
@@ -18,7 +19,7 @@ export type LogStreamNotifier = (databaseId: string, reason: string) => Promise<
 
 function isPitrOn(database: DatabaseRef, pitrFromAgent: boolean | undefined) {
     if (database.config == null) return pitrFromAgent === true;
-    const options = database.config.options as Record<string, unknown> | undefined;
+    const options = database.config.options as PostgresqlClusterOptions | undefined;
     return options?.pitr === true && options?.method === "physical";
 }
 

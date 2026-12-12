@@ -19,6 +19,7 @@ import {missingLinkOnChannel} from "@/features/database/utils/physical-chain";
 import {loadChain} from "@/features/database/services/physical-chain.service";
 import {resolveEncryptionSource} from "@/features/database/utils/policy-resolution";
 import {getDatabaseStorageChannels} from "@/features/agents/utils/status/storage-channels.helpers";
+import {hasLogArchives} from "@/lib/tasks/database/log-retention";
 
 const positionSchema = z.string().regex(/^\d{1,39}$/);
 
@@ -285,8 +286,11 @@ export async function channelStretches(databaseId: string) {
 }
 
 export async function loadPitrStatus(databaseId: string) {
-    const [stream] = await db.select().from(drizzleDb.schemas.logStream).where(eq(drizzleDb.schemas.logStream.databaseId, databaseId));
-    if (!stream) return null;
+    const [stream] = await db
+        .select({state: logStream.state, lastShippedAt: logStream.lastShippedAt, lastError: logStream.lastError, lastErrorAt: logStream.lastErrorAt, gap: logStream.gap})
+        .from(logStream)
+        .where(eq(logStream.databaseId, databaseId));
+    if (!stream && !(await hasLogArchives(databaseId))) return null;
     const stretchesByChannel = await channelStretches(databaseId);
     const channelRows = stretchesByChannel.size === 0
         ? []
@@ -304,12 +308,11 @@ export async function loadPitrStatus(databaseId: string) {
         };
     });
     return {
-        state: stream.state,
-        since: (stream.updatedAt ?? stream.createdAt)?.toISOString() ?? null,
-        lastShippedAt: stream.lastShippedAt?.toISOString() ?? null,
-        lastError: stream.lastError,
-        lastErrorAt: stream.lastErrorAt?.toISOString() ?? null,
-        gap: stream.gap,
+        state: stream ? stream.state : ("off" as const),
+        lastShippedAt: stream?.lastShippedAt?.toISOString() ?? null,
+        lastError: stream?.lastError ?? null,
+        lastErrorAt: stream?.lastErrorAt?.toISOString() ?? null,
+        gap: stream?.gap ?? null,
         channels,
     };
 }

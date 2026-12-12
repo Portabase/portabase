@@ -13,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { ButtonWithLoading } from "@/components/common/button-with-loading";
 import { createPointInTimeRestorationAction } from "@/features/database/actions/pitr-restore.action";
 import { formatLocalizedDate } from "@/utils/date-formatting";
-import { nearestRestorableOnChannels } from "@/features/database/utils/log-window";
+import { nearestRestorableOnChannels, sourceRestorableUntil } from "@/features/database/utils/log-window";
 import type { PitrStatus } from "@/features/database/services/log-archive.service";
 
 type Props = { databaseId: string; channels: PitrStatus["channels"] };
@@ -30,10 +30,10 @@ export const PitrRestoreDialog = ({ databaseId, channels }: Props) => {
 
   const targetTime = mode === "point" && localTarget ? new Date(localTarget).getTime() : null;
   const targetValid = targetTime !== null && !Number.isNaN(targetTime);
-  const latestUntil = Math.max(...channels.map((channel) => (channel.restorableUntil ? new Date(channel.restorableUntil).getTime() : -Infinity)));
+  const latestUntil = sourceRestorableUntil(channels);
   const candidateChannels = channels.filter((channel) =>
     mode === "latest"
-      ? channel.restorableUntil !== null && new Date(channel.restorableUntil).getTime() === latestUntil
+      ? latestUntil !== null && channel.restorableUntil === latestUntil
       : targetValid &&
         channel.stretches.some((stretch) => new Date(stretch.from).getTime() <= targetTime && targetTime <= new Date(stretch.to).getTime()),
   );
@@ -65,11 +65,13 @@ export const PitrRestoreDialog = ({ databaseId, channels }: Props) => {
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button variant="outline" size="sm" disabled={channels.every((channel) => channel.restorableUntil === null)}>
-          Restore to a point in time
-        </Button>
-      </DialogTrigger>
+      <span title={latestUntil === null ? "Nothing is restorable yet" : undefined}>
+        <DialogTrigger asChild>
+          <Button variant="outline" size="sm" disabled={latestUntil === null}>
+            Restore to a point in time
+          </Button>
+        </DialogTrigger>
+      </span>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Restore to a point in time</DialogTitle>

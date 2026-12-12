@@ -203,7 +203,7 @@ export function registerDatabaseRoutes(registry: OpenAPIRegistry) {
                   .datetime()
                   .nullable()
                   .optional()
-                  .describe("Latest moment a point-in-time restore can reach. Only present on sources with point-in-time recovery enabled."),
+                  .describe("Latest moment a point-in-time restore can reach. Only present on sources with point-in-time recovery enabled or with archived WAL left."),
               }),
             }),
           },
