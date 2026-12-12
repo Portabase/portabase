@@ -138,6 +138,11 @@ export async function deleteDatabaseService(input: DeleteDatabaseInput): Promise
     const failedBackupCount = await purgeDatabaseBackups(databaseId);
 
     await db
+        .delete(drizzleDb.schemas.logStream)
+        .where(eq(drizzleDb.schemas.logStream.databaseId, databaseId))
+        .execute();
+
+    await db
         .delete(drizzleDb.schemas.retentionPolicy)
         .where(eq(drizzleDb.schemas.retentionPolicy.databaseId, databaseId))
         .execute();
