@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNotNull, isNull, lt, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
 import * as drizzleDb from "@/db";
 import { withUpdatedAt } from "@/db/utils";
@@ -127,8 +127,10 @@ export async function enforceLogRetention(databaseId: string) {
     return { deleted: 0, failures: 0 };
   }
 
-  const keptBases = await keptBasesOf(databaseId);
+  const [{ rulesReadAt: rulesReadAtRaw }] = (await db.execute(sql`select clock_timestamp() as "rulesReadAt"`)).rows as { rulesReadAt: Date | string }[];
+  const rulesReadAt = new Date(rulesReadAtRaw);
   const keepAfter = await oldestRunningBackupAt(databaseId);
+  const keptBases = await keptBasesOf(databaseId);
   const anchors = await keepAnchors(databaseId, keepAfter);
 
   const failedArchives = await deleteAll(
@@ -148,6 +150,8 @@ export async function enforceLogRetention(databaseId: string) {
           eq(logArchive.databaseId, databaseId),
           isNull(logArchive.deletedAt),
           isNotNull(logArchive.coveredUntil),
+          ne(logArchive.status, "pending"),
+          lt(logArchive.createdAt, rulesReadAt),
           ...(lastId ? [gt(logArchive.id, lastId)] : []),
         ),
       )
