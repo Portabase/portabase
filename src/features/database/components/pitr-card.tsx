@@ -20,17 +20,32 @@ const LocalTime = ({ value }: { value: string }) => (
   </time>
 );
 
-export const PitrCard = ({ databaseId, status, canRestore }: { databaseId: string; status: PitrStatus; canRestore: boolean }) => (
+export const PitrCard = ({
+  databaseId,
+  status,
+  canRestore,
+  pitrEnabled,
+}: {
+  databaseId: string;
+  status: PitrStatus;
+  canRestore: boolean;
+  pitrEnabled: boolean;
+}) => (
   <Card>
     <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
       <div className="flex flex-wrap items-center gap-2">
         <CardTitle>Point-in-time recovery</CardTitle>
-        <Badge variant="outline" className={STATE_STYLES[status.state]}>
-          {status.state}
+        <Badge variant="outline" className={pitrEnabled ? STATE_STYLES[status.state] : ""}>
+          {pitrEnabled ? status.state : "stopping"}
         </Badge>
-        {status.since && (
+        {pitrEnabled && (status.state === "stalled" || status.state === "broken") && status.lastErrorAt && (
           <span className="text-xs text-muted-foreground" suppressHydrationWarning>
-            since {timeAgo(status.since)}
+            since {timeAgo(status.lastErrorAt)}
+          </span>
+        )}
+        {pitrEnabled && status.state === "streaming" && (
+          <span className="text-xs text-muted-foreground" suppressHydrationWarning>
+            {status.lastShippedAt ? `last WAL shipped ${timeAgo(status.lastShippedAt)}` : "no WAL shipped yet"}
           </span>
         )}
       </div>
@@ -61,11 +76,6 @@ export const PitrCard = ({ databaseId, status, canRestore }: { databaseId: strin
           </ul>
         </div>
       ))}
-      {status.lastShippedAt && (
-        <p className="text-xs text-muted-foreground" suppressHydrationWarning>
-          Last WAL shipped {timeAgo(status.lastShippedAt)}
-        </p>
-      )}
       {status.lastError && (
         <p className="text-xs text-destructive">
           Last error{status.lastErrorAt ? <> (<LocalTime value={status.lastErrorAt} />)</> : null}: {status.lastError}

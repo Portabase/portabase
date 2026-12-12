@@ -229,7 +229,8 @@ export const DatabaseContent = (props: DatabaseContentProps) => {
                     availableBackups={stats.availableBackups}
                     totalBackups={stats.totalBackups}
                 />
-                {props.pitr && <PitrCard databaseId={database.id} status={props.pitr} canRestore={!isMember}/>}
+                {props.pitr && <PitrCard databaseId={database.id} status={props.pitr} canRestore={!isMember}
+                    pitrEnabled={database.config ? (database.config.options as {pitr?: unknown} | undefined)?.pitr === true : true}/>}
                 <LogsModal/>
                 <DatabaseBackupActionsModal dbms={database.dbms}/>
                 <DatabaseTabs
