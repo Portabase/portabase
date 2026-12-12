@@ -8,7 +8,7 @@ import {purgeRepo} from "@/lib/restic";
 import {purgeSyncReplica} from "@/lib/sync";
 import {purgeLogArchives} from "@/lib/tasks/database/log-retention";
 import {deleteBackupService} from "@/lib/tasks/database/utils/backup-delete.service";
-import {assertCanDeleteDatabase, DatabaseNotFoundError} from "@/features/database/utils/database-acl";
+import {assertCanDeleteDatabase, assertNoLogStream, DatabaseNotFoundError} from "@/features/database/utils/database-acl";
 import {REPLICA_ENGINES} from "@/features/database/utils/backup-method";
 
 const log = logger.child({module: "features/database/delete"});
@@ -133,6 +133,7 @@ export async function deleteDatabaseService(input: DeleteDatabaseInput): Promise
     const {databaseId} = input;
 
     await assertCanDeleteDatabase(databaseId);
+    await assertNoLogStream(databaseId);
 
     const failedBackupCount = await purgeDatabaseBackups(databaseId);
 

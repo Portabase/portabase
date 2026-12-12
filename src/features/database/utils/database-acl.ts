@@ -21,6 +21,24 @@ export class UnauthorizedError extends Error {
     }
 }
 
+export class LogStreamActiveError extends Error {
+    constructor() {
+        super("Turn off point-in-time recovery and wait until its stream is stopped before deleting this source.");
+        this.name = "LogStreamActiveError";
+    }
+}
+
+export async function assertNoLogStream(databaseId: string): Promise<void> {
+    const [stream] = await db
+        .select({databaseId: drizzleDb.schemas.logStream.databaseId})
+        .from(drizzleDb.schemas.logStream)
+        .where(eq(drizzleDb.schemas.logStream.databaseId, databaseId))
+        .limit(1);
+    if (stream) {
+        throw new LogStreamActiveError();
+    }
+}
+
 export class AgentOnlineError extends Error {
     constructor(databaseId: string) {
         super(`Agent must be offline to delete this database: ${databaseId}`);
