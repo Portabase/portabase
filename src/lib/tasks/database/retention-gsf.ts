@@ -52,7 +52,7 @@ export async function enforceRetentionGFS(
   });
 
   const now = new Date();
-  const toKeep: Set<string> = new Set();
+  const toKeep: Set<string> = new Set(backups.slice(0, 1).map((backup) => backup.id));
 
   const hourWindowStart =
     gfsSettings.hourly > 0

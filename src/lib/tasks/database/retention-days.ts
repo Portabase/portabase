@@ -1,5 +1,5 @@
 import { db } from "@/db";
-import { eq, lt, and, isNull } from "drizzle-orm";
+import { eq, lt, ne, and, isNull, desc, notInArray } from "drizzle-orm";
 import * as drizzleDb from "@/db";
 import { deleteBackupCronAction } from "@/lib/tasks/database/utils/delete";
 import {deletableAfterRetention} from "@/features/database/utils/physical-chain";
@@ -16,11 +16,23 @@ export async function enforceRetentionDays(databaseId: string, days: number) {
 
   const cutoff = new Date(Date.now() - days * 86400000);
 
+  const newestSuccess = await db.query.backup.findFirst({
+    where: and(
+      eq(drizzleDb.schemas.backup.databaseId, databaseId),
+      eq(drizzleDb.schemas.backup.status, "success"),
+      isNull(drizzleDb.schemas.backup.deletedAt),
+    ),
+    orderBy: desc(drizzleDb.schemas.backup.createdAt),
+    columns: { id: true },
+  });
+
   const expiredBackups = await db.query.backup.findMany({
     where: and(
       eq(drizzleDb.schemas.backup.databaseId, databaseId),
       lt(drizzleDb.schemas.backup.createdAt, cutoff),
       isNull(drizzleDb.schemas.backup.deletedAt),
+      notInArray(drizzleDb.schemas.backup.status, ["waiting", "ongoing"]),
+      newestSuccess ? ne(drizzleDb.schemas.backup.id, newestSuccess.id) : undefined,
     ),
     with: {
       database: {

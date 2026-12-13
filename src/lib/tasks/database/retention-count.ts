@@ -23,7 +23,13 @@ export async function enforceRetentionCount(databaseId: string, count: number) {
     });
 
     const {nodes} = await loadChain(databaseId);
-    const expiredBackups = backups.slice(count);
+    const keptSuccesses = backups.filter((backup) => backup.status === "success").slice(0, count);
+    const oldestKept = keptSuccesses.at(-1);
+    const expiredBackups = backups.filter((backup) => {
+        if (backup.status === "waiting" || backup.status === "ongoing") return false;
+        if (backup.status === "success") return !keptSuccesses.includes(backup);
+        return oldestKept !== undefined && backup.createdAt < oldestKept.createdAt;
+    });
     const deletableIds = new Set(deletableAfterRetention(nodes, expiredBackups.map((backup) => backup.id)));
     const toDelete = expiredBackups.filter((backup) => deletableIds.has(backup.id));
     log.info({ name: "enforceRetentionCount"}, `Found ${toDelete.length} backups to delete for databaseId: ${databaseId}`);
