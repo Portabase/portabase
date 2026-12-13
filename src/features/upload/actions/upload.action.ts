@@ -1,4 +1,5 @@
 "use server";
+import {summarizeStorageResult} from "@/lib/log-redaction";
 import { userAction } from "@/lib/safe-actions/actions";
 import { logger } from "@/lib/logger";
 import { z } from "zod";
@@ -73,7 +74,7 @@ export const uploadUserImageAction = userAction
           undefined,
           settings.storageChannel.id,
         );
-        log.debug({ result }, "Upload dispatch result");
+        log.debug({ result: summarizeStorageResult(result) }, "Upload dispatch result");
         if (!result.success) {
           return {
             success: false,

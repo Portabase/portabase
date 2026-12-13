@@ -1,4 +1,5 @@
 import { logger } from "@/lib/logger";
+import { redactUrl } from "@/lib/log-redaction";
 import { NextRequest, NextResponse } from "next/server";
 
 const LOG_LEVELS = ["debug", "info", "warn", "error"] as const;
@@ -16,7 +17,7 @@ export function loggingMiddleware(request: NextRequest) {
     const requiredIndex = isStatusPing ? 0 : 1;
     if (LEVEL_INDEX <= requiredIndex) {
       logger.info(
-        `[API] Received ${request.method} request : ${request.url} at ${new Date()}`,
+        `[API] Received ${request.method} request : ${redactUrl(request.url)} at ${new Date()}`,
       );
     }
   }
