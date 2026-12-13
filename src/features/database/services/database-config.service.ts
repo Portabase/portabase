@@ -65,7 +65,7 @@ export async function upsertDatabaseConfig({
     if (badPattern) {
       throw new DatabaseConfigError(`Exclude pattern "${badPattern}": brace patterns {a,b} are not supported in Snapshots mode.`);
     }
-    if (engine === "physical" && pitrOn(nextConfig) && !pitrOn(existing.config)) {
+    if (engine === "physical" && existing.config != null && pitrOn(nextConfig) && !pitrOn(existing.config)) {
       const [stopping] = await db
         .select({ databaseId: drizzleDb.schemas.logStream.databaseId })
         .from(drizzleDb.schemas.logStream)
