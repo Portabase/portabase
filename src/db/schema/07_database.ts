@@ -57,6 +57,7 @@ export const backup = pgTable(
         parentBackupId: uuid("parent_backup_id").references((): AnyPgColumn => backup.id, {onDelete: "cascade"}),
         // Physical sources: "Full backup now" — the dashboard offers no parent for this backup.
         fullRequested: boolean("full_requested").default(false).notNull(),
+        logEpoch: uuid("log_epoch"),
         ...timestamps
     },
     (table) => [

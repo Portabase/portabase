@@ -93,6 +93,10 @@ export const POST = withAgentCheck(async (request: Request, {params, agent}: {
 
         let parent: Awaited<ReturnType<typeof parentOffer>> | undefined;
         if (database.backupEngine === "physical") {
+            const [stream] = await db
+                .select({epoch: drizzleDb.schemas.logStream.epoch})
+                .from(drizzleDb.schemas.logStream)
+                .where(eq(drizzleDb.schemas.logStream.databaseId, database.id));
             const fullReason = await fullBackupReason(database, backup);
             parent = fullReason ? null : await parentOffer(database);
             if (fullReason) {
@@ -111,7 +115,7 @@ export const POST = withAgentCheck(async (request: Request, {params, agent}: {
             }
             [backup] = await db
                 .update(drizzleDb.schemas.backup)
-                .set(withUpdatedAt({parentBackupId: parent?.backupId ?? null}))
+                .set(withUpdatedAt({parentBackupId: parent?.backupId ?? null, logEpoch: stream?.epoch ?? null}))
                 .where(eq(drizzleDb.schemas.backup.id, backup.id))
                 .returning();
         }
@@ -223,7 +227,7 @@ export const PATCH = withAgentCheck(async (request: Request, {params, agent}: {
                         .update(drizzleDb.schemas.backupManifest)
                         .set({
                             lineage: acceptedLogBase.lineage,
-                            logEpoch: stream?.epoch ?? null,
+                            logEpoch: stream && stream.epoch === backup.logEpoch ? stream.epoch : null,
                             startPosition: acceptedLogBase.startPosition,
                             endPosition: acceptedLogBase.endPosition,
                             consistentAt: new Date(acceptedLogBase.consistentAt),
