@@ -177,7 +177,7 @@ export function DataTable<TData extends RowData, TValue>({
             )}
             <div className="flex flex-col justify-between h-full">
                 <div className="rounded-md border w-full">
-                    <Table className="w-full">
+                    <Table className="w-full" aria-busy={isFetching}>
                         <TableHeader>
                             {table.getHeaderGroups().map((headerGroup) => (
                                 <TableRow key={headerGroup.id}>
