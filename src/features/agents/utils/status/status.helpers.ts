@@ -20,7 +20,7 @@ import {isAgentVersionAtLeast, MIN_AGENT_VERSION_DB_CONFIG} from "@/utils/status
 import {prepareRestoration} from "./restoration.helpers";
 import {resolveBackupCron, resolveEncryptionSource} from "@/features/database/utils/policy-resolution";
 import {agentSupportsPhysical, MIN_PHYSICAL_AGENT_VERSION} from "@/features/agents/utils/version";
-import {engineFromWire, hasBackupMethod, resolveMethodConflict} from "@/features/database/utils/backup-method";
+import {engineFromWire, hasBackupMethod, resolveMethodConflict, withMethod} from "@/features/database/utils/backup-method";
 import {loadLogStreams, logStreamAction, syncLogStream, StoredLogStream} from "./log-stream.helpers";
 import {agentActor, recordSystemEvent} from "@/features/audit/system";
 
@@ -48,7 +48,7 @@ export async function handleDatabases(body: Body, agent: Agent, lastContact: Dat
                 : {
                     name: database.name,
                     type: database.dbms,
-                    ...(rawConfig as Record<string, unknown>),
+                    ...(database.backupEngine === "physical" ? withMethod(rawConfig, "physical") : rawConfig),
                     generated_id: database.agentDatabaseId,
                 };
 
