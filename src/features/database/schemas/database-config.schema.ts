@@ -100,12 +100,48 @@ const MssqlOptionsSchema = z
 export const MssqlConfigSchema = z.object({
   host, port, username, password, database: databaseName, options: MssqlOptionsSchema,
 });
-export const Db2ConfigSchema = z.object({
-  database: databaseName,
-  username: z.string().optional(),
-  password: z.string().optional(),
-  options: z.object({ instance: z.string().optional(), ...ChainOptions }).optional(),
-});
+export const Db2ConfigSchema = z
+  .object({
+    database: databaseName,
+    host: z.string().optional(),
+    port: portOptional,
+    username: z.string().optional(),
+    password: z.string().optional(),
+    options: z
+      .object({
+        instance: z.string().optional(),
+        bak_server_path: z.string().optional(),
+        bak_agent_path: z.string().optional(),
+        ...ChainOptions,
+      })
+      .optional(),
+  })
+  .superRefine((config, ctx) => {
+    if (!config.host?.trim()) return;
+    const required = [
+      [["username"], config.username, "Username"],
+      [["password"], config.password, "Password"],
+      [["options", "bak_server_path"], config.options?.bak_server_path, "Folder on the Db2 server"],
+      [["options", "bak_agent_path"], config.options?.bak_agent_path, "Folder on the agent"],
+    ] as const;
+    for (const [path, value, label] of required) {
+      if (!value?.trim()) {
+        ctx.addIssue({ code: "custom", path: [...path], message: `${label} is required for a remote Db2 server` });
+      }
+    }
+    const allowed = [
+      [["host"], config.host, /^[A-Za-z0-9._:-]+$/, "letters, digits and . _ : -"],
+      [["username"], config.username, /^[A-Za-z0-9_]+$/, "letters, digits and _"],
+      [["options", "bak_server_path"], config.options?.bak_server_path, /^[A-Za-z0-9_./\\:-]+$/, "letters, digits and _ . / \\ : -"],
+      [["options", "bak_agent_path"], config.options?.bak_agent_path, /^[A-Za-z0-9_./\\:-]+$/, "letters, digits and _ . / \\ : -"],
+    ] as const;
+    for (const [path, value, pattern, characters] of allowed) {
+      const trimmed = value?.trim();
+      if (trimmed && !pattern.test(trimmed)) {
+        ctx.addIssue({ code: "custom", path: [...path], message: `Only ${characters} are allowed` });
+      }
+    }
+  });
 export const SupabaseConfigSchema = z.object({
   host, port, username, password,
   database: z.string().optional().default("postgres"),
@@ -199,7 +235,7 @@ export type FieldDef = {
   docsHref?: string;
   lockedOnEdit?: boolean;
   needsLogStreamAgent?: boolean;
-  visibleWhen?: (values: { config?: { options?: Record<string, unknown> } }) => boolean;
+  visibleWhen?: (values: { config?: { host?: unknown; options?: Record<string, unknown> } }) => boolean;
 };
 
 const f = (name: string, label: string, widget: FieldDef["widget"], placeholder?: string, options?: FieldDef["options"]): FieldDef =>
@@ -294,6 +330,7 @@ const BACKUP_FORMAT: FieldDef = {
   description:
     "bak suits applications that reference other databases, and is the only format consistent while the database is being written to. It needs a folder shared between SQL Server and the agent, and does not work on Azure SQL Database.",
 };
+const db2Remote: FieldDef["visibleWhen"] = (values) => Boolean(String(values.config?.host ?? "").trim());
 const bakOnly: FieldDef["visibleWhen"] = (values) => values.config?.options?.backup_format === "bak";
 const BAK_SERVER_PATH: FieldDef = {
   ...f("options.bak_server_path", "Folder on SQL Server *", "text", "D:\\PortabaseBackups"),
@@ -337,12 +374,31 @@ export const databaseFieldDefs: Record<EDbmsSchema, FieldDef[]> = {
   db2: [
     {
       ...f("database", "Database *", "text", "e.g. TESTDB"),
-      description: "The agent runs on the Db2 server and uses its db2 command line.",
+      description: "Database name on the Db2 server.",
       docsHref: "https://portabase.io/docs/agent/db/db2",
     },
-    { ...USER_OPT, description: "Optional: leave empty to use the instance owner's operating system authentication." },
-    PASS_OPT,
-    { ...f("options.instance", "Instance owner", "text", "db2inst1"), description: "Defaults to db2inst1." },
+    {
+      ...f("host", "Host", "text", "optional"),
+      description: "Leave empty when the agent runs on the Db2 server. Set it to reach a remote server: the agent then needs IBM's Db2 client (see docs).",
+      docsHref: "https://portabase.io/docs/agent/db/db2#remote-mode",
+    },
+    { ...f("port", "Port", "number", "50000"), visibleWhen: db2Remote },
+    { ...USER_OPT, description: "Required when Host is set. Otherwise optional: leave empty to use the instance owner's operating system authentication." },
+    { ...PASS_OPT, description: "Required when Host is set." },
+    {
+      ...f("options.bak_server_path", "Folder on the Db2 server *", "text", "/database/portabase"),
+      visibleWhen: db2Remote,
+      description: "The shared folder as the Db2 server sees it. The instance owner must be able to write there.",
+    },
+    {
+      ...f("options.bak_agent_path", "Folder on the agent *", "text", "/mnt/db2-backups"),
+      visibleWhen: db2Remote,
+      description: "The same folder as the agent sees it, mounted into its container.",
+    },
+    {
+      ...f("options.instance", "Instance owner", "text", "db2inst1"),
+      description: "OS user owning the local Db2 instance (the client instance in remote mode). Defaults to db2inst1.",
+    },
     {
       ...f("options.method", "Method *", "select", undefined, [
         { value: "archive", label: "Full backups" },
