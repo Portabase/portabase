@@ -129,6 +129,18 @@ export const Db2ConfigSchema = z
         ctx.addIssue({ code: "custom", path: [...path], message: `${label} is required for a remote Db2 server` });
       }
     }
+    const allowed = [
+      [["host"], config.host, /^[A-Za-z0-9._:-]+$/, "letters, digits and . _ : -"],
+      [["username"], config.username, /^[A-Za-z0-9_]+$/, "letters, digits and _"],
+      [["options", "bak_server_path"], config.options?.bak_server_path, /^[A-Za-z0-9_./\\:-]+$/, "letters, digits and _ . / \\ : -"],
+      [["options", "bak_agent_path"], config.options?.bak_agent_path, /^[A-Za-z0-9_./\\:-]+$/, "letters, digits and _ . / \\ : -"],
+    ] as const;
+    for (const [path, value, pattern, characters] of allowed) {
+      const trimmed = value?.trim();
+      if (trimmed && !pattern.test(trimmed)) {
+        ctx.addIssue({ code: "custom", path: [...path], message: `Only ${characters} are allowed` });
+      }
+    }
   });
 export const SupabaseConfigSchema = z.object({
   host, port, username, password,
