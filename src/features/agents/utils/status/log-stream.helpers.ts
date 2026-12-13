@@ -13,14 +13,14 @@ import {nextLogStreamAction} from "./log-stream-action";
 const log = logger.child({module: "api/agent/status/log-stream"});
 const {logStream, backup, jobLog} = drizzleDb.schemas;
 
-type DatabaseRef = { id: string; config: Record<string, unknown> | null; methodConflict: string | null };
+type DatabaseRef = { id: string; config: Record<string, unknown> | null; methodConflict: string | null; backupEngine: string };
 export type StoredLogStream = typeof logStream.$inferSelect;
 export type LogStreamNotifier = (databaseId: string, reason: string) => Promise<void>;
 
 function isPitrOn(database: DatabaseRef, pitrFromAgent: boolean | undefined) {
     if (database.config == null) return pitrFromAgent === true;
     const options = database.config.options as PostgresqlClusterOptions | undefined;
-    return options?.pitr === true && options?.method === "physical";
+    return options?.pitr === true && database.backupEngine === "physical";
 }
 
 export async function loadLogStreams(
