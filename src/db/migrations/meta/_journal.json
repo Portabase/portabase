@@ -750,6 +750,41 @@
       "when": 1796924685759,
       "tag": "0106_merge_notification_log",
       "breakpoints": true
+    },
+    {
+      "idx": 107,
+      "version": "7",
+      "when": 1797040978439,
+      "tag": "0107_pitr_log_archives",
+      "breakpoints": true
+    },
+    {
+      "idx": 108,
+      "version": "7",
+      "when": 1797054499555,
+      "tag": "0108_log_stream_reported_lineage",
+      "breakpoints": true
+    },
+    {
+      "idx": 109,
+      "version": "7",
+      "when": 1797109330334,
+      "tag": "0109_log_archive_presence",
+      "breakpoints": true
+    },
+    {
+      "idx": 110,
+      "version": "7",
+      "when": 1797152532738,
+      "tag": "0110_log_stream_epochs",
+      "breakpoints": true
+    },
+    {
+      "idx": 111,
+      "version": "7",
+      "when": 1797153661740,
+      "tag": "0111_backup_log_epoch",
+      "breakpoints": true
     }
   ]
 }

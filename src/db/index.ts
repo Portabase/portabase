@@ -18,6 +18,7 @@ import * as healthcheckLog from "@/db/schema/15_healthcheck-log";
 import * as apiKey from "@/db/schema/16_apikey";
 import * as jobLog from "@/db/schema/17_job-log";
 import * as auditEvent from "@/db/schema/18_audit-event";
+import * as logArchive from "@/db/schema/19_log-archive";
 
 const log = logger.child({module: "db"});
 
@@ -61,7 +62,8 @@ export const schemas = {
     ...healthcheckLog,
     ...apiKey,
     ...jobLog,
-    ...auditEvent
+    ...auditEvent,
+    ...logArchive
 };
 
 export const db = drizzle({
@@ -70,6 +72,8 @@ export const db = drizzle({
     schema: schemas,
 
 });
+
+export type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 export async function makeMigration() {
     if (process.env.NODE_ENV != "development") {

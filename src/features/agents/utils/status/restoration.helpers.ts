@@ -6,7 +6,7 @@ import {logger} from "@/lib/logger";
 import {sendNotificationsBackupRestore} from "@/features/notifications/utils/notifications.helpers";
 import type {BackupStorage} from "@/db/schema/14_storage-backup";
 import type {Agent} from "@/db/schema/08_agent";
-import {agentSupportsPhysical, agentSupportsRestic, MIN_PHYSICAL_AGENT_VERSION, MIN_RESTIC_AGENT_VERSION} from "@/features/agents/utils/version";
+import {agentSupportsLogStream, agentSupportsPhysical, agentSupportsRestic, MIN_LOG_STREAM_AGENT_VERSION, MIN_PHYSICAL_AGENT_VERSION, MIN_RESTIC_AGENT_VERSION} from "@/features/agents/utils/version";
 import {encryptJsonGcm, encryptStorages} from "@/utils/status-crypto";
 import {restoreKeyFor} from "@/features/agents/utils/restore-key";
 import {resolveKeyRef} from "@/features/agents/utils/keys.server";
@@ -19,8 +19,10 @@ import {isReplica} from "@/features/database/utils/backup-method";
 import {ancestorsOf, missingLinkOnChannel} from "@/features/database/utils/physical-chain";
 import {loadChain} from "@/features/database/services/physical-chain.service";
 import {recordSystemEvent} from "@/features/audit/system";
+import {restoreEncryptionRequired, selectionForRestoration} from "@/features/database/services/log-archive.service";
 
 const PHYSICAL_CHAIN_LINK_SECONDS = 86400;
+const LOG_ARCHIVE_LINK_SECONDS = 900;
 
 const log = logger.child({module: "api/agent/status/restoration"});
 
@@ -95,7 +97,7 @@ export async function buildResticRestore(
 const missingBackupReason = (createdAt: Date) =>
     `The backup of ${createdAt.toISOString()} is missing on this storage; this restore cannot be rebuilt from it.`;
 
-async function restoreKeyCiphertext(
+export async function restoreKeyCiphertext(
     row: {path: string | null; encryptionKey: string | null},
     agent: Agent,
     agentVersion: string | undefined,
@@ -205,10 +207,31 @@ export async function prepareRestoration(
     }
 
     if (restoration.backupStorage.engine === "physical") {
+        if (restoration.logReplay && !agentSupportsLogStream(agentVersion)) {
+            return fail(`Agent too old for point-in-time restore (needs ${MIN_LOG_STREAM_AGENT_VERSION} or later)`);
+        }
         const built = await buildPhysicalRestore(databaseId, restoration.backupStorage, agent, agentVersion, agentKey);
         if ("error" in built) return fail(built.error);
-        await setStatus("ongoing");
-        return {file: null, metaFile: null, size: null, enginePayload: built.payload};
+        if (!restoration.logReplay) {
+            await setStatus("ongoing");
+            return {file: null, metaFile: null, size: null, enginePayload: built.payload};
+        }
+        const selection = await selectionForRestoration(
+            {...restoration, logEndPosition: null},
+            restoration.backupStorage.storageChannelId,
+        );
+        if (!selection) return fail("The archived logs needed for this point in time restore are no longer available.");
+        await dbClient
+            .update(drizzleDb.schemas.restoration)
+            .set(withUpdatedAt({logEndPosition: selection.endPosition.toString(), status: "ongoing"}))
+            .where(eq(drizzleDb.schemas.restoration.id, restoration.id));
+        const logs = {
+            restorationId: restoration.id,
+            count: selection.archives.length,
+            targetAt: selection.recoveryTargetAt?.toISOString() ?? null,
+            encryptionRequired: await restoreEncryptionRequired(databaseId),
+        };
+        return {file: null, metaFile: null, size: null, enginePayload: {...built.payload, logs}};
     }
 
     const key = await restoreKeyCiphertext(
@@ -273,4 +296,57 @@ export async function prepareRestoration(
     await setStatus("ongoing");
 
     return {file, metaFile, size: restoration.backupStorage.size, enginePayload: key.keyCiphertext ? {keyCiphertext: key.keyCiphertext} : null};
+}
+
+export type LogArchiveFile = {
+    url: string;
+    size: number | null;
+    keyCiphertext?: string;
+    startPosition: string;
+    endPosition: string;
+};
+
+export async function buildLogArchivePage(
+    restoration: typeof drizzleDb.schemas.restoration.$inferSelect & {backupStorage: BackupStorage | null},
+    agent: Agent,
+    agentKey: Buffer | null,
+    offset: number,
+    limit: number,
+): Promise<{files: LogArchiveFile[]} | {error: string}> {
+    await dbClient
+        .update(drizzleDb.schemas.restoration)
+        .set(withUpdatedAt({}))
+        .where(eq(drizzleDb.schemas.restoration.id, restoration.id));
+    if (!restoration.backupStorage) return {error: "The base backup of this restoration is gone"};
+    const channelId = restoration.backupStorage.storageChannelId;
+    const selection = await selectionForRestoration(restoration, channelId);
+    if (!selection) return {error: "The archived logs of this restoration are no longer available"};
+    const page = selection.archives.slice(offset, offset + limit);
+    if (page.length === 0) return {files: []};
+    const usableCopies = new Map(selection.copyRows
+        .filter((copy) => copy.storageChannelId === channelId && copy.status === "success" && copy.presence !== "missing" && copy.deletedAt === null)
+        .map((copy) => [copy.logArchiveId, copy]));
+    const agentVersion = agent.version ?? undefined;
+    const files: LogArchiveFile[] = [];
+    for (const archive of page) {
+        const copy = usableCopies.get(archive.id);
+        if (!copy?.path) return {error: "An archived log file is missing on this storage"};
+        const signed = await dispatchStorage({
+            action: "get",
+            data: {path: copy.path, signedUrl: true, expiresInSeconds: LOG_ARCHIVE_LINK_SECONDS},
+            metadata: {storageId: channelId, fileKind: "backups"},
+        }, undefined, channelId);
+        if (signed.file instanceof Readable) signed.file.destroy();
+        if (!signed.success || !signed.url) return {error: "Failed to get the download URL of an archived log file"};
+        const key = await restoreKeyCiphertext(copy, agent, agentVersion, agentKey);
+        if ("error" in key) return {error: key.error};
+        files.push({
+            url: signed.url,
+            size: copy.size,
+            ...key,
+            startPosition: archive.startPosition.toString(),
+            endPosition: archive.endPosition.toString(),
+        });
+    }
+    return {files};
 }

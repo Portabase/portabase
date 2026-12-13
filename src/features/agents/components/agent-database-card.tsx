@@ -21,6 +21,7 @@ export type AgentDatabaseCardProps = {
     canDeleteDatabases?: boolean;
     canConfigureDatabases?: boolean;
     agentLastContact?: Date | string | null;
+    agentVersion?: string | null;
 };
 
 export const AgentDatabaseCard = (props: AgentDatabaseCardProps) => {
@@ -29,6 +30,7 @@ export const AgentDatabaseCard = (props: AgentDatabaseCardProps) => {
         canDeleteDatabases = false,
         canConfigureDatabases = true,
         agentLastContact,
+        agentVersion,
     } = props;
 
     return (
@@ -40,6 +42,7 @@ export const AgentDatabaseCard = (props: AgentDatabaseCardProps) => {
                     canConfigureDatabases ? (
                         <DatabaseConfigModal
                             agentId={database.agentId}
+                            agentVersion={agentVersion}
                             database={database}
                             trigger={
                                 <Button

@@ -193,6 +193,7 @@ export const AgentContentPage = ({edgeKey, agent: initialAgent, canDeleteDatabas
                         canDeleteDatabases={canDeleteDatabases}
                         canConfigureDatabases={supportsDatabaseConfig}
                         agentLastContact={agent.lastContact}
+                        agentVersion={agent.version}
                     />
                 ) : (
                     <p className="text-sm text-muted-foreground px-1">No databases yet. Add one to push its config to the agent.</p>

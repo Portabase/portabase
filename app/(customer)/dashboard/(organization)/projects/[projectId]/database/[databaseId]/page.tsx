@@ -11,6 +11,7 @@ import { DatabaseContent } from "@/features/database/components/database-content
 import { getHealthLast12hLogs } from "@/db/services/healthcheck";
 import { LogsModalProvider } from "@/features/logs/components/logs-modal-context";
 import { maskConfigForDashboard } from "@/features/database/utils/credential-fields";
+import { loadPitrStatus } from "@/features/database/services/log-archive.service";
 import { resolveEncryptionSource } from "@/features/database/utils/policy-resolution";
 
 export default async function RoutePage(
@@ -110,6 +111,11 @@ export default async function RoutePage(
     project: dbItem.project?.encryption,
   });
 
+  const pitr =
+    dbItem.dbms === "postgresql-cluster" && dbItem.backupEngine === "physical"
+      ? await loadPitrStatus(dbItem.id)
+      : null;
+
   return (
     <Page>
       <LogsModalProvider>
@@ -126,6 +132,7 @@ export default async function RoutePage(
             activeOrganizationChannels={[]}
             activeOrganizationStorageChannels={[]}
             encryptionEnforcedBy={encryptionEnforcedBy}
+            pitr={pitr}
           />
         </BackupModalProvider>
       </LogsModalProvider>

@@ -16,7 +16,7 @@ import {capitalizeFirstLetter} from "@/utils/text";
 import {RetentionPolicySheet} from "@/features/database/components/retention-policy-sheet";
 import {CronButton} from "@/features/database/components/cron-button";
 import {ChannelPoliciesModal} from "@/features/database/components/channels-policy-modal";
-import {HardDrive, Megaphone} from "lucide-react";
+import {AlertCircleIcon, HardDrive, Megaphone} from "lucide-react";
 import {ImportModal} from "@/features/database/components/import-modal";
 import {BackupButton} from "@/features/database/components/backup-button";
 import {HealthModal} from "@/features/database/components/health-modal";
@@ -26,11 +26,13 @@ import {LogsModal} from "@/features/logs/components/logs-modal";
 import {InfoTooltip} from "@/features/stats/components/info-tooltip";
 import {isEncryptable, METHOD_DESCRIPTIONS, METHOD_LABELS} from "@/features/database/utils/backup-method";
 import {Alert, AlertDescription, AlertTitle} from "@/components/ui/alert";
-import {AlertCircleIcon} from "lucide-react";
 import {agentSupportsPhysical, MIN_PHYSICAL_AGENT_VERSION} from "@/features/agents/utils/version";
 import {EncryptionToggleButton} from "@/features/database/components/encryption-switch";
 import {DownloadBackupKeyButton} from "@/features/database/components/download-backup-key-button";
 import type {EncryptionLevel} from "@/features/database/utils/policy-resolution";
+import {PitrCard} from "@/features/database/components/pitr-card";
+import type {PitrStatus} from "@/features/database/services/log-archive.service";
+import type {PostgresqlClusterOptions} from "@/features/database/schemas/database-config.schema";
 
 export type DatabaseContentProps = {
     isAlreadyRestore: boolean;
@@ -44,6 +46,7 @@ export type DatabaseContentProps = {
     activeOrganizationStorageChannels: any[];
     databaseHealthLogs: HealthcheckLog[]
     encryptionEnforcedBy: EncryptionLevel | null;
+    pitr: PitrStatus | null;
 };
 
 export const DatabaseContent = (props: DatabaseContentProps) => {
@@ -226,6 +229,8 @@ export const DatabaseContent = (props: DatabaseContentProps) => {
                     availableBackups={stats.availableBackups}
                     totalBackups={stats.totalBackups}
                 />
+                {props.pitr && <PitrCard databaseId={database.id} status={props.pitr} canRestore={!isMember}
+                    pitrEnabled={database.config ? (database.config.options as PostgresqlClusterOptions | undefined)?.pitr === true : true}/>}
                 <LogsModal/>
                 <DatabaseBackupActionsModal dbms={database.dbms}/>
                 <DatabaseTabs

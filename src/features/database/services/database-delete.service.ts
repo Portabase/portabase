@@ -6,8 +6,9 @@ import {withUpdatedAt} from "@/db/utils";
 import {logger} from "@/lib/logger";
 import {purgeRepo} from "@/lib/restic";
 import {purgeSyncReplica} from "@/lib/sync";
+import {purgeLogArchives} from "@/lib/tasks/database/log-retention";
 import {deleteBackupService} from "@/lib/tasks/database/utils/backup-delete.service";
-import {assertCanDeleteDatabase, DatabaseNotFoundError} from "@/features/database/utils/database-acl";
+import {assertCanDeleteDatabase, assertNoLogStream, DatabaseNotFoundError} from "@/features/database/utils/database-acl";
 import {REPLICA_ENGINES} from "@/features/database/utils/backup-method";
 
 const log = logger.child({module: "features/database/delete"});
@@ -88,6 +89,16 @@ async function purgeDatabaseBackups(databaseId: string): Promise<number> {
     await purgeResticRepos(databaseId, database?.agentDatabaseId ?? null);
     await purgeSyncReplicas(databaseId, database?.agentDatabaseId ?? null);
 
+    let failedBackupCount = 0;
+    try {
+        const purged = await purgeLogArchives(databaseId);
+        log.info({name: "purgeDatabaseBackups", databaseId, ...purged}, "Log archives purged");
+        failedBackupCount += purged.failures;
+    } catch (error) {
+        failedBackupCount++;
+        log.error({name: "purgeDatabaseBackups", databaseId, error: error instanceof Error ? error.message : String(error)}, "log archive purge failed");
+    }
+
     const backups = await db.query.backup.findMany({
         where: and(
             eq(drizzleDb.schemas.backup.databaseId, databaseId),
@@ -95,8 +106,6 @@ async function purgeDatabaseBackups(databaseId: string): Promise<number> {
         ),
         columns: {id: true},
     });
-
-    let failedBackupCount = 0;
 
     for (const backup of backups) {
         try {
@@ -131,8 +140,14 @@ export async function deleteDatabaseService(input: DeleteDatabaseInput): Promise
     const {databaseId} = input;
 
     await assertCanDeleteDatabase(databaseId);
+    await assertNoLogStream(databaseId);
 
     const failedBackupCount = await purgeDatabaseBackups(databaseId);
+
+    await db
+        .delete(drizzleDb.schemas.logStream)
+        .where(eq(drizzleDb.schemas.logStream.databaseId, databaseId))
+        .execute();
 
     await db
         .delete(drizzleDb.schemas.retentionPolicy)

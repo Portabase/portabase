@@ -9,6 +9,7 @@ import {deleteDatabaseService} from "@/features/database/services/database-delet
 import {
     AgentOnlineError,
     DatabaseNotFoundError,
+    LogStreamActiveError,
     UnauthorizedError,
 } from "@/features/database/utils/database-acl";
 
@@ -40,6 +41,19 @@ export const deleteDatabaseAction = userAction
                     success: false,
                     actionError: {
                         message: "Agent must be offline to delete a database.",
+                        status: 409,
+                        messageParams: {
+                            databaseId: parsedInput.databaseId,
+                        },
+                    },
+                };
+            }
+
+            if (error instanceof LogStreamActiveError) {
+                return {
+                    success: false,
+                    actionError: {
+                        message: error.message,
                         status: 409,
                         messageParams: {
                             databaseId: parsedInput.databaseId,

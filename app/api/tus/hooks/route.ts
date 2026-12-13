@@ -7,6 +7,7 @@ import * as drizzleDb from "@/db";
 import {env} from "@/env.mjs";
 import {logger} from "@/lib/logger";
 import {backupFolderName} from "@/utils/file-prefix";
+import {liveLogCopy} from "@/features/database/services/log-archive.service";
 
 const log = logger.child({module: "api/tus/hooks"});
 
@@ -93,8 +94,12 @@ export async function POST(request: Request) {
                     ),
                     with: {backup: true},
                 });
+                const logCopy = storage ? null : await liveLogCopy(backupStorageId, database.id);
+                const matched = storage
+                    ? {databaseId: storage.backup?.databaseId, path: storage.path}
+                    : logCopy && {databaseId: database.id, path: logCopy.path};
 
-                if (!storage || storage.backup?.databaseId !== database.id || (storage.path && storage.path !== filePath)) {
+                if (!matched || matched.databaseId !== database.id || (matched.path && matched.path !== filePath)) {
                     log.warn({backupStorageId, generatedId}, "No pending backup storage matches TUS hook");
                     return NextResponse.json({error: "Forbidden"}, {status: 403});
                 }
