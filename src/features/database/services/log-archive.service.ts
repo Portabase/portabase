@@ -31,7 +31,7 @@ export const declareBodySchema = z.object({
     coveredUntil: z.iso.datetime({offset: true}),
     lastCommitAt: z.iso.datetime({offset: true}).nullable(),
     gap: z.boolean(),
-    tailHash: z.string().regex(/^[0-9a-f]{64}$/).optional(),
+    tailHash: z.string().regex(/^[0-9a-f]{64}$/).nullish(),
     meta: z.record(z.string(), z.unknown()).refine((meta) => Buffer.byteLength(JSON.stringify(meta)) <= 4096),
 }).refine((body) => BigInt(body.startPosition) < BigInt(body.endPosition));
 
@@ -148,9 +148,10 @@ export async function recordCopy(
     });
 }
 
-async function declaredAfterCursor(tx: Transaction, databaseId: string, cursor: NonNullable<Cursor>, createdAt: Date) {
+async function declaredAfterCursor(tx: Transaction, databaseId: string, epoch: string, cursor: NonNullable<Cursor>, createdAt: Date) {
     const [cursorArchive] = await tx.select({createdAt: logArchive.createdAt}).from(logArchive).where(and(
         eq(logArchive.databaseId, databaseId),
+        eq(logArchive.epoch, epoch),
         isNull(logArchive.deletedAt),
         eq(logArchive.status, "success"),
         eq(logArchive.lineage, cursor.lineage),
@@ -180,7 +181,7 @@ export async function finishArchive(database: DatabaseRef, archiveId: string, st
             cursor ? {position: BigInt(cursor.position), lineage: cursor.lineage} : null,
             {lineage: archive.lineage, startPosition: BigInt(archive.startPosition), gap: archive.gapBefore},
         );
-        const follows = archive.epoch === stream.epoch && decision.accept && (!decision.newLineage || cursor === null || await declaredAfterCursor(tx, database.id, cursor, archive.createdAt));
+        const follows = archive.epoch === stream.epoch && decision.accept && (!decision.newLineage || cursor === null || await declaredAfterCursor(tx, database.id, stream.epoch, cursor, archive.createdAt));
         const accepted = follows && status === "success" && copies.some((copy) => copy.status === "success");
         await tx.update(logArchive)
             .set(withUpdatedAt({status: accepted ? "success" : "failed", size: copies.find((copy) => copy.status === "success")?.size ?? null}))
