@@ -1,5 +1,6 @@
 import "server-only";
 
+import {summarizeStorageResult} from "@/lib/log-redaction";
 import {eq} from 'drizzle-orm';
 import {Json} from "drizzle-zod";
 
@@ -106,7 +107,7 @@ export async function dispatchStorage(
             input,
         );
 
-        log.debug({ result: dispatchResult }, "Storage dispatch result");
+        log.debug({ result: summarizeStorageResult(dispatchResult) }, "Storage dispatch result");
         return dispatchResult;
 
     } catch (err: any) {

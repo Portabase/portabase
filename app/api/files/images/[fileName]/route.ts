@@ -1,4 +1,5 @@
 import {NextResponse} from "next/server";
+import {summarizeStorageResult} from "@/lib/log-redaction";
 import {auth} from "@/lib/auth/auth";
 import {headers} from "next/headers";
 import {StorageInput} from "@/features/storages/types";
@@ -56,7 +57,7 @@ export async function GET(
         const result = await dispatchStorage(input, undefined, storageId);
 
         if (!result.file || !(result.file instanceof Readable)) {
-            log.error({error: result}, `An error occurred while getting file`);
+            log.error({error: summarizeStorageResult(result)}, `An error occurred while getting file`);
             return NextResponse.json(
                 {error: "Invalid file payload"},
                 {status: 500}
