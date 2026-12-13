@@ -24,6 +24,8 @@ export class DatabaseConfigError extends Error {
   }
 }
 
+const pitrOn = (config: unknown) => (config as { options?: { pitr?: unknown } } | null)?.options?.pitr === true;
+
 export async function upsertDatabaseConfig({
   agentId,
   databaseId,
@@ -62,6 +64,15 @@ export async function upsertDatabaseConfig({
     const badPattern = engine === "restic" ? unsupportedSnapshotPattern(nextConfig) : undefined;
     if (badPattern) {
       throw new DatabaseConfigError(`Exclude pattern "${badPattern}": brace patterns {a,b} are not supported in Snapshots mode.`);
+    }
+    if (engine === "physical" && pitrOn(nextConfig) && !pitrOn(existing.config)) {
+      const [stopping] = await db
+        .select({ databaseId: drizzleDb.schemas.logStream.databaseId })
+        .from(drizzleDb.schemas.logStream)
+        .where(eq(drizzleDb.schemas.logStream.databaseId, databaseId));
+      if (stopping) {
+        throw new DatabaseConfigError("Point-in-time recovery is still stopping on the agent. Wait until the stream is stopped, then turn it on again.");
+      }
     }
 
     const config = encryptConfigSecrets(
