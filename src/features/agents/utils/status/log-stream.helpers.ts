@@ -186,6 +186,7 @@ export function logStreamAction(
             position: stored.cursorPosition,
             lineage: stored.cursorLineage,
             coveredUntil: stored.cursorCoveredUntil?.toISOString(),
+            tailHash: stored.cursorTailHash ?? undefined,
         }
         : null;
     return {action, cursor};

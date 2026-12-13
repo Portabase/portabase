@@ -1,6 +1,7 @@
 export type LogArchiveNode = {
     id: string;
     lineage: string;
+    epoch: string;
     startPosition: bigint;
     endPosition: bigint;
     coveredUntil: Date;
@@ -20,6 +21,7 @@ export type LogArchiveCopy = {
 export type LogBase = {
     backupId: string;
     lineage: string;
+    epoch: string | null;
     startPosition: bigint;
     endPosition: bigint;
     consistentAt: Date;
@@ -38,6 +40,8 @@ export const decideBatch = (
     return { accept: false };
 };
 
+const historyOf = (node: { lineage: string; epoch: string | null }) => `${node.epoch}:${node.lineage}`;
+
 const byPosition = (first: LogArchiveNode, second: LogArchiveNode) =>
     first.startPosition < second.startPosition ? -1 : first.startPosition > second.startPosition ? 1 : 0;
 
@@ -52,7 +56,7 @@ export const runsOnChannel = (archives: LogArchiveNode[], copies: LogArchiveCopy
         .filter((archive) => archive.status === "success" && archive.deletedAt === null && archiveIds.has(archive.id))
         .sort((first, second) => byPosition(first, second) || (first.id < second.id ? -1 : first.id > second.id ? 1 : 0))
         .filter((archive) => {
-            const start = `${archive.lineage}:${archive.startPosition}`;
+            const start = `${historyOf(archive)}:${archive.startPosition}`;
             if (keptStarts.has(start)) return false;
             keptStarts.add(start);
             return true;
@@ -61,7 +65,7 @@ export const runsOnChannel = (archives: LogArchiveNode[], copies: LogArchiveCopy
     for (const archive of usable) {
         const lastRun = runs.find((run) => {
             const last = run[run.length - 1];
-            return last.lineage === archive.lineage && last.endPosition === archive.startPosition;
+            return historyOf(last) === historyOf(archive) && last.endPosition === archive.startPosition;
         });
         if (lastRun) lastRun.push(archive);
         else runs.push([archive]);
@@ -70,9 +74,10 @@ export const runsOnChannel = (archives: LogArchiveNode[], copies: LogArchiveCopy
 };
 
 const anchorOf = (runs: LogArchiveNode[][], base: LogBase) => {
+    if (base.epoch === null) return null;
     for (const run of runs) {
         const anchorIndex = run.findIndex(
-            (archive) => archive.lineage === base.lineage && archive.startPosition <= base.endPosition && base.endPosition < archive.endPosition,
+            (archive) => historyOf(archive) === historyOf(base) && archive.startPosition <= base.endPosition && base.endPosition < archive.endPosition,
         );
         if (anchorIndex >= 0) return { run, anchorIndex };
     }
@@ -155,23 +160,24 @@ export const nearestRestorableOnChannels = (channels: { stretches: { from: strin
     );
 
 export const expiredArchiveIds = (keptBases: LogBase[], archives: LogArchiveNode[], keepAfter: Date | null) => {
-    const oldestEndByLineage = new Map<string, bigint>();
+    const oldestEndByHistory = new Map<string, bigint>();
     for (const base of keptBases) {
-        const known = oldestEndByLineage.get(base.lineage);
-        if (known === undefined || base.endPosition < known) oldestEndByLineage.set(base.lineage, base.endPosition);
+        if (base.epoch === null) continue;
+        const known = oldestEndByHistory.get(historyOf(base));
+        if (known === undefined || base.endPosition < known) oldestEndByHistory.set(historyOf(base), base.endPosition);
     }
     const keptFromPosition = new Map<string, bigint>();
     if (keepAfter !== null) {
         for (const archive of [...archives].sort(byPosition)) {
-            if (archive.coveredUntil > keepAfter && !keptFromPosition.has(archive.lineage)) keptFromPosition.set(archive.lineage, archive.startPosition);
+            if (archive.coveredUntil > keepAfter && !keptFromPosition.has(historyOf(archive))) keptFromPosition.set(historyOf(archive), archive.startPosition);
         }
     }
     return archives
         .filter((archive) => {
             if (archive.deletedAt !== null) return false;
-            const keptFrom = keptFromPosition.get(archive.lineage);
+            const keptFrom = keptFromPosition.get(historyOf(archive));
             if (keptFrom !== undefined && archive.startPosition >= keptFrom) return false;
-            const oldestEnd = oldestEndByLineage.get(archive.lineage);
+            const oldestEnd = oldestEndByHistory.get(historyOf(archive));
             return oldestEnd === undefined || archive.endPosition <= oldestEnd;
         })
         .map((archive) => archive.id);

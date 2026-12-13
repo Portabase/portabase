@@ -13,10 +13,12 @@ export type LogStreamGap = { from: string; to: string; at: string };
 
 export const logStream = pgTable("log_streams", {
     databaseId: uuid("database_id").primaryKey().references(() => database.id, {onDelete: "cascade"}),
+    epoch: uuid("epoch").notNull().defaultRandom(),
     state: logStreamStateEnum("state").notNull().default("starting"),
     cursorPosition: numeric("cursor_position", {precision: 39, scale: 0}),
     cursorLineage: text("cursor_lineage"),
     cursorCoveredUntil: timestamp("cursor_covered_until", {withTimezone: true}),
+    cursorTailHash: text("cursor_tail_hash"),
     lastShippedAt: timestamp("last_shipped_at", {withTimezone: true}),
     reportedLineage: text("reported_lineage"),
     lastError: text("last_error"),
@@ -29,6 +31,7 @@ export const logArchive = pgTable("log_archives", {
     id: uuid("id").primaryKey().defaultRandom(),
     databaseId: uuid("database_id").notNull().references(() => database.id, {onDelete: "cascade"}),
     lineage: text("lineage").notNull(),
+    epoch: uuid("epoch").notNull(),
     startPosition: numeric("start_position", {precision: 39, scale: 0}).notNull(),
     endPosition: numeric("end_position", {precision: 39, scale: 0}).notNull(),
     coveredUntil: timestamp("covered_until", {withTimezone: true}),
@@ -36,6 +39,7 @@ export const logArchive = pgTable("log_archives", {
     size: bigint("size", {mode: "number"}),
     status: backupStorageStatusEnum("status").notNull().default("pending"),
     gapBefore: boolean("gap_before").notNull().default(false),
+    tailHash: text("tail_hash"),
     meta: jsonb("meta").$type<Record<string, unknown>>(),
     ...timestamps,
 }, (table) => [

@@ -75,6 +75,7 @@ export const backupManifest = pgTable("backup_manifests", {
         .references(() => backup.id, {onDelete: "cascade"}),
     manifest: text("manifest").notNull(),
     lineage: text("lineage"),
+    logEpoch: uuid("log_epoch"),
     startPosition: numeric("start_position", {precision: 39, scale: 0}),
     endPosition: numeric("end_position", {precision: 39, scale: 0}),
     consistentAt: timestamp("consistent_at", {withTimezone: true}),

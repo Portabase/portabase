@@ -215,10 +215,15 @@ export const PATCH = withAgentCheck(async (request: Request, {params, agent}: {
                     .values({backupId: backup.id, manifest: acceptedManifest})
                     .onConflictDoUpdate({target: drizzleDb.schemas.backupManifest.backupId, set: {manifest: acceptedManifest}});
                 if (acceptedLogBase !== null) {
+                    const [stream] = await tx
+                        .select({epoch: drizzleDb.schemas.logStream.epoch})
+                        .from(drizzleDb.schemas.logStream)
+                        .where(eq(drizzleDb.schemas.logStream.databaseId, database.id));
                     await tx
                         .update(drizzleDb.schemas.backupManifest)
                         .set({
                             lineage: acceptedLogBase.lineage,
+                            logEpoch: stream?.epoch ?? null,
                             startPosition: acceptedLogBase.startPosition,
                             endPosition: acceptedLogBase.endPosition,
                             consistentAt: new Date(acceptedLogBase.consistentAt),

@@ -78,6 +78,7 @@ async function keptBasesOf(databaseId: string): Promise<LogBase[]> {
           {
             backupId,
             lineage: manifest.lineage,
+            epoch: manifest.logEpoch,
             startPosition: BigInt(manifest.startPosition),
             endPosition: BigInt(manifest.endPosition),
             consistentAt: manifest.consistentAt,
@@ -100,13 +101,14 @@ async function oldestRunningBackupAt(databaseId: string) {
 async function keepAnchors(databaseId: string, keepAfter: Date | null): Promise<LogArchiveNode[]> {
   if (keepAfter === null) return [];
   const rows = await db
-    .select({ lineage: logArchive.lineage, firstKept: sql<string>`min(${logArchive.startPosition})` })
+    .select({ lineage: logArchive.lineage, epoch: logArchive.epoch, firstKept: sql<string>`min(${logArchive.startPosition})` })
     .from(logArchive)
     .where(and(eq(logArchive.databaseId, databaseId), isNull(logArchive.deletedAt), gt(logArchive.coveredUntil, keepAfter)))
-    .groupBy(logArchive.lineage);
+    .groupBy(logArchive.lineage, logArchive.epoch);
   return rows.map((row) => ({
-    id: `anchor:${row.lineage}`,
+    id: `anchor:${row.epoch}:${row.lineage}`,
     lineage: row.lineage,
+    epoch: row.epoch,
     startPosition: BigInt(row.firstKept),
     endPosition: BigInt(row.firstKept),
     coveredUntil: new Date(keepAfter.getTime() + 1),
@@ -179,6 +181,7 @@ export async function enforceLogRetention(databaseId: string) {
     const nodes: LogArchiveNode[] = rows.map((row) => ({
       id: row.id,
       lineage: row.lineage,
+      epoch: row.epoch,
       startPosition: BigInt(row.startPosition),
       endPosition: BigInt(row.endPosition),
       coveredUntil: row.coveredUntil!,

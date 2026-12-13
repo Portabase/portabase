@@ -31,6 +31,7 @@ export const declareBodySchema = z.object({
     coveredUntil: z.iso.datetime({offset: true}),
     lastCommitAt: z.iso.datetime({offset: true}).nullable(),
     gap: z.boolean(),
+    tailHash: z.string().regex(/^[0-9a-f]{64}$/).optional(),
     meta: z.record(z.string(), z.unknown()).refine((meta) => Buffer.byteLength(JSON.stringify(meta)) <= 4096),
 }).refine((body) => BigInt(body.startPosition) < BigInt(body.endPosition));
 
@@ -58,7 +59,7 @@ export const finishBodySchema = z.object({
 export type DeclareBody = z.infer<typeof declareBodySchema>;
 export type CopyBody = z.infer<typeof copyBodySchema>;
 type DatabaseRef = { id: string; agentDatabaseId: string | null };
-type Cursor = { position: string; lineage: string; coveredUntil?: string } | null;
+type Cursor = { position: string; lineage: string; coveredUntil?: string; tailHash?: string } | null;
 
 const {logStream, logArchive, logArchiveStorage} = drizzleDb.schemas;
 
@@ -68,6 +69,7 @@ const cursorOf = (stream: typeof logStream.$inferSelect | undefined): Cursor =>
             position: stream.cursorPosition,
             lineage: stream.cursorLineage,
             ...(stream.cursorCoveredUntil && {coveredUntil: stream.cursorCoveredUntil.toISOString()}),
+            ...(stream.cursorTailHash && {tailHash: stream.cursorTailHash}),
         }
         : null;
 
@@ -87,17 +89,20 @@ export async function declareArchive(database: DatabaseRef, body: DeclareBody) {
             isNull(logArchive.deletedAt),
             eq(logArchive.status, "pending"),
             eq(logArchive.lineage, body.lineage),
+            eq(logArchive.epoch, stream.epoch),
             eq(logArchive.startPosition, body.startPosition),
             eq(logArchive.endPosition, body.endPosition),
         ));
         const [archive] = pending ? [pending] : await tx.insert(logArchive).values({
             databaseId: database.id,
             lineage: body.lineage,
+            epoch: stream.epoch,
             startPosition: body.startPosition,
             endPosition: body.endPosition,
             coveredUntil: new Date(body.coveredUntil),
             lastCommitAt: body.lastCommitAt ? new Date(body.lastCommitAt) : null,
             gapBefore: decision.gap,
+            tailHash: body.tailHash ?? null,
             meta: body.meta,
         }).returning();
         const existingCopies = pending ? await tx.select().from(logArchiveStorage).where(eq(logArchiveStorage.logArchiveId, pending.id)) : [];
@@ -175,7 +180,7 @@ export async function finishArchive(database: DatabaseRef, archiveId: string, st
             cursor ? {position: BigInt(cursor.position), lineage: cursor.lineage} : null,
             {lineage: archive.lineage, startPosition: BigInt(archive.startPosition), gap: archive.gapBefore},
         );
-        const follows = decision.accept && (!decision.newLineage || cursor === null || await declaredAfterCursor(tx, database.id, cursor, archive.createdAt));
+        const follows = archive.epoch === stream.epoch && decision.accept && (!decision.newLineage || cursor === null || await declaredAfterCursor(tx, database.id, cursor, archive.createdAt));
         const accepted = follows && status === "success" && copies.some((copy) => copy.status === "success");
         await tx.update(logArchive)
             .set(withUpdatedAt({status: accepted ? "success" : "failed", size: copies.find((copy) => copy.status === "success")?.size ?? null}))
@@ -186,6 +191,7 @@ export async function finishArchive(database: DatabaseRef, archiveId: string, st
                 cursorPosition: archive.endPosition,
                 cursorLineage: archive.lineage,
                 cursorCoveredUntil: archive.coveredUntil,
+                cursorTailHash: archive.tailHash,
                 lastShippedAt: new Date(),
             }))
             .where(eq(logStream.databaseId, database.id))
@@ -224,6 +230,7 @@ export async function loadLogWindow(databaseId: string, scope?: WindowScope) {
             ? [{
                 backupId,
                 lineage: manifest.lineage,
+                epoch: manifest.logEpoch,
                 startPosition: BigInt(manifest.startPosition),
                 endPosition: BigInt(manifest.endPosition),
                 consistentAt: manifest.consistentAt,
@@ -232,9 +239,10 @@ export async function loadLogWindow(databaseId: string, scope?: WindowScope) {
     );
     const scopeBase = scope ? manifestRows[0]?.manifest : undefined;
     const archiveScope = scope
-        ? scopeBase?.lineage && scopeBase.endPosition !== null
+        ? scopeBase?.lineage && scopeBase.logEpoch && scopeBase.endPosition !== null
             ? [
                 eq(logArchive.lineage, scopeBase.lineage),
+                eq(logArchive.epoch, scopeBase.logEpoch),
                 gt(logArchive.endPosition, scopeBase.endPosition),
                 ...(scope.logEndPosition !== null ? [lte(logArchive.startPosition, scope.logEndPosition)] : []),
             ]
@@ -246,6 +254,7 @@ export async function loadLogWindow(databaseId: string, scope?: WindowScope) {
             ? [{
                 id: row.id,
                 lineage: row.lineage,
+                epoch: row.epoch,
                 startPosition: BigInt(row.startPosition),
                 endPosition: BigInt(row.endPosition),
                 coveredUntil: row.coveredUntil,
