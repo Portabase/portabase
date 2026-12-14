@@ -7,6 +7,7 @@ import {useBackupModal} from "@/features/database/components/backup-modal-contex
 import {DatabaseKpi} from "@/features/database/components/database-kpi";
 import {useQuery} from "@tanstack/react-query";
 import {getDatabaseDataAction} from "@/features/database/actions/backup-get-data.action";
+import {getPitrStatusAction} from "@/features/database/actions/pitr-status.action";
 import {
     PageContent,
     PageDescription,
@@ -24,7 +25,7 @@ import {HealthcheckLog} from "@/db/schema/15_healthcheck-log";
 import {Badge} from "@/components/ui/badge";
 import {LogsModal} from "@/features/logs/components/logs-modal";
 import {InfoTooltip} from "@/features/stats/components/info-tooltip";
-import {isEncryptable, METHOD_DESCRIPTIONS, METHOD_LABELS} from "@/features/database/utils/backup-method";
+import {isEncryptable, METHOD_DESCRIPTIONS, METHOD_LABELS, supportsPointInTime} from "@/features/database/utils/backup-method";
 import {Alert, AlertDescription, AlertTitle} from "@/components/ui/alert";
 import {agentSupportsPhysical, MIN_PHYSICAL_AGENT_VERSION} from "@/features/agents/utils/version";
 import {EncryptionToggleButton} from "@/features/database/components/encryption-switch";
@@ -48,6 +49,8 @@ export type DatabaseContentProps = {
     encryptionEnforcedBy: EncryptionLevel | null;
     pitr: PitrStatus | null;
 };
+
+const PITR_STATUS_REFRESH_MS = 15_000;
 
 export const DatabaseContent = (props: DatabaseContentProps) => {
     const {} = useBackupModal();
@@ -76,12 +79,19 @@ export const DatabaseContent = (props: DatabaseContentProps) => {
             },
             isAlreadyRestore: props.isAlreadyRestore,
             isAlreadyBackup: false,
-            pitr: props.pitr,
             health: props.databaseHealthLogs
         },
         staleTime: 0,
         gcTime: 0,
         refetchInterval: 4000,
+    });
+
+    const {data: pitr} = useQuery({
+        queryKey: ["pitr-status", props.database.id],
+        queryFn: async () => (await getPitrStatusAction({databaseId: props.database.id}))?.data ?? null,
+        initialData: props.pitr,
+        refetchInterval: PITR_STATUS_REFRESH_MS,
+        enabled: supportsPointInTime(props.database),
     });
 
     const database = data?.database ?? props.database;
@@ -98,7 +108,6 @@ export const DatabaseContent = (props: DatabaseContentProps) => {
 
     const isAlreadyRestore = data?.isAlreadyRestore ?? props.isAlreadyRestore;
     const isAlreadyBackup = data?.isAlreadyBackup ?? false;
-    const pitr = data?.pitr ?? props.pitr;
 
     const isMember = props.activeMember.role === "member";
 

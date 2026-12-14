@@ -9,7 +9,6 @@ import {getOrganizationStorageChannels} from "@/db/services/storage-channel";
 import {getHealthLast12hLogs} from "@/db/services/healthcheck";
 import {assertCanReadDatabase} from "@/features/database/utils/database-acl";
 import {maskDatabaseSecretsForClient} from "@/features/database/utils/credential-fields";
-import {loadPitrStatus} from "@/features/database/services/log-archive.service";
 
 type ChannelRow = { id: string; name: string; provider: string; enabled: boolean };
 
@@ -114,9 +113,6 @@ export const getDatabaseDataAction = userAction
             },
             isAlreadyRestore,
             isAlreadyBackup,
-            pitr: database?.dbms === "postgresql-cluster" && database.backupEngine === "physical"
-                ? await loadPitrStatus(database.id)
-                : null,
             health: database ? await getHealthLast12hLogs({id: database.id}) : []
         };
     });

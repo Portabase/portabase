@@ -12,6 +12,7 @@ import { getHealthLast12hLogs } from "@/db/services/healthcheck";
 import { LogsModalProvider } from "@/features/logs/components/logs-modal-context";
 import { maskConfigForDashboard } from "@/features/database/utils/credential-fields";
 import { loadPitrStatus } from "@/features/database/services/log-archive.service";
+import { supportsPointInTime } from "@/features/database/utils/backup-method";
 import { resolveEncryptionSource } from "@/features/database/utils/policy-resolution";
 
 export default async function RoutePage(
@@ -111,10 +112,7 @@ export default async function RoutePage(
     project: dbItem.project?.encryption,
   });
 
-  const pitr =
-    dbItem.dbms === "postgresql-cluster" && dbItem.backupEngine === "physical"
-      ? await loadPitrStatus(dbItem.id)
-      : null;
+  const pitr = supportsPointInTime(dbItem) ? await loadPitrStatus(dbItem.id) : null;
 
   return (
     <Page>

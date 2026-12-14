@@ -55,6 +55,7 @@ export const PitrRestoreDialog = ({ databaseId, channels }: Props) => {
     if (response?.success) {
       toast.success(response.actionSuccess?.message);
       queryClient.invalidateQueries({ queryKey: ["database-data", databaseId] });
+      queryClient.invalidateQueries({ queryKey: ["pitr-status", databaseId] });
       queryClient.invalidateQueries({ queryKey: ["restorations", databaseId] });
       router.refresh();
       setOpen(false);

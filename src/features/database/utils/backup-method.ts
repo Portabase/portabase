@@ -64,6 +64,9 @@ export function describeRun(storage: Pick<BackupStorage, "status" | "size" | "st
 
 export const hasBackupMethod = (dbms: string) => dbms === "files" || dbms === "postgresql-cluster" || dbms === "db2";
 
+export const supportsPointInTime = (source: { dbms: string; backupEngine: string }) =>
+    source.dbms === "postgresql-cluster" && source.backupEngine === "physical";
+
 export function engineFromWire(method: unknown): BackupEngine | undefined {
     switch (method) {
         case "archive":
