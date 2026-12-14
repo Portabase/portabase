@@ -392,6 +392,7 @@ export async function loadPitrStatus(databaseId: string) {
         lastErrorAt: stream?.lastErrorAt?.toISOString() ?? null,
         gap: stream?.gap ?? null,
         channels,
+        bases: logWindow.bases.map((base) => ({backupId: base.backupId, consistentAt: base.consistentAt.toISOString()})),
         walBytes: averageBytes([...usage.byChannel.values()]),
         walBytesLastDay: averageBytes([...usage.byChannel.keys()].map((channelId) => usage.lastDayByChannel.get(channelId) ?? 0)),
         replayBytes: replaySelection ? replayBytesOf(replaySelection.archives) : 0,

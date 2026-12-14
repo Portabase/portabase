@@ -25,8 +25,8 @@ type PreviewInput = { channelId: string; targetAt: string | null };
 const PREVIEW_DELAY_MS = 300;
 const BACKUP_ONLY = "backup";
 
-const toLocalInputValue = (iso: string) => {
-  const date = new Date(iso);
+export const toLocalInputValue = (iso: string) => {
+  const date = new Date(Math.ceil(new Date(iso).getTime() / 1000) * 1000);
   return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 19);
 };
 

@@ -245,7 +245,7 @@ export const DatabaseContent = (props: DatabaseContentProps) => {
                 {pitr && <PitrCard databaseId={database.id} status={pitr} canRestore={!isMember}
                     pitrEnabled={database.config ? (database.config.options as PostgresqlClusterOptions | undefined)?.pitr === true : true}/>}
                 <LogsModal/>
-                <DatabaseBackupActionsModal dbms={database.dbms}/>
+                <DatabaseBackupActionsModal dbms={database.dbms} pitr={pitr}/>
                 <DatabaseTabs
                     activeMember={props.activeMember}
                     database={database}
