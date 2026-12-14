@@ -5,6 +5,7 @@ type BodyValue = (body: any, params: Record<string, string | undefined>) => unkn
 export type AuthAuditPath = {
     code: number;
     failureCode?: number;
+    when?: (body: any) => boolean;
     target?: AuditTargetType;
     targetId?: "self" | BodyValue;
     targetFromResult?: (returned: any) => string | undefined;
@@ -42,7 +43,7 @@ export const AUTH_AUDIT_PATHS: Record<string, AuthAuditPath> = {
     "/revoke-session": self(1040),
     "/revoke-sessions": self(1041),
     "/revoke-other-sessions": self(1041),
-    "/link-social": self(1050, (body) => ({provider: body?.provider})),
+    "/link-social": {...self(1050, (body) => ({provider: body?.provider})), when: (body) => Boolean(body?.idToken)},
     "/unlink-account": {code: 1051, target: "account", targetId: (body) => body?.accountId},
     "/api-key/create": {code: 1060, target: "api_key", targetFromResult: (returned) => returned?.id},
     "/api-key/delete": {code: 1061, target: "api_key", targetId: (body) => body?.keyId},

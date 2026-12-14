@@ -3,6 +3,7 @@ import {auditSummary} from "@/features/audit/components/audit-format";
 import type {AuditOutcome} from "@/features/audit/types";
 
 export const SECOND_FACTOR_REQUIRED = 1024;
+const SIGN_IN_METHOD_LINKED = 1050;
 
 type AuthPathCodes = {code: number; failureCode?: number};
 
@@ -10,16 +11,23 @@ export type AuthResult = {
     error: {status: number; message?: string} | null;
     body: unknown;
     signedIn: boolean;
+    redirectError?: string | null;
+    link?: {completed: boolean};
 };
 
 export type AuthClassification = {outcome: AuditOutcome; code: number; attributeToSession: boolean; error?: string};
 
 export function classifyAuthResult(entry: AuthPathCodes, result: AuthResult): AuthClassification {
     const failureCode = entry.failureCode ?? entry.code;
+    if (result.link) {
+        return result.link.completed
+            ? {outcome: "success", code: SIGN_IN_METHOD_LINKED, attributeToSession: false}
+            : {outcome: "failure", code: SIGN_IN_METHOD_LINKED, attributeToSession: false, error: result.redirectError ?? result.error?.message};
+    }
     if (result.error && result.error.status >= 300 && result.error.status < 400) {
         return result.signedIn
             ? {outcome: "success", code: entry.code, attributeToSession: true}
-            : {outcome: "failure", code: failureCode, attributeToSession: false, error: "Redirected without a session"};
+            : {outcome: "failure", code: failureCode, attributeToSession: false, error: result.redirectError ?? "Redirected without a session"};
     }
     if (result.error) {
         const refused = !entry.failureCode && (result.error.status === 401 || result.error.status === 403);
