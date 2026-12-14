@@ -1,5 +1,5 @@
 import "server-only";
-import {and, desc, eq, gt, inArray, isNull, lte, sql} from "drizzle-orm";
+import {and, desc, eq, gt, inArray, isNotNull, isNull, lte, sql} from "drizzle-orm";
 import {z} from "zod";
 import {db, type Transaction} from "@/db";
 import * as drizzleDb from "@/db";
@@ -11,6 +11,7 @@ import {
     restorableStretches,
     restorableUntil,
     selectForTarget,
+    sourceRestorableUntil,
     type LogArchiveCopy,
     type LogArchiveNode,
     type LogBase,
@@ -262,6 +263,7 @@ export async function loadLogWindow(databaseId: string, scope?: WindowScope) {
                 lastCommitAt: row.lastCommitAt,
                 status: row.status,
                 deletedAt: row.deletedAt,
+                size: row.size,
             }]
             : [],
     );
@@ -286,13 +288,42 @@ export type LogWindow = Awaited<ReturnType<typeof loadLogWindow>>;
 export const basesOnChannel = (logWindow: LogWindow, channelId: string) =>
     logWindow.bases.filter((base) => missingLinkOnChannel(logWindow.chain.nodes, logWindow.chain.storages, base.backupId, channelId) === null);
 
-export async function channelStretches(databaseId: string) {
-    const logWindow = await loadLogWindow(databaseId);
+export async function channelStretches(databaseId: string, loadedWindow?: LogWindow) {
+    const logWindow = loadedWindow ?? await loadLogWindow(databaseId);
     const channels = await getDatabaseStorageChannels(databaseId);
     return new Map(channels.map((channel) => [
         channel.id,
         restorableStretches(basesOnChannel(logWindow, channel.id), logWindow.archives, logWindow.copies, channel.id),
     ]));
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const averageBytes = (values: number[]) =>
+    values.length === 0 ? 0 : Math.round(values.reduce((total, value) => total + value, 0) / values.length);
+
+export async function loadWalUsage(databaseId: string, now = new Date()) {
+    const dayStart = new Date(now.getTime() - DAY_MS).toISOString();
+    const rows = await db
+        .select({
+            channelId: logArchiveStorage.storageChannelId,
+            totalBytes: sql<string>`sum(${logArchiveStorage.size})`,
+            lastDayBytes: sql<string>`coalesce(sum(${logArchiveStorage.size}) filter (where ${logArchiveStorage.createdAt} > ${dayStart}::timestamptz), 0)`,
+        })
+        .from(logArchiveStorage)
+        .innerJoin(logArchive, eq(logArchive.id, logArchiveStorage.logArchiveId))
+        .where(and(
+            eq(logArchive.databaseId, databaseId),
+            eq(logArchiveStorage.status, "success"),
+            isNotNull(logArchiveStorage.size),
+            isNull(logArchiveStorage.deletedAt),
+            isNull(logArchive.deletedAt),
+        ))
+        .groupBy(logArchiveStorage.storageChannelId);
+    return {
+        byChannel: new Map(rows.map((row) => [row.channelId, Number(row.totalBytes)])),
+        lastDayByChannel: new Map(rows.map((row) => [row.channelId, Number(row.lastDayBytes)])),
+    };
 }
 
 export async function loadPitrStatus(databaseId: string) {
@@ -301,7 +332,15 @@ export async function loadPitrStatus(databaseId: string) {
         .from(logStream)
         .where(eq(logStream.databaseId, databaseId));
     if (!stream && !(await hasLogArchives(databaseId))) return null;
-    const stretchesByChannel = await channelStretches(databaseId);
+    const logWindow = await loadLogWindow(databaseId);
+    const [stretchesByChannel, usage, [schedule]] = await Promise.all([
+        channelStretches(databaseId, logWindow),
+        loadWalUsage(databaseId),
+        db
+            .select({backupPolicy: drizzleDb.schemas.database.backupPolicy, fullBackupCron: drizzleDb.schemas.database.fullBackupCron})
+            .from(drizzleDb.schemas.database)
+            .where(eq(drizzleDb.schemas.database.id, databaseId)),
+    ]);
     const channelRows = stretchesByChannel.size === 0
         ? []
         : await db
@@ -315,8 +354,14 @@ export async function loadPitrStatus(databaseId: string) {
             name: channelRow.name,
             stretches: stretches.map((stretch) => ({from: stretch.from.toISOString(), to: stretch.to.toISOString()})),
             restorableUntil: restorableUntil(stretches)?.toISOString() ?? null,
+            walBytes: usage.byChannel.get(channelRow.id) ?? 0,
         };
     });
+    const latestUntil = sourceRestorableUntil(channels);
+    const replayChannel = channels.find((channel) => latestUntil !== null && channel.restorableUntil === latestUntil);
+    const replaySelection = replayChannel
+        ? selectForTarget(basesOnChannel(logWindow, replayChannel.id), logWindow.archives, logWindow.copies, replayChannel.id, null)
+        : null;
     return {
         state: stream ? stream.state : ("off" as const),
         lastShippedAt: stream?.lastShippedAt?.toISOString() ?? null,
@@ -324,6 +369,10 @@ export async function loadPitrStatus(databaseId: string) {
         lastErrorAt: stream?.lastErrorAt?.toISOString() ?? null,
         gap: stream?.gap ?? null,
         channels,
+        walBytes: averageBytes([...usage.byChannel.values()]),
+        walBytesLastDay: averageBytes([...usage.byChannel.keys()].map((channelId) => usage.lastDayByChannel.get(channelId) ?? 0)),
+        replayBytes: replaySelection?.archives.reduce((total, archive) => total + (archive.size ?? 0), 0) ?? 0,
+        baseScheduled: Boolean(schedule?.backupPolicy?.trim() || schedule?.fullBackupCron?.trim()),
     };
 }
 

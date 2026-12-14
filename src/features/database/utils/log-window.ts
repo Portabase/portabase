@@ -8,6 +8,7 @@ export type LogArchiveNode = {
     lastCommitAt: Date | null;
     status: string;
     deletedAt: Date | null;
+    size?: number | null;
 };
 
 export type LogArchiveCopy = {
