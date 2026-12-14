@@ -21,6 +21,7 @@ import {loadChain} from "@/features/database/services/physical-chain.service";
 import {resolveEncryptionSource} from "@/features/database/utils/policy-resolution";
 import {getDatabaseStorageChannels} from "@/features/agents/utils/status/storage-channels.helpers";
 import {hasLogArchives} from "@/lib/tasks/database/log-retention";
+import type {PostgresqlClusterOptions} from "@/features/database/schemas/database-config.schema";
 
 const positionSchema = z.string().regex(/^\d{1,39}$/);
 
@@ -298,6 +299,7 @@ export async function channelStretches(databaseId: string, loadedWindow?: LogWin
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const DEFAULT_SHIP_SECONDS = 60;
 
 const averageBytes = (values: number[]) =>
     values.length === 0 ? 0 : Math.round(values.reduce((total, value) => total + value, 0) / values.length);
@@ -328,16 +330,28 @@ export async function loadWalUsage(databaseId: string, now = new Date()) {
 
 export async function loadPitrStatus(databaseId: string) {
     const [stream] = await db
-        .select({state: logStream.state, lastShippedAt: logStream.lastShippedAt, lastError: logStream.lastError, lastErrorAt: logStream.lastErrorAt, gap: logStream.gap})
+        .select({
+            state: logStream.state,
+            lastShippedAt: logStream.lastShippedAt,
+            lastError: logStream.lastError,
+            lastErrorAt: logStream.lastErrorAt,
+            gap: logStream.gap,
+            health: logStream.health,
+            sourceAlertAt: logStream.sourceAlertAt,
+        })
         .from(logStream)
         .where(eq(logStream.databaseId, databaseId));
     if (!stream && !(await hasLogArchives(databaseId))) return null;
     const logWindow = await loadLogWindow(databaseId);
-    const [stretchesByChannel, usage, [schedule]] = await Promise.all([
+    const [stretchesByChannel, usage, [source]] = await Promise.all([
         channelStretches(databaseId, logWindow),
         loadWalUsage(databaseId),
         db
-            .select({backupPolicy: drizzleDb.schemas.database.backupPolicy, fullBackupCron: drizzleDb.schemas.database.fullBackupCron})
+            .select({
+                backupPolicy: drizzleDb.schemas.database.backupPolicy,
+                fullBackupCron: drizzleDb.schemas.database.fullBackupCron,
+                config: drizzleDb.schemas.database.config,
+            })
             .from(drizzleDb.schemas.database)
             .where(eq(drizzleDb.schemas.database.id, databaseId)),
     ]);
@@ -359,6 +373,12 @@ export async function loadPitrStatus(databaseId: string) {
     });
     const latestUntil = sourceRestorableUntil(channels);
     const replayChannel = channels.find((channel) => latestUntil !== null && channel.restorableUntil === latestUntil);
+    const lastCommitAt = logWindow.archives.reduce<Date | null>(
+        (latest, archive) =>
+            archive.status === "success" && archive.lastCommitAt && (latest === null || archive.lastCommitAt > latest) ? archive.lastCommitAt : latest,
+        null,
+    );
+    const shipSeconds = (source?.config?.options as PostgresqlClusterOptions | undefined)?.log_ship_seconds ?? DEFAULT_SHIP_SECONDS;
     const replaySelection = replayChannel
         ? selectForTarget(basesOnChannel(logWindow, replayChannel.id), logWindow.archives, logWindow.copies, replayChannel.id, null)
         : null;
@@ -372,7 +392,11 @@ export async function loadPitrStatus(databaseId: string) {
         walBytes: averageBytes([...usage.byChannel.values()]),
         walBytesLastDay: averageBytes([...usage.byChannel.keys()].map((channelId) => usage.lastDayByChannel.get(channelId) ?? 0)),
         replayBytes: replaySelection?.archives.reduce((total, archive) => total + (archive.size ?? 0), 0) ?? 0,
-        baseScheduled: Boolean(schedule?.backupPolicy?.trim() || schedule?.fullBackupCron?.trim()),
+        baseScheduled: Boolean(source?.backupPolicy?.trim() || source?.fullBackupCron?.trim()),
+        health: stream?.health ?? null,
+        sourceAlertAt: stream?.sourceAlertAt?.toISOString() ?? null,
+        lastCommitAt: lastCommitAt?.toISOString() ?? null,
+        shipSeconds,
     };
 }
 
