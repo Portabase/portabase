@@ -4,7 +4,7 @@ import {useState} from "react";
 import {Button} from "@/components/ui/button";
 import {Badge} from "@/components/ui/badge";
 import {Loader2, AlertTriangle} from "lucide-react";
-import {authClient} from "@/lib/auth/auth-client";
+import {authClient, signOut} from "@/lib/auth/auth-client";
 import {useMutation} from "@tanstack/react-query";
 import {toast} from "sonner";
 import {useRouter} from "next/navigation";
@@ -55,9 +55,19 @@ export function ProfileProviders({
             setLoadingProvider(null);
             router.refresh();
         },
-        onError: () => {
-            toast.error("An error occurred while unlinking provider.");
+        onError: (error: {code?: string; message?: string}) => {
             setLoadingProvider(null);
+            if (error.code === "SESSION_NOT_FRESH") {
+                toast.error("Sign in again to unlink this provider.", {
+                    className: "pointer-events-auto",
+                    action: {
+                        label: "Sign in again",
+                        onClick: () => signOut({fetchOptions: {onSuccess: () => router.push("/login")}}),
+                    },
+                });
+                return;
+            }
+            toast.error(error.message || "An error occurred while unlinking provider.");
         },
     });
 
@@ -65,18 +75,19 @@ export function ProfileProviders({
         mutationFn: async (provider: AuthProviderConfig) => {
             setLoadingProvider(provider.id);
             if (provider.type === "social") {
-                await authClient.linkSocial({
+                const {error} = await authClient.linkSocial({
                     provider: provider.id as string,
                     callbackURL: "/dashboard",
                 });
+                if (error) throw error;
             }
         },
         onSuccess: () => {
             setLoadingProvider(null);
             router.refresh();
         },
-        onError: () => {
-            toast.error("An error occurred while linking provider.");
+        onError: (error) => {
+            toast.error(error.message || "An error occurred while linking provider.");
             setLoadingProvider(null);
         },
     });
@@ -93,8 +104,7 @@ export function ProfileProviders({
             (acc) => acc.providerId === provider.id,
         );
         const isConnected = !!linkedAccount;
-        const canUnlink =
-            totalConnected > 1 || (totalConnected === 1 && !provider.isManual);
+        const canUnlink = totalConnected > 1;
         const isLoading = loadingProvider === provider.id;
 
         const isUnlinkDisabled =

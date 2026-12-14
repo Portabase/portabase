@@ -725,20 +725,6 @@ export const getAccounts = async () => {
   });
 };
 
-export const unlinkAccount = async (provider: string, account: string) => {
-  try {
-    const { status } = await auth.api.unlinkAccount({
-      body: {
-        providerId: provider,
-        accountId: account,
-      },
-      headers: await headers(),
-    });
-
-    return status;
-  } catch (e) {}
-};
-
 export const getOrganization = async ({
   organizationId,
   organizationSlug,
