@@ -785,6 +785,13 @@
       "when": 1797153661740,
       "tag": "0111_backup_log_epoch",
       "breakpoints": true
+    },
+    {
+      "idx": 112,
+      "version": "7",
+      "when": 1797231522669,
+      "tag": "0112_files_backup_written_size",
+      "breakpoints": true
     }
   ]
 }

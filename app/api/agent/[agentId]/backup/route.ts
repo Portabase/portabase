@@ -1,6 +1,6 @@
 import {NextResponse} from "next/server";
 import {z} from "zod";
-import {and, eq, isNull} from "drizzle-orm";
+import {and, avg, eq, isNull} from "drizzle-orm";
 import * as drizzleDb from "@/db";
 import {db as dbClient, db} from "@/db";
 import {getDatabaseOrThrow, withAgentCheck} from "./helpers";
@@ -14,6 +14,7 @@ import {JobLogEntry} from "@/features/logs/types";
 import {fullBackupReason, parentOffer} from "@/features/database/services/physical-chain.service";
 import {deleteBackupStorageObject} from "@/lib/tasks/database/utils/backup-delete.service";
 import {logBaseSchema} from "@/features/database/services/log-archive.service";
+import {isReplica} from "@/features/database/utils/backup-method";
 
 const log = logger.child({module: "api/agent/backup/route"});
 
@@ -148,7 +149,6 @@ export const PATCH = withAgentCheck(async (request: Request, {params, agent}: {
 
         const status = body.status
         const backupId = body.backupId
-        const backupSize = body.size
 
         const database = await getDatabaseOrThrow(body.generatedId, agent.id);
 
@@ -199,6 +199,20 @@ export const PATCH = withAgentCheck(async (request: Request, {params, agent}: {
             }
             if (rejection !== null) finalStatus = "failed";
             physicalFields ??= {parentBackupId: null};
+        }
+
+        // Snapshots, sync and copy: the agent reports the scanned or replica size, which every
+        // run repeats, so summing runs (dashboard KPIs) counted the same data again on each run.
+        // A run's size is what it wrote: the average of its storages' sizes (restic: new data;
+        // sync, copy: bytes transferred), like an archive or an incremental physical backup.
+        let backupSize: number | null = body.size;
+        if (database.backupEngine === "restic" || isReplica(database.backupEngine)) {
+            const {backupStorage} = drizzleDb.schemas;
+            const [written] = await db
+                .select({size: avg(backupStorage.size)})
+                .from(backupStorage)
+                .where(and(eq(backupStorage.backupId, backup.id), eq(backupStorage.status, "success")));
+            backupSize = written?.size == null ? null : Math.round(Number(written.size));
         }
 
         const backupUpdated = await db.transaction(async (tx) => {
