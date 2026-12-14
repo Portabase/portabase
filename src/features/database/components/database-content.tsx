@@ -76,6 +76,7 @@ export const DatabaseContent = (props: DatabaseContentProps) => {
             },
             isAlreadyRestore: props.isAlreadyRestore,
             isAlreadyBackup: false,
+            pitr: props.pitr,
             health: props.databaseHealthLogs
         },
         staleTime: 0,
@@ -97,6 +98,7 @@ export const DatabaseContent = (props: DatabaseContentProps) => {
 
     const isAlreadyRestore = data?.isAlreadyRestore ?? props.isAlreadyRestore;
     const isAlreadyBackup = data?.isAlreadyBackup ?? false;
+    const pitr = data?.pitr ?? props.pitr;
 
     const isMember = props.activeMember.role === "member";
 
@@ -229,7 +231,7 @@ export const DatabaseContent = (props: DatabaseContentProps) => {
                     availableBackups={stats.availableBackups}
                     totalBackups={stats.totalBackups}
                 />
-                {props.pitr && <PitrCard databaseId={database.id} status={props.pitr} canRestore={!isMember}
+                {pitr && <PitrCard databaseId={database.id} status={pitr} canRestore={!isMember}
                     pitrEnabled={database.config ? (database.config.options as PostgresqlClusterOptions | undefined)?.pitr === true : true}/>}
                 <LogsModal/>
                 <DatabaseBackupActionsModal dbms={database.dbms}/>
