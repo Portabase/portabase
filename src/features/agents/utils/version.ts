@@ -68,7 +68,7 @@ export function agentSupportsPhysical(
     return isVersionAtLeast(version, MIN_PHYSICAL_AGENT_VERSION);
 }
 
-export const MIN_LOG_STREAM_AGENT_VERSION = "1.30.0";
+export const MIN_LOG_STREAM_AGENT_VERSION = "1.29.0";
 
 export function agentSupportsLogStream(
     version: string | null | undefined,
