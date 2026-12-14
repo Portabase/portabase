@@ -16,6 +16,7 @@ import {
     orphanSnapshotIds,
     prune,
     purge,
+    repoSize,
     snapshotRowIds,
     withResticRepo,
     firstAccepted,
@@ -71,6 +72,9 @@ export async function forgetSnapshot(channelId: string, generatedId: string, sna
 
 export const pruneRepo = (channelId: string, generatedId: string) =>
     onChannelRepo(channelId, generatedId, prune);
+
+export const measureRepo = (channelId: string, generatedId: string) =>
+    onChannelRepo(channelId, generatedId, repoSize);
 
 export const purgeRepo = (channelId: string, generatedId: string) =>
     onChannelRepo(channelId, generatedId, purge);
