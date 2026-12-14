@@ -167,6 +167,12 @@ export const auth = betterAuth({
       allowDifferentEmails: true,
     },
   },
+  rateLimit: {
+    customRules: {
+      "/link-social": { window: 60, max: 10 },
+      "/unlink-account": { window: 60, max: 10 },
+    },
+  },
   hooks: {
     after: createAuthMiddleware(async (ctx) => {
       const created = ctx.context.returned as { id?: string; configId?: string } | undefined;

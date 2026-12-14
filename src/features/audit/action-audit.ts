@@ -3,7 +3,7 @@ import {AsyncLocalStorage} from "node:async_hooks";
 import {headers} from "next/headers";
 import {z} from "zod";
 import {auditAttempt, toIds} from "@/features/audit/attempt";
-import {recordAudit} from "@/features/audit/record";
+import {failureKeyOf, recordFailure} from "@/features/audit/record";
 import {type AuditActor, type AuditContext, type AuditTargetType, readSafely, requestContext} from "@/features/audit/types";
 import {actionOutcome} from "@/features/audit/outcome";
 
@@ -77,5 +77,7 @@ export async function runAudited<R extends ActionResult>(audit: AuditMetadata["a
 }
 
 export async function recordRefusedSession(user: AuditUser | null): Promise<void> {
-    await recordAudit({code: 1080, outcome: "denied", actor: userActor(user), context: await actionContext()});
+    const actor = userActor(user);
+    const context = await actionContext();
+    await recordFailure(failureKeyOf(actor, context, 1080), {code: 1080, outcome: "denied", actor, context});
 }

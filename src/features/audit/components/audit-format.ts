@@ -59,7 +59,7 @@ export function notificationEventLabel(event: string | null | undefined): string
 
 export function auditSummary(row: SummaryRow): string {
     const entry = AUDIT_CATALOG[row.code];
-    const data = row.data as {count?: number; changes?: Record<string, [unknown, unknown] | "changed">; input?: Record<string, unknown>; notification?: {event?: string | null; title?: string}; error?: string; unchanged?: boolean} | null;
+    const data = row.data as {count?: number; changes?: Record<string, [unknown, unknown] | "changed">; input?: Record<string, unknown>; notification?: {event?: string | null; title?: string}; error?: string; unchanged?: boolean; repeated?: number} | null;
     const withoutTarget = !row.targetLabel && entry?.template.includes("{target}")
         ? entry.templateWithoutTarget ?? `${entry.title} by {actor}`
         : undefined;
@@ -69,8 +69,9 @@ export function auditSummary(row: SummaryRow): string {
     const delivery = typeof data?.notification === "object" && data.notification !== null ? {event: notificationEventLabel(data.notification.event), title: data.notification.title, error: data.error} : undefined;
     const details = describeChanges(data?.changes) ?? describeInput(input) ?? describeInput(delivery) ?? (data?.unchanged ? "no change" : null);
     const summary = details ? `${sentence} (${details})` : sentence;
+    const repeats = data?.repeated ? `${data.repeated} similar attempt${data.repeated === 1 ? "" : "s"}: ` : "";
     const prefix = row.outcome && (row.outcome === "started" || !entry?.statesOutcome) ? OUTCOME_PREFIX[row.outcome] : undefined;
-    return prefix ? `${prefix}: ${summary}` : summary;
+    return `${repeats}${prefix ? `${prefix}: ` : ""}${summary}`;
 }
 
 export const SEVERITY_CLASS: Record<string, string> = {
