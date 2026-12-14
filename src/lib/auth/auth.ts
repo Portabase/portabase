@@ -690,33 +690,10 @@ export const createUser = async (
   });
 };
 
-export const getSessions = async () => {
-  try {
-    return await auth.api.listSessions({
-      headers: await headers(),
-    });
-  } catch (e) {
-    log.debug("listSessions skipped (session not fresh)");
-    return [];
-  }
-};
-
 export const getSession = async () => {
   return await auth.api.getSession({
     headers: await headers(),
   });
-};
-
-export const revokeSession = async (e: string) => {
-  try {
-    const { status } = await auth.api.revokeSession({
-      body: {
-        token: e,
-      },
-      headers: await headers(),
-    });
-    return status;
-  } catch (e) {}
 };
 
 export const getAccounts = async () => {
