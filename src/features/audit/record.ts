@@ -2,12 +2,15 @@ import "server-only";
 import {db} from "@/db";
 import {auditEvent, type NewAuditEvent} from "@/db/schema/18_audit-event";
 import {AUDIT_CATALOG} from "@/features/audit/catalog";
-import {type AuditInput, isUuid, sanitizeForStorage} from "@/features/audit/types";
+import {joinBurst, openBurst} from "@/features/audit/throttle";
+import {type AuditActor, type AuditContext, type AuditInput, isUuid, sanitizeForStorage} from "@/features/audit/types";
 import {exportToOtlp} from "@/features/audit/otel";
 import {logger} from "@/lib/logger";
 import {env} from "@/env.mjs";
 
 const log = logger.child({module: "audit"});
+
+const REPEAT_WINDOW_MS = 60_000;
 
 export async function recordAudit(input: AuditInput): Promise<string | null> {
     const entry = AUDIT_CATALOG[input.code];
@@ -62,6 +65,19 @@ export function startAttempt(input: Omit<AuditInput, "outcome" | "attemptId">): 
     return recordAudit({...input, outcome: "started"});
 }
 
-export async function finishAttempt(attemptId: string | null, input: Omit<AuditInput, "attemptId">): Promise<void> {
-    await recordAudit({...input, attemptId});
+export async function finishAttempt(attemptId: string | null, failureKey: string, input: Omit<AuditInput, "attemptId">): Promise<void> {
+    if (input.outcome === "success") await recordAudit({...input, attemptId});
+    else await recordFailure(failureKey, {...input, attemptId});
+}
+
+export const failureKeyOf = (actor: AuditActor, context: AuditContext, ...action: unknown[]): string =>
+    JSON.stringify([actor.type, actor.id ?? actor.label, context, ...action]);
+
+export async function recordFailure(failureKey: string, input: AuditInput): Promise<void> {
+    const signature = JSON.stringify([input.code, input.outcome, input.data?.error]);
+    if (!input.attemptId && joinBurst(failureKey, signature)) return;
+    openBurst(failureKey, signature, REPEAT_WINDOW_MS, (repeated) => {
+        void recordAudit({...input, attemptId: null, data: {...input.data, repeated}});
+    });
+    await recordAudit(input);
 }

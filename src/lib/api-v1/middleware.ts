@@ -9,7 +9,7 @@ import {db} from "@/db";
 import {computeSystemPermissions} from "@/lib/acl/system-acl";
 import {ApiKeyContext} from "@/lib/api-v1/types";
 import {auditAttempt} from "@/features/audit/attempt";
-import {recordAudit} from "@/features/audit/record";
+import {failureKeyOf, recordAudit, recordFailure} from "@/features/audit/record";
 import {allowOncePer} from "@/features/audit/throttle";
 import {type AuditActor, type AuditContext, type AuditTargetType, requestContext} from "@/features/audit/types";
 
@@ -182,7 +182,7 @@ export function withApiKey(handler: ApiKeyHandler, audit: ApiAudit) {
       };
 
       if (userFetched.banned || userFetched.role === "pending") {
-        await recordAudit({ code: 1080, outcome: "denied", actor, context: auditContext });
+        await recordFailure(failureKeyOf(actor, auditContext, 1080), { code: 1080, outcome: "denied", actor, context: auditContext });
       }
 
       if (userFetched.banned) {
