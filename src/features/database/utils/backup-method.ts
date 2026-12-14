@@ -48,7 +48,6 @@ export function describeRun(storage: Pick<BackupStorage, "status" | "size" | "st
         const removed = stats.filesRemoved == null ? "" : `, ${stats.filesRemoved} removed`;
         return `${stats.filesNew} new, ${stats.filesChanged} changed, ${stats.filesUnmodified} unmodified${removed} file(s) · ${signedBytes(storage.size ?? 0)} new data`;
     }
-    // sizeDelta is only set when replicaBytes is.
     const delta =
         (stats.replicaBytes == null ? "" : ` · replica ${formatBytes(stats.replicaBytes)}`) +
         (stats.sizeDelta ? ` (${signedBytes(stats.sizeDelta)})` : "");

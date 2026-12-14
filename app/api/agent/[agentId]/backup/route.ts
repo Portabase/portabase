@@ -201,18 +201,14 @@ export const PATCH = withAgentCheck(async (request: Request, {params, agent}: {
             physicalFields ??= {parentBackupId: null};
         }
 
-        // Snapshots, sync and copy: the agent reports the scanned or replica size, which every
-        // run repeats, so summing runs (dashboard KPIs) counted the same data again on each run.
-        // A run's size is what it wrote: the average of its storages' sizes (restic: new data;
-        // sync, copy: bytes transferred), like an archive or an incremental physical backup.
         let backupSize: number | null = body.size;
         if (database.backupEngine === "restic" || isReplica(database.backupEngine)) {
             const {backupStorage} = drizzleDb.schemas;
-            const [written] = await db
-                .select({size: avg(backupStorage.size)})
+            const [writtenSize] = await db
+                .select({average: avg(backupStorage.size)})
                 .from(backupStorage)
                 .where(and(eq(backupStorage.backupId, backup.id), eq(backupStorage.status, "success")));
-            backupSize = written?.size == null ? null : Math.round(Number(written.size));
+            backupSize = writtenSize?.average == null ? null : Math.round(Number(writtenSize.average));
         }
 
         const backupUpdated = await db.transaction(async (tx) => {

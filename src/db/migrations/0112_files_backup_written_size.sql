@@ -1,5 +1,3 @@
--- Snapshot, sync and copy runs stored the scanned or replica size, repeated by every run.
--- A run's size is what it wrote: the average size of its successful storages.
 UPDATE "backups" SET "file_size" = "written"."size"
 FROM (
   SELECT "backup_id", round(avg("size"))::bigint AS "size"
