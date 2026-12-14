@@ -250,7 +250,12 @@ const PASS = f("password", "Password *", "password", "••••••••")
 const PASS_OPT = f("password", "Password", "password", "optional");
 const DB = f("database", "Database *", "text", "e.g. app_db");
 const DB_OPT = f("database", "Database", "text", "optional");
-const KEEP_OWNERSHIP = f("options.keep_ownership", "Keep ownership", "switch");
+const KEEP_OWNERSHIP: FieldDef = {
+  ...f("options.keep_ownership", "Keep ownership", "switch"),
+  description:
+    "Applies to restores. Off: restored objects belong to the username above, so use the role your application connects with. On: owners and grants come back as in the backup, restore as a superuser.",
+  docsHref: "https://portabase.io/docs/agent/db/postgresql/options#who-owns-the-restored-objects",
+};
 const CLEAN_MODE: FieldDef = {
   ...f("options.clean_mode", "Clean mode", "select", undefined, [
     { value: "none", label: "none" },
@@ -259,6 +264,9 @@ const CLEAN_MODE: FieldDef = {
     { value: "drop_database", label: "drop_database" },
   ]),
   clearable: true,
+  description:
+    "How the target is cleaned before a restore. drop_schemas needs the username to own every schema and hold CREATE on the database.",
+  docsHref: "https://portabase.io/docs/agent/db/postgresql/options#clean-mode",
 };
 const EXCLUDE_TABLES: FieldDef = {
   ...f("options.exclude_tables", "Exclude tables", "lines", "public.search_index__*"),
