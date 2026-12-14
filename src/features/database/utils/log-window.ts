@@ -30,6 +30,8 @@ export type LogBase = {
 
 export type Stretch = { from: Date; to: Date };
 
+export const ceilToSecond = (date: Date) => new Date(Math.ceil(date.getTime() / 1000) * 1000);
+
 export const decideBatch = (
     cursor: { position: bigint; lineage: string } | null,
     batch: { lineage: string; startPosition: bigint; gap: boolean },

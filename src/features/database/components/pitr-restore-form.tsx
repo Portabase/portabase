@@ -16,7 +16,7 @@ import {
 import { PitrWindowBar } from "@/features/database/components/pitr-window-bar";
 import { formatBytes } from "@/features/stats/utils/format-bytes";
 import { formatLocalizedDate } from "@/utils/date-formatting";
-import { nearestRestorableOnChannels, sourceRestorableUntil, sourceStretches } from "@/features/database/utils/log-window";
+import { ceilToSecond, nearestRestorableOnChannels, sourceRestorableUntil, sourceStretches } from "@/features/database/utils/log-window";
 import type { PitrStatus } from "@/features/database/services/log-archive.service";
 
 type Mode = "latest" | "point";
@@ -26,7 +26,7 @@ const PREVIEW_DELAY_MS = 300;
 const BACKUP_ONLY = "backup";
 
 export const toLocalInputValue = (iso: string) => {
-  const date = new Date(Math.ceil(new Date(iso).getTime() / 1000) * 1000);
+  const date = ceilToSecond(new Date(iso));
   return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 19);
 };
 

@@ -7,6 +7,7 @@ import {withUpdatedAt} from "@/db/utils";
 import {isUUID} from "@/utils/text";
 import {uploadEncryptionKey} from "@/utils/status-crypto";
 import {
+    ceilToSecond,
     decideBatch,
     nearestRestorable,
     restorableStretches,
@@ -19,7 +20,7 @@ import {
 } from "@/features/database/utils/log-window";
 import {missingLinkOnChannel} from "@/features/database/utils/physical-chain";
 import {loadChain} from "@/features/database/services/physical-chain.service";
-import {resolveEncryptionSource} from "@/features/database/utils/policy-resolution";
+import {resolveBackupCron, resolveEncryptionSource} from "@/features/database/utils/policy-resolution";
 import {getDatabaseStorageChannels} from "@/features/agents/utils/status/storage-channels.helpers";
 import {hasLogArchives} from "@/lib/tasks/database/log-retention";
 import type {PostgresqlClusterOptions} from "@/features/database/schemas/database-config.schema";
@@ -352,10 +353,12 @@ export async function loadPitrStatus(databaseId: string) {
         db
             .select({
                 backupPolicy: drizzleDb.schemas.database.backupPolicy,
+                projectBackupPolicy: drizzleDb.schemas.project.backupPolicy,
                 fullBackupCron: drizzleDb.schemas.database.fullBackupCron,
                 config: drizzleDb.schemas.database.config,
             })
             .from(drizzleDb.schemas.database)
+            .leftJoin(drizzleDb.schemas.project, eq(drizzleDb.schemas.project.id, drizzleDb.schemas.database.projectId))
             .where(eq(drizzleDb.schemas.database.id, databaseId)),
     ]);
     const channelRows = stretchesByChannel.size === 0
@@ -392,11 +395,18 @@ export async function loadPitrStatus(databaseId: string) {
         lastErrorAt: stream?.lastErrorAt?.toISOString() ?? null,
         gap: stream?.gap ?? null,
         channels,
-        bases: logWindow.bases.map((base) => ({backupId: base.backupId, consistentAt: base.consistentAt.toISOString()})),
+        bases: logWindow.bases
+            .filter((base) => {
+                const target = ceilToSecond(base.consistentAt);
+                return [...stretchesByChannel.values()].some((stretches) => stretches.some((stretch) => stretch.from <= target && target <= stretch.to));
+            })
+            .map((base) => ({backupId: base.backupId, consistentAt: base.consistentAt.toISOString()})),
         walBytes: averageBytes([...usage.byChannel.values()]),
         walBytesLastDay: averageBytes([...usage.byChannel.keys()].map((channelId) => usage.lastDayByChannel.get(channelId) ?? 0)),
         replayBytes: replaySelection ? replayBytesOf(replaySelection.archives) : 0,
-        baseScheduled: Boolean(source?.backupPolicy?.trim() || source?.fullBackupCron?.trim()),
+        baseScheduled: Boolean(
+            source && (resolveBackupCron({backupPolicy: source.backupPolicy, project: {backupPolicy: source.projectBackupPolicy}})?.trim() || source.fullBackupCron?.trim()),
+        ),
         health: stream?.health ?? null,
         sourceAlertAt: stream?.sourceAlertAt?.toISOString() ?? null,
         lastCommitAt: lastCommitAt?.toISOString() ?? null,

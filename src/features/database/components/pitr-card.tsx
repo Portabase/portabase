@@ -125,7 +125,7 @@ const FreshnessDetails = ({ freshness, shipSeconds }: { freshness: Freshness; sh
   }
 };
 
-const Headroom = ({ status }: { status: PitrStatus }) => {
+const Headroom = ({ status, outdated }: { status: PitrStatus; outdated: boolean }) => {
   const slot = status.health?.slot;
   if (!status.health || !slot) return null;
   const keepLimit = slotKeepLimit(slot);
@@ -137,7 +137,7 @@ const Headroom = ({ status }: { status: PitrStatus }) => {
       icon={<HardDrive className={metricIcon} />}
       info={<InfoTooltip content="WAL the source can still write before PostgreSQL drops the replication slot. Portabase alerts below 20 %." />}
       value={keepLimit === null ? "No limit" : formatBytes(Math.min(Math.max(0, slot.safeWalSize ?? 0), keepLimit))}
-      valueClassName={atRisk ? "text-red-500" : ratio < LOW_HEADROOM ? "text-yellow-500" : undefined}
+      valueClassName={outdated ? "text-muted-foreground" : atRisk ? "text-red-500" : ratio < LOW_HEADROOM ? "text-yellow-500" : undefined}
     >
       {keepLimit === null ? (
         <>
@@ -152,6 +152,11 @@ const Headroom = ({ status }: { status: PitrStatus }) => {
       {status.sourceAlertAt && (
         <span>
           Alert sent <Since value={status.sourceAlertAt} />
+        </span>
+      )}
+      {outdated && (
+        <span>
+          As of <LocalTime value={status.health.checkedAt} />
         </span>
       )}
     </Metric>
@@ -249,7 +254,7 @@ export const PitrCard = ({
             <span>{formatBytes(status.replayBytes)} to replay from the last base</span>
             {!status.baseScheduled && <span className="text-yellow-600">No automatic base backup: the WAL chain grows without limit</span>}
           </Metric>
-          {freshness.kind !== "off" && <Headroom status={status} />}
+          {freshness.kind !== "off" && <Headroom status={status} outdated={freshness.kind === "unknown"} />}
         </div>
         {status.lastError && (
           <p className="text-destructive text-xs">

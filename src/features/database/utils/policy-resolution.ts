@@ -19,7 +19,7 @@ export function resolveRetentionPolicy(db: DatabaseWith): RetentionPolicy | null
     return db.retentionPolicy ?? db.project?.retentionPolicy ?? null;
 }
 
-export function resolveBackupCron(db: DatabaseWith): string | null {
+export function resolveBackupCron(db: { backupPolicy: string | null; project?: { backupPolicy: string | null } | null }): string | null {
     return db.backupPolicy ?? db.project?.backupPolicy ?? null;
 }
 
