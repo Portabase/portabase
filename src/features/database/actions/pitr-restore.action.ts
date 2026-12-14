@@ -7,8 +7,7 @@ import {db} from "@/db";
 import * as drizzleDb from "@/db";
 import {Restoration} from "@/db/schema/07_database";
 import {assertCanOperateDatabase} from "@/features/database/utils/database-acl";
-import {nearestRestorable, restorableStretches, selectForTarget} from "@/features/database/utils/log-window";
-import {basesOnChannel, loadLogWindow} from "@/features/database/services/log-archive.service";
+import {previewPointInTime, selectPointInTime} from "@/features/database/services/log-archive.service";
 import {logger} from "@/lib/logger";
 
 const log = logger.child({module: "actions/pitr-restore"});
@@ -18,15 +17,31 @@ const refusal = (message: string) => ({
     actionError: {message, status: 409, messageParams: {}},
 });
 
+const pointInTimeInput = z.object({
+    databaseId: z.string(),
+    storageChannelId: z.string(),
+    targetAt: z.iso.datetime({offset: true}).nullable(),
+});
+
+export const previewPointInTimeRestorationAction = userAction
+    .metadata({audit: false})
+    .inputSchema(pointInTimeInput)
+    .action(async ({parsedInput}) => {
+        try {
+            await assertCanOperateDatabase(parsedInput.databaseId);
+        } catch {
+            throw new ForbiddenError("Not authorized");
+        }
+        return previewPointInTime(
+            parsedInput.databaseId,
+            parsedInput.storageChannelId,
+            parsedInput.targetAt === null ? null : new Date(parsedInput.targetAt),
+        );
+    });
+
 export const createPointInTimeRestorationAction = userAction
     .metadata({audit: {code: 6101, target: {type: "database", id: (input) => input?.databaseId}}})
-    .inputSchema(
-        z.object({
-            databaseId: z.string(),
-            storageChannelId: z.string(),
-            targetAt: z.iso.datetime({offset: true}).nullable(),
-        })
-    )
+    .inputSchema(pointInTimeInput)
     .action(async ({parsedInput}): Promise<ServerActionResult<Restoration>> => {
         try {
             await assertCanOperateDatabase(parsedInput.databaseId);
@@ -35,20 +50,9 @@ export const createPointInTimeRestorationAction = userAction
         }
         try {
             const targetAt = parsedInput.targetAt === null ? null : new Date(parsedInput.targetAt);
-            const logWindow = await loadLogWindow(parsedInput.databaseId);
-            const bases = basesOnChannel(logWindow, parsedInput.storageChannelId);
-            const selection = selectForTarget(bases, logWindow.archives, logWindow.copies, parsedInput.storageChannelId, targetAt);
-            if (!selection) {
-                if (targetAt === null) return refusal("No point in time can be restored from this storage.");
-                const nearest = nearestRestorable(
-                    restorableStretches(bases, logWindow.archives, logWindow.copies, parsedInput.storageChannelId),
-                    targetAt,
-                );
-                const alternatives = [nearest.before && `latest before: ${nearest.before.toISOString()}`, nearest.after && `earliest after: ${nearest.after.toISOString()}`]
-                    .filter(Boolean)
-                    .join(", ");
-                return refusal(`${targetAt.toISOString()} cannot be restored from this storage${alternatives ? ` (${alternatives})` : ""}.`);
-            }
+            const outcome = await selectPointInTime(parsedInput.databaseId, parsedInput.storageChannelId, targetAt);
+            if ("refusal" in outcome) return refusal(outcome.refusal);
+            const {selection} = outcome;
             const [baseCopy] = await db
                 .select()
                 .from(drizzleDb.schemas.backupStorage)

@@ -8,6 +8,7 @@ import {isUUID} from "@/utils/text";
 import {uploadEncryptionKey} from "@/utils/status-crypto";
 import {
     decideBatch,
+    nearestRestorable,
     restorableStretches,
     restorableUntil,
     selectForTarget,
@@ -301,6 +302,8 @@ export async function channelStretches(databaseId: string, loadedWindow?: LogWin
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_SHIP_SECONDS = 60;
 
+const replayBytesOf = (archives: LogArchiveNode[]) => archives.reduce((total, archive) => total + (archive.size ?? 0), 0);
+
 const averageBytes = (values: number[]) =>
     values.length === 0 ? 0 : Math.round(values.reduce((total, value) => total + value, 0) / values.length);
 
@@ -391,7 +394,7 @@ export async function loadPitrStatus(databaseId: string) {
         channels,
         walBytes: averageBytes([...usage.byChannel.values()]),
         walBytesLastDay: averageBytes([...usage.byChannel.keys()].map((channelId) => usage.lastDayByChannel.get(channelId) ?? 0)),
-        replayBytes: replaySelection?.archives.reduce((total, archive) => total + (archive.size ?? 0), 0) ?? 0,
+        replayBytes: replaySelection ? replayBytesOf(replaySelection.archives) : 0,
         baseScheduled: Boolean(source?.backupPolicy?.trim() || source?.fullBackupCron?.trim()),
         health: stream?.health ?? null,
         sourceAlertAt: stream?.sourceAlertAt?.toISOString() ?? null,
@@ -401,6 +404,31 @@ export async function loadPitrStatus(databaseId: string) {
 }
 
 export type PitrStatus = NonNullable<Awaited<ReturnType<typeof loadPitrStatus>>>;
+
+type PointInTimeSelection = { selection: NonNullable<ReturnType<typeof selectForTarget>> } | { refusal: string };
+export type PointInTimePreview = { baseConsistentAt: string; replayBytes: number } | { refusal: string };
+
+export async function selectPointInTime(databaseId: string, channelId: string, targetAt: Date | null): Promise<PointInTimeSelection> {
+    const logWindow = await loadLogWindow(databaseId);
+    const bases = basesOnChannel(logWindow, channelId);
+    const selection = selectForTarget(bases, logWindow.archives, logWindow.copies, channelId, targetAt);
+    if (selection) return {selection};
+    if (targetAt === null) return {refusal: "No point in time can be restored from this storage."};
+    const nearest = nearestRestorable(restorableStretches(bases, logWindow.archives, logWindow.copies, channelId), targetAt);
+    const alternatives = [nearest.before && `latest before: ${nearest.before.toISOString()}`, nearest.after && `earliest after: ${nearest.after.toISOString()}`]
+        .filter(Boolean)
+        .join(", ");
+    return {refusal: `${targetAt.toISOString()} cannot be restored from this storage${alternatives ? ` (${alternatives})` : ""}.`};
+}
+
+export async function previewPointInTime(databaseId: string, channelId: string, targetAt: Date | null): Promise<PointInTimePreview> {
+    const outcome = await selectPointInTime(databaseId, channelId, targetAt);
+    if ("refusal" in outcome) return {refusal: outcome.refusal};
+    return {
+        baseConsistentAt: outcome.selection.base.consistentAt.toISOString(),
+        replayBytes: replayBytesOf(outcome.selection.archives),
+    };
+}
 
 export async function selectionForRestoration(
     restoration: { databaseId: string | null; backupId: string; logTargetAt: Date | null; logEndPosition: string | null },
