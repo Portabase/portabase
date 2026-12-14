@@ -11,6 +11,12 @@ export const logStreamStateEnum = pgEnum("log_stream_state", ["starting", "strea
 
 export type LogStreamGap = { from: string; to: string; at: string };
 
+export type LogStreamHealth = {
+    checkedAt: string;
+    pendingCommits: boolean;
+    slot?: { walStatus: string | null; safeWalSize: number | null; keepLimit: number | null };
+};
+
 export const logStream = pgTable("log_streams", {
     databaseId: uuid("database_id").primaryKey().references(() => database.id, {onDelete: "cascade"}),
     epoch: uuid("epoch").notNull().defaultRandom(),
@@ -24,6 +30,8 @@ export const logStream = pgTable("log_streams", {
     lastError: text("last_error"),
     lastErrorAt: timestamp("last_error_at", {withTimezone: true}),
     gap: jsonb("gap").$type<LogStreamGap>(),
+    health: jsonb("health").$type<LogStreamHealth>(),
+    sourceAlertAt: timestamp("source_alert_at", {withTimezone: true}),
     ...timestamps,
 });
 

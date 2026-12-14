@@ -49,14 +49,19 @@ async function hasPitrSource(agentId: string) {
     return (result.rows[0] as { found: boolean }).found;
 }
 
-async function notifyBackupError(databaseId: string, reason: string) {
+export async function findAlertTarget(databaseId: string) {
     const databaseWithPolicies = await dbClient.query.database.findFirst({
         where: eq(drizzleDb.schemas.database.id, databaseId),
         with: {alertPolicies: true, project: {with: {alertPolicies: true}}},
     });
-    if (databaseWithPolicies) {
-        await sendNotificationsBackupRestore(databaseWithPolicies as DatabaseWith, "error_backup", {
-            message: `Point-in-time recovery for ${databaseWithPolicies.name}: ${reason}`,
+    return databaseWithPolicies as DatabaseWith | undefined;
+}
+
+async function notifyBackupError(databaseId: string, reason: string) {
+    const target = await findAlertTarget(databaseId);
+    if (target) {
+        await sendNotificationsBackupRestore(target, "error_backup", {
+            message: `Point-in-time recovery for ${target.name}: ${reason}`,
         });
     }
 }
