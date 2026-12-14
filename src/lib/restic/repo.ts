@@ -142,6 +142,14 @@ export async function purge(repo: ResticRepo): Promise<void> {
     if (run.code !== 0) throw new Error(`rclone purge failed (exit ${run.code}): ${run.stderr}`);
 }
 
+export async function repoSize(repo: ResticRepo): Promise<number> {
+    const run = await repo.rclone(["size", "--json", "--fast-list", repo.path]);
+    if (run.code !== 0) throw new Error(`rclone size failed (exit ${run.code}): ${run.stderr.split("\n").slice(-3).join(" | ")}`);
+    const {bytes} = JSON.parse(run.stdout) as {bytes?: unknown};
+    if (typeof bytes !== "number" || bytes < 0) throw new Error(`rclone size: unexpected output ${run.stdout.trim()}`);
+    return bytes;
+}
+
 export type SnapshotInfo = {id: string; tags?: string[] | null};
 
 /** `<id>` of every `bs:<id>` tag (the agent tags each snapshot with its backup_storage row). */

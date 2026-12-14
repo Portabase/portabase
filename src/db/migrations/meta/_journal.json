@@ -792,6 +792,13 @@
       "when": 1797231522669,
       "tag": "0112_files_backup_written_size",
       "breakpoints": true
+    },
+    {
+      "idx": 113,
+      "version": "7",
+      "when": 1797235142867,
+      "tag": "0113_files_footprint_kpi",
+      "breakpoints": true
     }
   ]
 }

@@ -6,7 +6,7 @@ import { DatabaseWith, retentionPolicy } from "@/db/schema/07_database";
 import { and, eq, isNotNull, isNull, ne, or } from "drizzle-orm";
 import * as drizzleDb from "@/db";
 import { logger } from "@/lib/logger";
-import { forgetOrphanSnapshots, pruneRepo } from "@/lib/restic";
+import { forgetOrphanSnapshots, measureRepo, pruneRepo } from "@/lib/restic";
 import { resolveRetentionPolicy } from "@/features/database/utils/policy-resolution";
 import { enforceLogRetention, hasLogArchives } from "@/lib/tasks/database/log-retention";
 import { recordSystemEvent } from "@/features/audit/system";
@@ -92,6 +92,7 @@ async function liveBackupIds(databaseId: string): Promise<string[]> {
 export async function pruneResticRepos() {
   const repos = await db
     .selectDistinct({
+      databaseId: drizzleDb.schemas.database.id,
       generatedId: drizzleDb.schemas.database.agentDatabaseId,
       channelId: drizzleDb.schemas.backupStorage.storageChannelId,
       provider: drizzleDb.schemas.storageChannel.provider,
@@ -115,9 +116,10 @@ export async function pruneResticRepos() {
     );
 
   for (const repo of repos) {
+    if (!repo.generatedId) continue;
     if (repo.provider === "local") {
       try {
-        const forgotten = await forgetOrphanSnapshots(repo.channelId, repo.generatedId!);
+        const forgotten = await forgetOrphanSnapshots(repo.channelId, repo.generatedId);
         if (forgotten > 0) log.info({ name: "pruneResticRepos", ...repo, forgotten }, "orphan snapshots forgotten");
       } catch (error) {
         log.error(
@@ -127,12 +129,29 @@ export async function pruneResticRepos() {
       }
     }
     try {
-      await pruneRepo(repo.channelId, repo.generatedId!);
+      await pruneRepo(repo.channelId, repo.generatedId);
       log.info({ name: "pruneResticRepos", ...repo }, "restic repository pruned");
     } catch (error) {
       log.error(
         { name: "pruneResticRepos", ...repo, error: error instanceof Error ? error.message : String(error) },
         "restic prune failed",
+      );
+    }
+    try {
+      const measuredAt = new Date();
+      const size = await measureRepo(repo.channelId, repo.generatedId);
+      const { resticRepositorySize } = drizzleDb.schemas;
+      await db
+        .insert(resticRepositorySize)
+        .values({ databaseId: repo.databaseId, storageChannelId: repo.channelId, size, measuredAt })
+        .onConflictDoUpdate({
+          target: [resticRepositorySize.databaseId, resticRepositorySize.storageChannelId],
+          set: { size, measuredAt },
+        });
+    } catch (error) {
+      log.error(
+        { name: "pruneResticRepos", ...repo, error: error instanceof Error ? error.message : String(error) },
+        "restic repository size measure failed",
       );
     }
   }
