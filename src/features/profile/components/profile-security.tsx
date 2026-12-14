@@ -77,8 +77,8 @@ export function ProfileSecurity({
     const [passkeyName, setPasskeyName] = useState("");
 
     const {mutate: revokeSession, isPending: isRevoking} = useMutation({
-        mutationFn: async (token: string) => {
-            const result = await revokeSessionAction({token});
+        mutationFn: async (id: string) => {
+            const result = await revokeSessionAction({id});
             const inner = result?.data;
             if (inner?.success) {
                 toast.success("Session successfully revoked");
@@ -350,7 +350,7 @@ export function ProfileSecurity({
                             <SessionRow
                                 key={session.id}
                                 session={session}
-                                onRevoke={(token) => revokeSession(token)}
+                                onRevoke={(id) => revokeSession(id)}
                                 isRevoking={isRevoking}
                                 currentSession={currentSession}
                                 providers={providers}
@@ -377,7 +377,7 @@ function SessionRow({
                         disabled,
                     }: {
     session: Session;
-    onRevoke: (token: string) => void;
+    onRevoke: (id: string) => void;
     isRevoking: boolean;
     currentSession: Session;
     providers: AuthProviderConfig[];
@@ -447,7 +447,7 @@ function SessionRow({
                     variant="ghost"
                     size="icon"
                     className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                    onClick={() => onRevoke(session.token)}
+                    onClick={() => onRevoke(session.id)}
                     disabled={isRevoking || disabled}
                 >
                     {isRevoking ? (

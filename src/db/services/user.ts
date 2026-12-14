@@ -4,12 +4,22 @@ import { SignUpUser } from "@/types/auth";
 import { hashPassword } from "better-auth/crypto";
 import { db } from "@/db";
 import * as drizzleDb from "@/db";
-import { User, UserThemeEnum } from "@/db/schema/02_user";
+import { and, desc, eq, gt } from "drizzle-orm";
+import { Session, User, UserThemeEnum } from "@/db/schema/02_user";
 import { assertValidPassword } from "@/utils/password";
 
 export async function hasUsers(): Promise<boolean> {
   const result = await db.select().from(drizzleDb.schemas.user).limit(1);
   return result.length > 0;
+}
+
+export async function getActiveSessions(userId: string): Promise<Session[]> {
+  const { session } = drizzleDb.schemas;
+  return db.query.session.findMany({
+    columns: { token: false },
+    where: and(eq(session.userId, userId), gt(session.expiresAt, new Date())),
+    orderBy: desc(session.createdAt),
+  });
 }
 
 export async function createUserDb(data: SignUpUser): Promise<User> {
