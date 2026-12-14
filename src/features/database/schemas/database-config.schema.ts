@@ -373,8 +373,6 @@ export const databaseFieldDefs: Record<EDbmsSchema, FieldDef[]> = {
     PITR,
     LOG_SHIP_SECONDS,
     { ...f("database", "Database", "text", "defaults to postgres"), visibleWhen: notPhysical },
-    { ...KEEP_OWNERSHIP, visibleWhen: notPhysical },
-    { ...CLEAN_MODE, visibleWhen: notPhysical },
   ],
   mysql: [HOST, PORT, USER, PASS, DB, f("max_packet_size", "Max packet size", "text", "512M")],
   mariadb: [HOST, PORT, USER, PASS, DB, f("max_packet_size", "Max packet size", "text", "512M")],
