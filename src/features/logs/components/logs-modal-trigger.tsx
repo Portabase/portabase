@@ -9,9 +9,10 @@ export type LogsModalTriggerProps = {
     backupId?: string;
     restorationId?: string;
     hasLogs?: boolean;
+    label?: string;
 }
 
-export const LogsModalTrigger = ({backupId, restorationId, hasLogs}: LogsModalTriggerProps) => {
+export const LogsModalTrigger = ({backupId, restorationId, hasLogs, label}: LogsModalTriggerProps) => {
     const {openModal} = useLogsModal();
     const [isLoading, setIsLoading] = useState(false);
 
@@ -26,6 +27,14 @@ export const LogsModalTrigger = ({backupId, restorationId, hasLogs}: LogsModalTr
             setIsLoading(false);
         }
     };
+
+    if (label) {
+        return (
+            <Button disabled={!hasLogs || isLoading} variant="link" size="sm" className="h-auto p-0 text-xs" onClick={handleClick}>
+                {label}
+            </Button>
+        );
+    }
 
     return (
         <Button disabled={!hasLogs || isLoading} variant="outline" size="sm" onClick={handleClick}>
