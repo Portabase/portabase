@@ -17,6 +17,8 @@ export const ErrorLayout = ({ children }: { children: React.ReactNode }) => {
       invalid_or_expired_token: "Password reset invalid token.",
       account_already_linked_to_different_user:
         "An account already exists with the same email address but different sign-in credentials. Sign in using a provider associated with this email address.",
+      unable_to_link_account: "This provider could not be linked to your account.",
+      access_denied: "The provider refused or cancelled the request.",
       USER_NOT_FOUND: "User not found",
       FAILED_TO_CREATE_USER: "Failed to create user",
       FAILED_TO_CREATE_SESSION: "Failed to create session",

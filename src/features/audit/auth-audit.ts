@@ -1,6 +1,6 @@
 import "server-only";
 import type {BetterAuthPlugin} from "better-auth";
-import {createAuthMiddleware, getSessionFromCtx, isAPIError} from "better-auth/api";
+import {createAuthMiddleware, getOAuthState, getSessionFromCtx, isAPIError} from "better-auth/api";
 import {type AttemptHandle, beginAttempt, endAttempt} from "@/features/audit/attempt";
 import {AUTH_AUDIT_PATHS} from "@/features/audit/auth-paths";
 import {userActor} from "@/features/audit/action-audit";
@@ -44,7 +44,7 @@ async function secondFactorUser(ctx: HookContext): Promise<AuthUser | null> {
 
 export async function auditAuthBefore(ctx: HookContext): Promise<void> {
     const entry = AUTH_AUDIT_PATHS[ctx.path];
-    if (!entry || !ctx.request) return;
+    if (!entry || !ctx.request || entry.when?.(ctx.body) === false) return;
     try {
         const session = await getSessionFromCtx(ctx as never).catch(() => null);
         const sessionUser = (session?.user as AuthUser | undefined) ?? (entry.secondFactor ? await secondFactorUser(ctx).catch(() => null) : null) ?? undefined;
@@ -81,7 +81,16 @@ export async function auditAuthAfter(ctx: HookContext): Promise<void> {
         const returned = ctx.context.returned;
         const signedIn = ctx.context.newSession?.user;
         const error = isAPIError(returned) ? {status: returned.statusCode, message: returned.message || String(returned.status)} : null;
-        const result = classifyAuthResult(entry, {error, body: error ? null : returned, signedIn: Boolean(signedIn)});
+        const viaCallback = ctx.path.startsWith("/callback/") || ctx.path.startsWith("/sso/callback");
+        const oauthState = viaCallback ? await getOAuthState() : null;
+        const location = isAPIError(returned) ? new Headers(returned.headers).get("location") : null;
+        const result = classifyAuthResult(entry, {
+            error,
+            body: error ? null : returned,
+            signedIn: Boolean(signedIn),
+            redirectError: new URLSearchParams(location?.split("?")[1]).get("error"),
+            link: oauthState?.link ? {completed: location === oauthState.callbackURL} : undefined,
+        });
         const resultId = result.outcome === "success" ? readSafely(() => entry.targetFromResult?.(returned)) : undefined;
         await endAttempt(handle, {
             outcome: result.outcome,
@@ -91,7 +100,6 @@ export async function auditAuthAfter(ctx: HookContext): Promise<void> {
             actor: result.attributeToSession && signedIn && handle.actor.type === "anonymous" ? userActor(signedIn) : undefined,
         });
         const createdAt = (signedIn as {createdAt?: Date | string} | undefined)?.createdAt;
-        const viaCallback = ctx.path.startsWith("/callback/") || ctx.path.startsWith("/sso/callback");
         if (viaCallback && result.code === 1001 && signedIn && createdAt && Date.now() - new Date(createdAt).getTime() < SELF_REGISTRATION_WINDOW_MS) {
             await recordAudit({code: 2001, outcome: "success", actor: userActor(signedIn), context: handle.context, target: {type: "user", id: signedIn.id, label: signedIn.email}, data: {input: handle.inputData ?? {}}});
         }
