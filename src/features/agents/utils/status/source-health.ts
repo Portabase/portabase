@@ -6,6 +6,7 @@ import type {LogStreamHealth} from "@/db/schema/19_log-archive";
 import {logger} from "@/lib/logger";
 import {sendNotificationsBackupRestore} from "@/features/notifications/utils/notifications.helpers";
 import {formatBytes} from "@/features/stats/utils/format-bytes";
+import {headroomRatio, slotKeepLimit} from "@/features/database/utils/pitr-health";
 import {findAlertTarget, type StoredLogStream} from "./log-stream.helpers";
 
 const log = logger.child({module: "api/agent/status/source-health"});
@@ -15,30 +16,23 @@ const RAISE_BELOW = 0.2;
 const CLEAR_ABOVE = 0.3;
 
 type SlotHealth = NonNullable<LogStreamHealth["slot"]>;
+
 export type SourceAlertTransition = "raise" | "clear";
 export type SourceHealthNotifier = (databaseId: string, transition: SourceAlertTransition, health: LogStreamHealth) => Promise<void>;
 
-const keepLimitOf = (slot: SlotHealth) => (slot.keepLimit !== null && slot.keepLimit > 0 ? slot.keepLimit : null);
 const pastLimit = (slot: SlotHealth) => slot.walStatus === "unreserved";
-
-export function headroomRatio(health: LogStreamHealth): number | null {
-    if (!health.slot) return null;
-    const keepLimit = keepLimitOf(health.slot);
-    if (keepLimit === null) return 0;
-    return Math.max(0, health.slot.safeWalSize ?? 0) / keepLimit;
-}
 
 export function sourceAlertTransition(health: LogStreamHealth, alertAt: Date | null): SourceAlertTransition | null {
     const ratio = headroomRatio(health);
     if (!health.slot || ratio === null || health.slot.walStatus === "lost") return null;
     if (alertAt === null) return ratio < RAISE_BELOW || pastLimit(health.slot) ? "raise" : null;
-    return keepLimitOf(health.slot) !== null && !pastLimit(health.slot) && ratio > CLEAR_ABOVE ? "clear" : null;
+    return slotKeepLimit(health.slot) !== null && !pastLimit(health.slot) && ratio > CLEAR_ABOVE ? "clear" : null;
 }
 
 export function sourceAlertMessage(name: string, transition: SourceAlertTransition, health: LogStreamHealth): string {
     const prefix = `Point-in-time recovery for ${name}:`;
     const slot = health.slot;
-    const keepLimit = slot ? keepLimitOf(slot) : null;
+    const keepLimit = slot ? slotKeepLimit(slot) : null;
     const safe = formatBytes(Math.max(0, slot?.safeWalSize ?? 0));
     if (transition === "clear") return `${prefix} WAL headroom on the source is back to ${safe} of ${formatBytes(keepLimit)}.`;
     if (keepLimit === null) return `${prefix} max_slot_wal_keep_size is not set, so the replication slot can fill the source disk.`;

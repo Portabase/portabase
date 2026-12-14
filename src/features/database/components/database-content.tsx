@@ -90,6 +90,8 @@ export const DatabaseContent = (props: DatabaseContentProps) => {
         queryKey: ["pitr-status", props.database.id],
         queryFn: async () => (await getPitrStatusAction({databaseId: props.database.id}))?.data ?? null,
         initialData: props.pitr,
+        staleTime: 0,
+        gcTime: 0,
         refetchInterval: PITR_STATUS_REFRESH_MS,
         enabled: supportsPointInTime(props.database),
     });

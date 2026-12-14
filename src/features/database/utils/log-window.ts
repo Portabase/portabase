@@ -108,6 +108,20 @@ export const restorableStretches = (bases: LogBase[], archives: LogArchiveNode[]
 export const restorableUntil = (stretches: Stretch[]) =>
     stretches.reduce<Date | null>((latest, stretch) => (latest === null || stretch.to > latest ? stretch.to : latest), null);
 
+export const sourceStretches = (channels: { stretches: { from: string; to: string }[] }[]) =>
+    channels
+        .flatMap((channel) => channel.stretches)
+        .sort((first, second) => first.from.localeCompare(second.from))
+        .reduce<{ from: string; to: string }[]>((merged, stretch) => {
+            const last = merged[merged.length - 1];
+            if (last && stretch.from <= last.to) {
+                if (stretch.to > last.to) last.to = stretch.to;
+                return merged;
+            }
+            merged.push({from: stretch.from, to: stretch.to});
+            return merged;
+        }, []);
+
 export const sourceRestorableUntil = (channels: { restorableUntil: string | null }[]) =>
     channels.reduce<string | null>(
         (latest, channel) => (channel.restorableUntil !== null && (latest === null || channel.restorableUntil > latest) ? channel.restorableUntil : latest),

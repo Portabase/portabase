@@ -9,6 +9,17 @@ export type Freshness =
     | { kind: "legacy"; lastShippedAt: Date | null }
     | { kind: "off" };
 
+type SlotHealth = NonNullable<LogStreamHealth["slot"]>;
+
+export const slotKeepLimit = (slot: SlotHealth) => (slot.keepLimit !== null && slot.keepLimit > 0 ? slot.keepLimit : null);
+
+export function headroomRatio(health: LogStreamHealth): number | null {
+    if (!health.slot) return null;
+    const keepLimit = slotKeepLimit(health.slot);
+    if (keepLimit === null) return 0;
+    return Math.max(0, health.slot.safeWalSize ?? 0) / keepLimit;
+}
+
 const MIN_STALE_SECONDS = 180;
 const STALE_TICKS = 3;
 
