@@ -1,4 +1,5 @@
 "use client";
+import {pollInterval} from "@/features/database/utils/poll-interval";
 import {DatabaseBackupActionsModal} from "@/features/database/components/backup-actions-modal";
 import {DatabaseTabs, isBackupOnly} from "@/features/database/components/database-tabs";
 import {DatabaseWith} from "@/db/schema/07_database";
@@ -77,7 +78,7 @@ export const DatabaseContent = (props: DatabaseContentProps) => {
         },
         staleTime: 0,
         gcTime: 0,
-        refetchInterval: 4000,
+        refetchInterval: (query) => pollInterval(Boolean(query.state.data?.isAlreadyBackup || query.state.data?.isAlreadyRestore)),
     });
 
     const database = data?.database ?? props.database;

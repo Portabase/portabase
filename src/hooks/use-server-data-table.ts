@@ -20,7 +20,7 @@ interface UseServerDataTableProps<TData, TParams> {
     initialPageSize?: number;
     initialSorting?: SortingState;
     enabled?: boolean;
-    refetchInterval?: number | false;
+    refetchInterval?: number | false | ((page: PaginatedResult<TData> | undefined) => number | false);
 }
 
 const EMPTY_ARRAY: any[] = [];
@@ -77,7 +77,7 @@ export function useServerDataTable<TData, TParams>(
         enabled,
         gcTime: 2 * 60 * 1000,
         staleTime: 30 * 1000,
-        refetchInterval,
+        refetchInterval: typeof refetchInterval === "function" ? (query) => refetchInterval(query.state.data) : refetchInterval,
         refetchOnWindowFocus: true,
         retry: 1,
     });

@@ -1,4 +1,5 @@
 "use client"
+import {isRunning, pollInterval} from "@/features/database/utils/poll-interval";
 import {DataTable} from "@/components/common/data-table";
 import {restoreColumns} from "@/features/database/components/restore-columns";
 import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from "@/components/ui/dropdown-menu";
@@ -42,7 +43,7 @@ export const DatabaseRestoreList = (props: DatabaseRestoreListProps) => {
         queryKey: ["restorations", props.databaseId],
         extraParams: {databaseId: props.databaseId, ...params} as Partial<FetchRestorationsSchema>,
         initialPageSize: 20,
-        refetchInterval: 4000,
+        refetchInterval: (page) => pollInterval(page?.data.some((restoration) => isRunning(restoration.status)) ?? false),
     });
 
     const mutationDeleteRestorations = useMutation({
