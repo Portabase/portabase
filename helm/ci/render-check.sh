@@ -121,4 +121,22 @@ expect_config settings-false-values.yaml SKIP_ONBOARDING "false"
 
 expect_template_fail existing-secret-conflict-values.yaml "defaultUser"
 
+expect_yaml deployment-values.yaml Deployment "- name: SSL_CERT_FILE"
+expect_yaml deployment-values.yaml Deployment 'value: "/etc/portabase/ca/ca.crt"'
+expect_yaml deployment-values.yaml Deployment "name: corp-ca"
+expect_yaml deployment-values.yaml Deployment "mountPath: /etc/portabase/ca"
+expect_yaml deployment-values.yaml Deployment "name: EXTRA_FLAG"
+expect_yaml deployment-values.yaml Deployment "name: extra-secrets"
+expect_yaml deployment-values.yaml Deployment "mountPath: /scratch"
+expect_yaml deployment-values.yaml Deployment "disktype: ssd"
+expect_yaml deployment-values.yaml Deployment "key: dedicated"
+expect_yaml deployment-values.yaml Deployment "- eu-west-1a"
+expect_yaml deployment-values.yaml Deployment "name: registry-credentials"
+expect_yaml deployment-values.yaml Deployment "example.com/team: data"
+expect_yaml deployment-values.yaml Deployment "checksum/config:"
+expect_yaml no-persistence-values.yaml Deployment "volumes:"
+expect_yaml no-persistence-values.yaml Deployment "- emptyDir: {}"
+expect_no_yaml no-persistence-values.yaml Deployment "claimName:"
+expect_no_yaml default-values.yaml Deployment "SSL_CERT_FILE"
+
 echo "OK $checks checks"

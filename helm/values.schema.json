@@ -288,6 +288,95 @@
           "type": "string"
         }
       }
+    },
+    "customCA": {
+      "type": "object",
+      "properties": {
+        "configMap": {
+          "type": "string"
+        },
+        "secret": {
+          "type": "string"
+        },
+        "key": {
+          "type": "string"
+        }
+      },
+      "not": {
+        "properties": {
+          "configMap": {
+            "minLength": 1
+          },
+          "secret": {
+            "minLength": 1
+          }
+        },
+        "required": [
+          "configMap",
+          "secret"
+        ]
+      },
+      "if": {
+        "anyOf": [
+          {
+            "properties": {
+              "configMap": {
+                "minLength": 1
+              }
+            },
+            "required": [
+              "configMap"
+            ]
+          },
+          {
+            "properties": {
+              "secret": {
+                "minLength": 1
+              }
+            },
+            "required": [
+              "secret"
+            ]
+          }
+        ]
+      },
+      "then": {
+        "properties": {
+          "key": {
+            "minLength": 1
+          }
+        },
+        "required": [
+          "key"
+        ]
+      }
+    },
+    "extraEnv": {
+      "type": "array"
+    },
+    "extraEnvFrom": {
+      "type": "array"
+    },
+    "extraVolumes": {
+      "type": "array"
+    },
+    "extraVolumeMounts": {
+      "type": "array"
+    },
+    "tolerations": {
+      "type": "array"
+    },
+    "imagePullSecrets": {
+      "type": "array"
+    },
+    "nodeSelector": {
+      "type": "object"
+    },
+    "affinity": {
+      "type": "object"
+    },
+    "podAnnotations": {
+      "type": "object"
     }
   },
   "if": {
