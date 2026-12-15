@@ -25,25 +25,37 @@ export async function getHealthLast12hLogs({id}: { id: string }) {
         );
 }
 
-export async function deleteHealthLogsOlderThan12h() {
-    const now = new Date();
-    const threshold = new Date(now.getTime() - 12 * 60 * 60 * 1000);
+export async function getHealthLast12hPoints({id}: { id: string }) {
+    const since = new Date(Date.now() - 12 * 60 * 60 * 1000);
 
-    const logsToDelete = await db
-        .select()
+    return db
+        .select({
+            date: drizzleDb.schemas.healthcheckLog.date,
+            status: drizzleDb.schemas.healthcheckLog.status,
+        })
         .from(drizzleDb.schemas.healthcheckLog)
+        .where(
+            and(
+                eq(drizzleDb.schemas.healthcheckLog.objectId, id),
+                gte(drizzleDb.schemas.healthcheckLog.date, since),
+            ),
+        );
+}
+
+export async function deleteHealthLogsOlderThan12h() {
+    const threshold = new Date(Date.now() - 12 * 60 * 60 * 1000);
+
+    const result = await db
+        .delete(drizzleDb.schemas.healthcheckLog)
         .where(lt(drizzleDb.schemas.healthcheckLog.date, threshold));
+    const deletedCount = result.rowCount ?? 0;
 
     log.info(
         {name: "deleteHealthLogsOlderThan12h"},
-        `Number of logs found to delete: ${logsToDelete.length}`,
+        `Number of logs deleted: ${deletedCount}`,
     );
 
-    await db
-        .delete(drizzleDb.schemas.healthcheckLog)
-        .where(lt(drizzleDb.schemas.healthcheckLog.date, threshold));
-
-    return logsToDelete.length;
+    return deletedCount;
 }
 
 export async function checkAgentsHealthError() {

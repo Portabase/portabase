@@ -36,6 +36,12 @@ export const isReplica = (engine: BackupEngine) => engine === "sync" || engine =
 
 export const isDownloadable = (engine: BackupEngine) => engine === "archive" || engine === "physical";
 
+export const canDownloadBackup = (backup: {parentBackupId: string | null; storages?: {engine: BackupEngine; deletedAt: Date | null}[] | null}) => {
+    if (backup.parentBackupId) return false;
+    const liveStorages = backup.storages?.filter((storage) => storage.deletedAt === null) ?? [];
+    return liveStorages.length === 0 || liveStorages.some((storage) => isDownloadable(storage.engine));
+};
+
 /** Only these engines read the encryption setting: restic always encrypts, sync and copy never do. */
 export const isEncryptable = (engine: BackupEngine) => engine === "archive" || engine === "physical";
 
