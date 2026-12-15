@@ -34,7 +34,7 @@ export const getDatabaseDataAction = userAction
                 isNull(drizzleDb.schemas.database.deletedAt),
             ),
             with: {
-                project: true,
+                project: {with: {storagePolicies: true, alertPolicies: true}},
                 retentionPolicy: true,
                 alertPolicies: true,
                 storagePolicies: true,

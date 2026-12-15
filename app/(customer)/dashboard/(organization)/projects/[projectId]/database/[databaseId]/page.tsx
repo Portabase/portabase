@@ -40,7 +40,7 @@ export default async function RoutePage(
       eq(drizzleDb.schemas.database.projectId, projectId),
     ),
     with: {
-      project: { with: { organization: { columns: { encryption: true } } } },
+      project: { with: { organization: { columns: { encryption: true } }, storagePolicies: true, alertPolicies: true } },
       retentionPolicy: true,
       alertPolicies: true,
       storagePolicies: true,

@@ -29,7 +29,7 @@ import {Alert, AlertDescription, AlertTitle} from "@/components/ui/alert";
 import {agentSupportsPhysical, MIN_PHYSICAL_AGENT_VERSION} from "@/features/agents/utils/version";
 import {EncryptionToggleButton} from "@/features/database/components/encryption-switch";
 import {DownloadBackupKeyButton} from "@/features/database/components/download-backup-key-button";
-import type {EncryptionLevel} from "@/features/database/utils/policy-resolution";
+import {type EncryptionLevel, inheritedChannelNames} from "@/features/database/utils/policy-resolution";
 import {PitrCard} from "@/features/database/components/pitr-card";
 import type {PitrStatus} from "@/features/database/services/log-archive.service";
 import type {PostgresqlClusterOptions} from "@/features/database/schemas/database-config.schema";
@@ -63,7 +63,9 @@ export const DatabaseContent = (props: DatabaseContentProps) => {
             // @ts-ignore
             database: {
                 ...props.database,
-                project: props.database.project ?? null,
+                project: props.database.project
+                    ? {...props.database.project, storagePolicies: props.database.project.storagePolicies ?? [], alertPolicies: props.database.project.alertPolicies ?? []}
+                    : null,
             },
             activeOrganizationChannels: props.activeOrganizationChannels,
             activeOrganizationStorageChannels:
@@ -157,6 +159,11 @@ export const DatabaseContent = (props: DatabaseContentProps) => {
                                     organizationId={props.organizationId}
                                     queryKey={["database-data", database.id]}
                                     isBackupOnly={isBackupOnly(database)}
+                                    inheritedChannelNames={inheritedChannelNames(
+                                        database.alertPolicies ?? [],
+                                        (database.project?.alertPolicies ?? []).map((policy) => ({channelId: policy.notificationChannelId, enabled: policy.enabled})),
+                                        activeOrganizationChannels,
+                                    )}
                                 />
                                 <ChannelPoliciesModal
                                     scope={{type: "database", id: database.id}}
@@ -166,6 +173,11 @@ export const DatabaseContent = (props: DatabaseContentProps) => {
                                     channels={activeOrganizationStorageChannels}
                                     organizationId={props.organizationId}
                                     queryKey={["database-data", database.id]}
+                                    inheritedChannelNames={inheritedChannelNames(
+                                        database.storagePolicies ?? [],
+                                        (database.project?.storagePolicies ?? []).map((policy) => ({channelId: policy.storageChannelId, enabled: policy.enabled})),
+                                        activeOrganizationStorageChannels,
+                                    )}
                                 />
                                 {isEncryptable(database.backupEngine) && (
                                     <>
