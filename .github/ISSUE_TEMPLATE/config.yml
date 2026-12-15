@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Documentation
+    url: https://portabase.io/docs
+    about: Installation, configuration, supported sources and storages.
+  - name: Questions and ideas
+    url: https://github.com/Portabase/portabase/discussions
+    about: Ask the community before opening an issue.
+  - name: Security vulnerability
+    url: https://github.com/Portabase/portabase/security/policy
+    about: Report it privately, never in a public issue.

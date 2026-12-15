@@ -1,0 +1,112 @@
+name: Bug report
+description: "Something in the Portabase dashboard does not work as documented"
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a problem with the Portabase dashboard. Search the [existing issues](https://github.com/Portabase/portabase/issues) first, and remove every secret (passwords, keys, tokens, connection strings) from what you paste.
+  - type: input
+    id: dashboard-version
+    attributes:
+      label: "Dashboard version"
+      description: "Shown at the bottom of the sidebar."
+      placeholder: "1.38.0"
+    validations:
+      required: true
+  - type: input
+    id: agent-version
+    attributes:
+      label: "Agent version"
+      description: "If a backup, restore or source is involved (agent page in the dashboard)."
+      placeholder: "1.29.0"
+  - type: dropdown
+    id: install
+    attributes:
+      label: "Installation method"
+      options:
+        - "CLI"
+        - "Docker Compose"
+        - "Docker run"
+        - "Helm (Kubernetes)"
+        - "Unraid"
+        - "From source"
+        - "Other"
+  - type: dropdown
+    id: source
+    attributes:
+      label: "Data source involved"
+      multiple: true
+      options:
+        - "PostgreSQL"
+        - "PostgreSQL cluster"
+        - "MySQL"
+        - "MariaDB"
+        - "MSSQL"
+        - "IBM Db2"
+        - "Supabase"
+        - "MongoDB"
+        - "Redis"
+        - "Valkey"
+        - "Firebird"
+        - "SQLite"
+        - "Docker volume"
+        - "Files"
+        - "Not related to a source"
+  - type: input
+    id: source-version
+    attributes:
+      label: "Data source version and hosting"
+      placeholder: "PostgreSQL 17 in Docker, MySQL 8.4 on a VM, managed Supabase\u2026"
+  - type: dropdown
+    id: storage
+    attributes:
+      label: "Storage involved"
+      multiple: true
+      options:
+        - "Local"
+        - "S3 or S3-compatible"
+        - "Google Drive"
+        - "Google Cloud Storage"
+        - "Azure Blob"
+        - "SFTP"
+        - "FTP"
+        - "WebDAV"
+        - "SMB"
+        - "Rclone"
+        - "Not related to a storage"
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: "What happened"
+      description: "Describe it in your own words."
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: "What did you expect"
+  - type: textarea
+    id: steps
+    attributes:
+      label: "Steps to reproduce"
+      value: "1.\n2.\n3.\n"
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: "Logs"
+      description: "Dashboard logs and, for a backup or restore, the agent logs around the error. Remove secrets."
+      render: shell
+  - type: textarea
+    id: context
+    attributes:
+      label: "Screenshots and other context"
+  - type: dropdown
+    id: ai
+    attributes:
+      label: "Was AI used to write this report?"
+      options:
+        - "No"
+        - "Yes, and I checked every statement"

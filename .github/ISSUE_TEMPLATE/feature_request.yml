@@ -1,0 +1,44 @@
+name: Feature request
+description: Suggest a new capability or an improvement
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: "Problem to solve"
+      description: "What are you trying to do, and what gets in the way today?"
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: "Proposed solution"
+      description: "What should Portabase do? Describe the behaviour, not the implementation."
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: "Alternatives considered"
+  - type: checkboxes
+    id: components
+    attributes:
+      label: "Components involved"
+      options:
+        - label: "Dashboard"
+        - label: "Agent"
+        - label: "CLI"
+        - label: "Documentation"
+  - type: dropdown
+    id: contribution
+    attributes:
+      label: "Would you like to contribute?"
+      options:
+        - "Yes, I can open a pull request"
+        - "I can help test it"
+        - "No"
+  - type: dropdown
+    id: ai
+    attributes:
+      label: "Was AI used to write this request?"
+      options:
+        - "No"
+        - "Yes, and I checked every statement"
