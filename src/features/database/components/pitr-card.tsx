@@ -8,7 +8,7 @@ import { InfoTooltip } from "@/features/stats/components/info-tooltip";
 import { PitrRestoreDialog } from "@/features/database/components/pitr-restore-dialog";
 import { PitrWindowBar } from "@/features/database/components/pitr-window-bar";
 import type { PitrStatus } from "@/features/database/services/log-archive.service";
-import { sourceRestorableUntil, sourceStretches } from "@/features/database/utils/log-window";
+import { channelName, sourceRestorableUntil, sourceStretches } from "@/features/database/utils/log-window";
 import { type Freshness, headroomRatio, pitrFreshness, slotKeepLimit } from "@/features/database/utils/pitr-health";
 import { formatBytes } from "@/features/stats/utils/format-bytes";
 import { formatLocalizedDate, timeAgo } from "@/utils/date-formatting";
@@ -167,7 +167,7 @@ const StorageDetails = ({ channels }: { channels: PitrStatus["channels"] }) => (
   <ul className="flex flex-col gap-1">
     {channels.map((channel) => (
       <li key={channel.id}>
-        {channel.name}: {channel.restorableUntil ? <>until {formatLocalizedDate(channel.restorableUntil)}</> : "nothing yet"} ·{" "}
+        {channelName(channel)}: {channel.restorableUntil ? <>until {formatLocalizedDate(channel.restorableUntil)}</> : "nothing yet"} ·{" "}
         {formatBytes(channel.walBytes)}
       </li>
     ))}

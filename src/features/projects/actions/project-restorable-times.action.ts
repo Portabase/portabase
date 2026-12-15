@@ -13,7 +13,7 @@ import {ActionError, userAction} from "@/lib/safe-actions/actions";
 async function sourceRestorableUntil(databaseId: string) {
     const stretchesByChannel = await channelStretches(databaseId);
     return [...stretchesByChannel.values()]
-        .map((stretches) => restorableUntil(stretches))
+        .map(({stretches}) => restorableUntil(stretches))
         .reduce<Date | null>((latest, until) => (until && (latest === null || until > latest) ? until : latest), null);
 }
 

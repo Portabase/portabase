@@ -293,11 +293,19 @@ export const basesOnChannel = (logWindow: LogWindow, channelId: string) =>
 
 export async function channelStretches(databaseId: string, loadedWindow?: LogWindow) {
     const logWindow = loadedWindow ?? await loadLogWindow(databaseId);
-    const channels = await getDatabaseStorageChannels(databaseId);
-    return new Map(channels.map((channel) => [
-        channel.id,
-        restorableStretches(basesOnChannel(logWindow, channel.id), logWindow.archives, logWindow.copies, channel.id),
-    ]));
+    const policyIds = new Set((await getDatabaseStorageChannels(databaseId)).map((channel) => channel.id));
+    const holdingIds = [
+        ...logWindow.chain.storages.filter((storage) => storage.status === "success" && storage.deletedAt === null).map((storage) => storage.storageChannelId),
+        ...logWindow.copies.filter((copy) => copy.status === "success" && copy.deletedAt === null).map((copy) => copy.storageChannelId),
+    ];
+    const channels = [...new Set([...policyIds, ...holdingIds])].map((channelId) => ({
+        channelId,
+        inPolicy: policyIds.has(channelId),
+        stretches: restorableStretches(basesOnChannel(logWindow, channelId), logWindow.archives, logWindow.copies, channelId),
+    }));
+    return new Map(channels
+        .filter((channel) => channel.inPolicy || channel.stretches.length > 0)
+        .map(({channelId, inPolicy, stretches}) => [channelId, {inPolicy, stretches}]));
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -377,15 +385,16 @@ export async function loadPitrStatus(databaseId: string) {
             .from(drizzleDb.schemas.storageChannel)
             .where(inArray(drizzleDb.schemas.storageChannel.id, [...stretchesByChannel.keys()]));
     const channels = channelRows.map((channelRow) => {
-        const stretches = stretchesByChannel.get(channelRow.id) ?? [];
+        const stretches = stretchesByChannel.get(channelRow.id)?.stretches ?? [];
         return {
             id: channelRow.id,
             name: channelRow.name,
+            inPolicy: stretchesByChannel.get(channelRow.id)?.inPolicy ?? false,
             stretches: stretches.map((stretch) => ({from: stretch.from.toISOString(), to: stretch.to.toISOString()})),
             restorableUntil: restorableUntil(stretches)?.toISOString() ?? null,
             walBytes: usage.byChannel.get(channelRow.id) ?? 0,
         };
-    });
+    }).sort((first, second) => Number(second.inPolicy) - Number(first.inPolicy) || first.name.localeCompare(second.name));
     const latestUntil = sourceRestorableUntil(channels);
     const replayChannel = channels.find((channel) => latestUntil !== null && channel.restorableUntil === latestUntil);
     const lastCommitAt = logWindow.archives.reduce<Date | null>(
@@ -407,7 +416,7 @@ export async function loadPitrStatus(databaseId: string) {
         bases: logWindow.bases
             .filter((base) => {
                 const target = ceilToSecond(base.consistentAt);
-                return [...stretchesByChannel.values()].some((stretches) => stretches.some((stretch) => stretch.from <= target && target <= stretch.to));
+                return [...stretchesByChannel.values()].some(({stretches}) => stretches.some((stretch) => stretch.from <= target && target <= stretch.to));
             })
             .map((base) => ({backupId: base.backupId, consistentAt: base.consistentAt.toISOString()})),
         walBytes: usage.oneCopyBytes,

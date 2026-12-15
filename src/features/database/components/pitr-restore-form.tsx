@@ -16,7 +16,7 @@ import {
 import { PitrWindowBar } from "@/features/database/components/pitr-window-bar";
 import { formatBytes } from "@/features/stats/utils/format-bytes";
 import { formatLocalizedDate } from "@/utils/date-formatting";
-import { ceilToSecond, nearestRestorableOnChannels, sourceRestorableUntil, sourceStretches } from "@/features/database/utils/log-window";
+import { ceilToSecond, channelName, nearestRestorableOnChannels, sourceRestorableUntil, sourceStretches } from "@/features/database/utils/log-window";
 import type { PitrStatus } from "@/features/database/services/log-archive.service";
 
 type Mode = "latest" | "point";
@@ -133,7 +133,7 @@ export const PitrRestoreForm = ({ databaseId, channels, initialTargetAt, onDone,
           <SelectContent>
             {candidateChannels.map((channel) => (
               <SelectItem key={channel.id} value={channel.id}>
-                {channel.name}
+                {channelName(channel)}
                 {channel.restorableUntil ? ` (until ${formatLocalizedDate(channel.restorableUntil)})` : ""}
               </SelectItem>
             ))}

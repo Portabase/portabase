@@ -199,3 +199,6 @@ export const expiredArchiveIds = (keptBases: LogBase[], archives: LogArchiveNode
         })
         .map((archive) => archive.id);
 };
+
+export const channelName = (channel: { name: string; inPolicy: boolean }) =>
+    channel.inPolicy ? channel.name : `${channel.name} · not in the current policy`;
