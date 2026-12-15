@@ -7,7 +7,7 @@ import * as drizzleDb from "@/db";
 import {resolveAlertPolicies} from "@/features/database/utils/policy-resolution";
 import {formatLocalizedDate} from "@/utils/date-formatting";
 
-export async function sendNotificationsBackupRestore(database: DatabaseWith, event: EventKind, override: {message?: string} = {}) {
+export async function sendNotificationsBackupRestore(database: DatabaseWith, event: EventKind, override: {message?: string; title?: string} = {}) {
 
     const settings = await db.query.setting.findFirst({
         where: eq(drizzleDb.schemas.setting.name, "system"),
@@ -69,7 +69,7 @@ export async function sendNotificationsBackupRestore(database: DatabaseWith, eve
         };
 
         const payload: EventPayload = {
-            title: titleMap[event],
+            title: override.title ?? titleMap[event],
             message: override.message ?? message,
             level: level,
             event: event,

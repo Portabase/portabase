@@ -51,12 +51,13 @@ export const mvKpiEvolutionMonthly = pgMaterializedView(
 `);
 
 const FILES_ENGINES = sql.raw(`('restic', 'sync', 'copy')`);
+const ONE_COPY_ENGINES = sql.raw(`('restic', 'sync', 'copy', 'wal')`);
 
 const storageFootprint = sql`
     SELECT
         source.id AS database_id,
         run_storage.storage_channel_id,
-        run_storage.engine,
+        run_storage.engine::text AS engine,
         CASE
             WHEN source.deleted_at IS NOT NULL OR run_storage.engine NOT IN ${FILES_ENGINES}
                 THEN SUM(run_storage.size)
@@ -80,6 +81,18 @@ const storageFootprint = sql`
     WHERE run_storage.status = 'success' AND run_storage.size IS NOT NULL
       AND (run.deleted_at IS NULL OR (run_storage.engine IN ${FILES_ENGINES} AND source.deleted_at IS NULL))
     GROUP BY source.id, run_storage.storage_channel_id, run_storage.engine
+    UNION ALL
+    SELECT
+        archive.database_id,
+        archive_copy.storage_channel_id,
+        'wal'::text AS engine,
+        SUM(archive_copy.size) AS total_bytes,
+        0 AS backup_count
+    FROM log_archive_storage archive_copy
+    JOIN log_archives archive ON archive.id = archive_copy.log_archive_id
+    WHERE archive_copy.status = 'success' AND archive_copy.size IS NOT NULL
+      AND archive_copy.deleted_at IS NULL AND archive.deleted_at IS NULL
+    GROUP BY archive.database_id, archive_copy.storage_channel_id
 `;
 
 const whereScope = (scope?: SQL) => (scope ? sql`WHERE ${scope}` : sql``);
@@ -117,7 +130,7 @@ export const dbmsTreemapSql = (scope?: SQL) => sql`
         UNION ALL
         SELECT footprint.database_id, ROUND(AVG(footprint.total_bytes)), 0
         FROM (${storageFootprint}) footprint
-        WHERE footprint.engine IN ${FILES_ENGINES}
+        WHERE footprint.engine IN ${ONE_COPY_ENGINES}
         GROUP BY footprint.database_id, footprint.engine
     ) usage
     JOIN databases source ON source.id = usage.database_id

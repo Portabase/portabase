@@ -25,6 +25,7 @@ type DatabaseRestoreListProps = {
     isAlreadyRestore: boolean;
     activeMember: MemberWithUser;
     databaseId: string;
+    physical: boolean;
 }
 
 export const DatabaseRestoreList = (props: DatabaseRestoreListProps) => {
@@ -32,8 +33,8 @@ export const DatabaseRestoreList = (props: DatabaseRestoreListProps) => {
     const [isActionsOpen, setIsActionsOpen] = useState(false);
 
     const columns = useMemo(() => {
-        return restoreColumns(props.isAlreadyRestore, props.activeMember);
-    }, [props.isAlreadyRestore, props.activeMember.id, props.activeMember.role]);
+        return restoreColumns(props.isAlreadyRestore, props.activeMember, props.physical);
+    }, [props.isAlreadyRestore, props.activeMember.id, props.activeMember.role, props.physical]);
 
     const {filtersProps, params} = useListFilters({filtersConfig: restorationFiltersConfig, searchKeys: []});
 

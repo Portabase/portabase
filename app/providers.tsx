@@ -1,6 +1,6 @@
 "use client";
 
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { isServer, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { type PropsWithChildren, Suspense } from "react";
 
 import { Toaster } from "@/components/ui/sonner";
@@ -9,9 +9,16 @@ import { ThemeMetaUpdater } from "@/features/theme/components/theme-meta-updater
 import { ThemeProvider } from "@/features/theme/components/theme-provider";
 
 export type ProviderProps = PropsWithChildren<{}>;
-const queryClient = new QueryClient();
+let browserQueryClient: QueryClient | undefined;
+
+const getQueryClient = () => {
+  if (isServer) return new QueryClient();
+  browserQueryClient ??= new QueryClient();
+  return browserQueryClient;
+};
 
 export const Providers = (props: ProviderProps) => {
+  const queryClient = getQueryClient();
   return (
     <Suspense fallback={null}>
       <ThemeProvider

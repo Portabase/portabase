@@ -30,6 +30,7 @@ import {formatDuration} from "@/utils/text";
 export function restoreColumns(
   isAlreadyRestore: boolean,
   activeMember: MemberWithUser,
+  physical: boolean,
 ): ColumnDef<RestorationWith>[] {
   return [
     {
@@ -41,6 +42,12 @@ export function restoreColumns(
           {row.original.logReplay && (
             <span className="text-xs text-muted-foreground">
               {row.original.logTargetAt ? `to ${formatLocalizedDate(row.original.logTargetAt)}` : "to the latest moment"}
+            </span>
+          )}
+          {physical && row.original.status === "success" && (
+            <span className="text-muted-foreground flex flex-wrap items-center gap-1 text-xs">
+              Data directory ready: Postgres replays the WAL at first start.
+              <LogsModalTrigger restorationId={row.original.id} hasLogs={row.original.hasLogs} label="How to start"/>
             </span>
           )}
         </div>

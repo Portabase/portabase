@@ -22,6 +22,7 @@ import {resolveBackupCron, resolveEncryptionSource} from "@/features/database/ut
 import {agentSupportsPhysical, MIN_PHYSICAL_AGENT_VERSION} from "@/features/agents/utils/version";
 import {engineFromWire, hasBackupMethod, resolveMethodConflict, withMethod} from "@/features/database/utils/backup-method";
 import {loadLogStreams, logStreamAction, syncLogStream, StoredLogStream} from "./log-stream.helpers";
+import {syncSourceHealth} from "./source-health";
 import {agentActor, recordSystemEvent} from "@/features/audit/system";
 
 const log = logger.child({module: "api/agent/status/helpers"});
@@ -272,6 +273,7 @@ export async function handleDatabases(body: Body, agent: Agent, lastContact: Dat
                 try {
                     const stored = await syncLogStream(databaseUpdated, db.logStream, db.pitr, storedLogStreams.get(databaseUpdated.id));
                     logStreamData = logStreamAction(databaseUpdated, body.version, db.pitr, stored);
+                    await syncSourceHealth(databaseUpdated.id, db.logStream?.health, stored);
                 } catch (error) {
                     log.error({error, name: "handleDatabases", databaseId: databaseUpdated.id}, "Log stream sync failed");
                 }

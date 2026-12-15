@@ -1,24 +1,177 @@
 "use client";
 
-import { Badge } from "@/components/ui/badge";
+import type { ReactNode } from "react";
+import { Archive, HardDrive, History, ShieldCheck } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { StatusBadge } from "@/components/common/status-badge";
+import { InfoTooltip } from "@/features/stats/components/info-tooltip";
 import { PitrRestoreDialog } from "@/features/database/components/pitr-restore-dialog";
+import { PitrWindowBar } from "@/features/database/components/pitr-window-bar";
 import type { PitrStatus } from "@/features/database/services/log-archive.service";
+import { sourceRestorableUntil, sourceStretches } from "@/features/database/utils/log-window";
+import { type Freshness, headroomRatio, pitrFreshness, slotKeepLimit } from "@/features/database/utils/pitr-health";
+import { formatBytes } from "@/features/stats/utils/format-bytes";
 import { formatLocalizedDate, timeAgo } from "@/utils/date-formatting";
+import { formatDuration } from "@/utils/text";
+import { cn } from "@/lib/utils";
 
-const STATE_STYLES: Record<PitrStatus["state"], string> = {
-  starting: "",
-  streaming: "border-green-600/50 bg-green-400/10 text-green-600",
-  stalled: "border-yellow-600/50 bg-yellow-400/20 text-yellow-700",
-  broken: "border-red-600/50 bg-red-400/10 text-red-600",
-  stopped: "",
-  off: "",
-};
+const LOW_HEADROOM = 0.2;
+const SLOT_LIMIT_COMMAND = "ALTER SYSTEM SET max_slot_wal_keep_size = '10GB'; SELECT pg_reload_conf();";
 
 const LocalTime = ({ value }: { value: string }) => (
   <time dateTime={value} title={`UTC ${value}`} suppressHydrationWarning>
     {formatLocalizedDate(value)}
   </time>
+);
+
+const Since = ({ value }: { value: string | Date }) => <span suppressHydrationWarning>{timeAgo(value)}</span>;
+
+const Metric = ({
+  title,
+  icon,
+  info,
+  value,
+  valueClassName,
+  children,
+}: {
+  title: string;
+  icon: ReactNode;
+  info?: ReactNode;
+  value: ReactNode;
+  valueClassName?: string;
+  children?: ReactNode;
+}) => (
+  <div className="flex min-w-0 flex-col gap-1">
+    <div className="flex items-center justify-between gap-2">
+      <span className="flex items-center gap-1 text-sm font-medium">
+        {title}
+        {info}
+      </span>
+      {icon}
+    </div>
+    <div className={cn("text-2xl font-bold", valueClassName)}>{value}</div>
+    <div className="text-muted-foreground flex flex-col gap-0.5 text-xs">{children}</div>
+  </div>
+);
+
+const metricIcon = "h-4 w-4 shrink-0 text-muted-foreground";
+
+const FRESHNESS_VALUES: Record<Freshness["kind"], string> = {
+  upToDate: "Up to date",
+  pending: "Pending",
+  unknown: "Unknown",
+  legacy: "Unknown",
+  off: "Off",
+};
+
+const UNKNOWN_REASONS = {
+  starting: "Streaming is starting",
+  stalled: "Streaming is behind",
+  broken: "Streaming is interrupted",
+} as const;
+
+const FreshnessDetails = ({ freshness, shipSeconds }: { freshness: Freshness; shipSeconds: number }) => {
+  switch (freshness.kind) {
+    case "upToDate":
+      return (
+        <>
+          <span>
+            Checked <Since value={freshness.checkedAt} />
+          </span>
+          {freshness.lastCommitAt && (
+            <span>
+              Last commit archived <LocalTime value={freshness.lastCommitAt.toISOString()} />
+            </span>
+          )}
+        </>
+      );
+    case "pending":
+      return (
+        <>
+          <span>
+            {freshness.since ? (
+              <>
+                Commits after <LocalTime value={freshness.since.toISOString()} /> not archived yet
+              </>
+            ) : (
+              "Commits not archived yet"
+            )}
+          </span>
+          <span>Next ship within {shipSeconds} s</span>
+        </>
+      );
+    case "unknown":
+      return freshness.reason === "stale" && freshness.since ? (
+        <span>
+          Source not checked since <LocalTime value={freshness.since.toISOString()} />
+        </span>
+      ) : (
+        <span>{freshness.reason === "stale" ? "Source not checked yet" : UNKNOWN_REASONS[freshness.reason]}</span>
+      );
+    case "legacy":
+      return (
+        <span>
+          {freshness.lastShippedAt ? (
+            <>
+              Last WAL shipped <Since value={freshness.lastShippedAt} />
+            </>
+          ) : (
+            "No WAL shipped yet"
+          )}
+        </span>
+      );
+    case "off":
+      return <span>Point-in-time recovery is off for this source</span>;
+  }
+};
+
+const Headroom = ({ status, outdated }: { status: PitrStatus; outdated: boolean }) => {
+  const slot = status.health?.slot;
+  if (!status.health || !slot) return null;
+  const keepLimit = slotKeepLimit(slot);
+  const ratio = headroomRatio(status.health) ?? 0;
+  const atRisk = keepLimit === null || slot.walStatus === "unreserved" || slot.walStatus === "lost";
+  return (
+    <Metric
+      title="Source headroom"
+      icon={<HardDrive className={metricIcon} />}
+      info={<InfoTooltip content="WAL the source can still write before PostgreSQL drops the replication slot. Portabase alerts below 20 %." />}
+      value={keepLimit === null ? "No limit" : formatBytes(Math.min(Math.max(0, slot.safeWalSize ?? 0), keepLimit))}
+      valueClassName={outdated ? "text-muted-foreground" : atRisk ? "text-red-500" : ratio < LOW_HEADROOM ? "text-yellow-500" : undefined}
+    >
+      {keepLimit === null ? (
+        <>
+          <span>max_slot_wal_keep_size is not set: the slot can fill the source disk.</span>
+          <code className="bg-muted rounded px-1 py-0.5 font-mono break-all">{SLOT_LIMIT_COMMAND}</code>
+        </>
+      ) : (
+        <span>
+          of {formatBytes(keepLimit)} limit · slot {slot.walStatus ?? "unknown"}
+        </span>
+      )}
+      {status.sourceAlertAt && (
+        <span>
+          Alert sent <Since value={status.sourceAlertAt} />
+        </span>
+      )}
+      {outdated && (
+        <span>
+          As of <LocalTime value={status.health.checkedAt} />
+        </span>
+      )}
+    </Metric>
+  );
+};
+
+const StorageDetails = ({ channels }: { channels: PitrStatus["channels"] }) => (
+  <ul className="flex flex-col gap-1">
+    {channels.map((channel) => (
+      <li key={channel.id}>
+        {channel.name}: {channel.restorableUntil ? <>until {formatLocalizedDate(channel.restorableUntil)}</> : "nothing yet"} ·{" "}
+        {formatBytes(channel.walBytes)}
+      </li>
+    ))}
+  </ul>
 );
 
 export const PitrCard = ({
@@ -31,59 +184,84 @@ export const PitrCard = ({
   status: PitrStatus;
   canRestore: boolean;
   pitrEnabled: boolean;
-}) => (
-  <Card>
-    <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <CardTitle>Point-in-time recovery</CardTitle>
-        <Badge variant="outline" className={pitrEnabled ? STATE_STYLES[status.state] : ""}>
-          {pitrEnabled || status.state === "off" || status.state === "stopped" ? status.state : "stopping"}
-        </Badge>
-        {pitrEnabled && (status.state === "stalled" || status.state === "broken") && status.lastErrorAt && (
-          <span className="text-xs text-muted-foreground" suppressHydrationWarning>
-            since {timeAgo(status.lastErrorAt)}
+}) => {
+  const freshness = pitrFreshness({
+    pitrEnabled,
+    state: status.state,
+    health: status.health,
+    lastShippedAt: status.lastShippedAt ? new Date(status.lastShippedAt) : null,
+    lastCommitAt: status.lastCommitAt ? new Date(status.lastCommitAt) : null,
+    shipSeconds: status.shipSeconds,
+    now: new Date(),
+  });
+  const stretches = sourceStretches(status.channels);
+  const restorableUntil = sourceRestorableUntil(status.channels);
+  const windowStart = stretches[0]?.from;
+  const windowSpan = windowStart && restorableUntil ? new Date(restorableUntil).getTime() - new Date(windowStart).getTime() : null;
+  const gaps = Math.max(stretches.length - 1, 0);
+  const badge = pitrEnabled || status.state === "off" || status.state === "stopped" ? status.state : "stopping";
+
+  return (
+    <Card className="mb-6">
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0">
+        <div className="flex flex-wrap items-center gap-2">
+          <CardTitle>Point-in-time recovery</CardTitle>
+          <span className="flex items-center gap-2">
+            <StatusBadge status={badge} />
+            <InfoTooltip content="WAL is archived continuously to your storages. It does not appear in the backups table: the window below shows what it lets you restore." />
           </span>
-        )}
-        {status.lastShippedAt ? (
-          <span className="text-xs text-muted-foreground" suppressHydrationWarning>
-            last WAL shipped {timeAgo(status.lastShippedAt)}
-          </span>
-        ) : (
-          pitrEnabled && status.state === "streaming" && <span className="text-xs text-muted-foreground">no WAL shipped yet</span>
-        )}
-      </div>
-      {canRestore && <PitrRestoreDialog databaseId={databaseId} channels={status.channels} />}
-    </CardHeader>
-    <CardContent className="flex flex-col gap-3 text-sm">
-      {status.channels.length === 0 && <p className="text-muted-foreground">No storage holds WAL yet.</p>}
-      {status.channels.map((channel) => (
-        <div key={channel.id} className="flex flex-col gap-1">
-          <div className="font-medium">
-            {channel.name}
-            {": "}
-            {channel.restorableUntil ? (
+        </div>
+        {canRestore && <PitrRestoreDialog databaseId={databaseId} channels={status.channels} />}
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
+        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
+          <Metric
+            title="Data at risk"
+            icon={<ShieldCheck className={metricIcon} />}
+            info={<InfoTooltip content="Whether every commit on the source is already archived, as checked by the agent at each ship." />}
+            value={<span suppressHydrationWarning>{FRESHNESS_VALUES[freshness.kind]}</span>}
+            valueClassName={freshness.kind === "upToDate" ? "text-green-500" : freshness.kind === "unknown" ? "text-yellow-500" : undefined}
+          >
+            <FreshnessDetails freshness={freshness} shipSeconds={status.shipSeconds} />
+          </Metric>
+          <Metric
+            title="Restore window"
+            icon={<History className={metricIcon} />}
+            info={status.channels.length > 0 ? <InfoTooltip content={<StorageDetails channels={status.channels} />} /> : undefined}
+            value={windowSpan === null ? "None" : windowSpan === 0 ? "Single point" : formatDuration(windowSpan)}
+          >
+            {restorableUntil && windowStart ? (
               <>
-                Restorable until <LocalTime value={channel.restorableUntil} />
+                <PitrWindowBar stretches={stretches} />
+                <span>
+                  Restorable until <LocalTime value={restorableUntil} />
+                </span>
+                <span>
+                  From <LocalTime value={windowStart} /> · {gaps === 0 ? "no gap" : `${gaps} ${gaps === 1 ? "gap" : "gaps"}`}
+                </span>
               </>
             ) : (
-              <span className="text-muted-foreground">Nothing restorable yet</span>
+              <span>{status.channels.length === 0 ? "No storage holds WAL yet." : "Nothing restorable yet"}</span>
             )}
-          </div>
-          <ul className="flex flex-col gap-0.5 text-xs text-muted-foreground">
-            {channel.stretches.map((stretch, index) => (
-              <li key={`${stretch.from}-${stretch.to}`}>
-                <LocalTime value={stretch.from} /> to <LocalTime value={stretch.to} />
-                {index > 0 && " (gap before)"}
-              </li>
-            ))}
-          </ul>
+          </Metric>
+          <Metric
+            title="WAL archived"
+            icon={<Archive className={metricIcon} />}
+            info={<InfoTooltip content="Size of one copy of the archived WAL. Each storage holds its own copy." />}
+            value={formatBytes(status.walBytes)}
+          >
+            <span>≈ {formatBytes(status.walBytesLastDay)} / day</span>
+            <span>{formatBytes(status.replayBytes)} to replay from the last base</span>
+            {!status.baseScheduled && <span className="text-yellow-600">No automatic base backup: the WAL chain grows without limit</span>}
+          </Metric>
+          {freshness.kind !== "off" && <Headroom status={status} outdated={freshness.kind === "unknown"} />}
         </div>
-      ))}
-      {status.lastError && (
-        <p className="text-xs text-destructive">
-          Last error{status.lastErrorAt ? <> (<LocalTime value={status.lastErrorAt} />)</> : null}: {status.lastError}
-        </p>
-      )}
-    </CardContent>
-  </Card>
-);
+        {status.lastError && (
+          <p className="text-destructive text-xs">
+            Last error{status.lastErrorAt ? <> (<LocalTime value={status.lastErrorAt} />)</> : null}: {status.lastError}
+          </p>
+        )}
+      </CardContent>
+    </Card>
+  );
+};

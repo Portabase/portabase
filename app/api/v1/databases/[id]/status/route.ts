@@ -8,6 +8,7 @@ import { ApiKeyContext } from "@/lib/api-v1/types";
 import { loadPitrStatus } from "@/features/database/services/log-archive.service";
 import { requireDatabaseAccess } from "@/lib/api-v1/services/databases";
 import { sourceRestorableUntil } from "@/features/database/utils/log-window";
+import { supportsPointInTime } from "@/features/database/utils/backup-method";
 
 const log = logger.child({ module: "api/v1/databases/[id]/status" });
 
@@ -54,7 +55,7 @@ export const GET = withApiKey(
           );
         }
 
-        const pitr = database.dbms === "postgresql-cluster" && database.backupEngine === "physical"
+        const pitr = supportsPointInTime(database)
             ? await loadPitrStatus(id)
             : null;
         const restorableUntil = pitr ? sourceRestorableUntil(pitr.channels) : undefined;

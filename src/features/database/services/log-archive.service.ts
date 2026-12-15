@@ -1,5 +1,5 @@
 import "server-only";
-import {and, desc, eq, gt, inArray, isNull, lte, sql} from "drizzle-orm";
+import {and, desc, eq, gt, inArray, isNotNull, isNull, lte, sql} from "drizzle-orm";
 import {z} from "zod";
 import {db, type Transaction} from "@/db";
 import * as drizzleDb from "@/db";
@@ -7,19 +7,23 @@ import {withUpdatedAt} from "@/db/utils";
 import {isUUID} from "@/utils/text";
 import {uploadEncryptionKey} from "@/utils/status-crypto";
 import {
+    ceilToSecond,
     decideBatch,
+    nearestRestorable,
     restorableStretches,
     restorableUntil,
     selectForTarget,
+    sourceRestorableUntil,
     type LogArchiveCopy,
     type LogArchiveNode,
     type LogBase,
 } from "@/features/database/utils/log-window";
 import {missingLinkOnChannel} from "@/features/database/utils/physical-chain";
 import {loadChain} from "@/features/database/services/physical-chain.service";
-import {resolveEncryptionSource} from "@/features/database/utils/policy-resolution";
+import {resolveBackupCron, resolveEncryptionSource} from "@/features/database/utils/policy-resolution";
 import {getDatabaseStorageChannels} from "@/features/agents/utils/status/storage-channels.helpers";
 import {hasLogArchives} from "@/lib/tasks/database/log-retention";
+import type {PostgresqlClusterOptions} from "@/features/database/schemas/database-config.schema";
 
 const positionSchema = z.string().regex(/^\d{1,39}$/);
 
@@ -262,6 +266,7 @@ export async function loadLogWindow(databaseId: string, scope?: WindowScope) {
                 lastCommitAt: row.lastCommitAt,
                 status: row.status,
                 deletedAt: row.deletedAt,
+                size: row.size,
             }]
             : [],
     );
@@ -286,8 +291,8 @@ export type LogWindow = Awaited<ReturnType<typeof loadLogWindow>>;
 export const basesOnChannel = (logWindow: LogWindow, channelId: string) =>
     logWindow.bases.filter((base) => missingLinkOnChannel(logWindow.chain.nodes, logWindow.chain.storages, base.backupId, channelId) === null);
 
-export async function channelStretches(databaseId: string) {
-    const logWindow = await loadLogWindow(databaseId);
+export async function channelStretches(databaseId: string, loadedWindow?: LogWindow) {
+    const logWindow = loadedWindow ?? await loadLogWindow(databaseId);
     const channels = await getDatabaseStorageChannels(databaseId);
     return new Map(channels.map((channel) => [
         channel.id,
@@ -295,13 +300,67 @@ export async function channelStretches(databaseId: string) {
     ]));
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+const DEFAULT_SHIP_SECONDS = 60;
+
+const replayBytesOf = (archives: LogArchiveNode[]) => archives.reduce((total, archive) => total + (archive.size ?? 0), 0);
+
+const averageBytes = (values: number[]) =>
+    values.length === 0 ? 0 : Math.round(values.reduce((total, value) => total + value, 0) / values.length);
+
+export async function loadWalUsage(databaseId: string, now = new Date()) {
+    const dayStart = new Date(now.getTime() - DAY_MS).toISOString();
+    const rows = await db
+        .select({
+            channelId: logArchiveStorage.storageChannelId,
+            totalBytes: sql<string>`sum(${logArchiveStorage.size})`,
+            lastDayBytes: sql<string>`coalesce(sum(${logArchiveStorage.size}) filter (where ${logArchiveStorage.createdAt} > ${dayStart}::timestamptz), 0)`,
+        })
+        .from(logArchiveStorage)
+        .innerJoin(logArchive, eq(logArchive.id, logArchiveStorage.logArchiveId))
+        .where(and(
+            eq(logArchive.databaseId, databaseId),
+            eq(logArchiveStorage.status, "success"),
+            isNotNull(logArchiveStorage.size),
+            isNull(logArchiveStorage.deletedAt),
+            isNull(logArchive.deletedAt),
+        ))
+        .groupBy(logArchiveStorage.storageChannelId);
+    return {
+        byChannel: new Map(rows.map((row) => [row.channelId, Number(row.totalBytes)])),
+        lastDayByChannel: new Map(rows.map((row) => [row.channelId, Number(row.lastDayBytes)])),
+    };
+}
+
 export async function loadPitrStatus(databaseId: string) {
     const [stream] = await db
-        .select({state: logStream.state, lastShippedAt: logStream.lastShippedAt, lastError: logStream.lastError, lastErrorAt: logStream.lastErrorAt, gap: logStream.gap})
+        .select({
+            state: logStream.state,
+            lastShippedAt: logStream.lastShippedAt,
+            lastError: logStream.lastError,
+            lastErrorAt: logStream.lastErrorAt,
+            gap: logStream.gap,
+            health: logStream.health,
+            sourceAlertAt: logStream.sourceAlertAt,
+        })
         .from(logStream)
         .where(eq(logStream.databaseId, databaseId));
     if (!stream && !(await hasLogArchives(databaseId))) return null;
-    const stretchesByChannel = await channelStretches(databaseId);
+    const logWindow = await loadLogWindow(databaseId);
+    const [stretchesByChannel, usage, [source]] = await Promise.all([
+        channelStretches(databaseId, logWindow),
+        loadWalUsage(databaseId),
+        db
+            .select({
+                backupPolicy: drizzleDb.schemas.database.backupPolicy,
+                projectBackupPolicy: drizzleDb.schemas.project.backupPolicy,
+                fullBackupCron: drizzleDb.schemas.database.fullBackupCron,
+                config: drizzleDb.schemas.database.config,
+            })
+            .from(drizzleDb.schemas.database)
+            .leftJoin(drizzleDb.schemas.project, eq(drizzleDb.schemas.project.id, drizzleDb.schemas.database.projectId))
+            .where(eq(drizzleDb.schemas.database.id, databaseId)),
+    ]);
     const channelRows = stretchesByChannel.size === 0
         ? []
         : await db
@@ -315,8 +374,20 @@ export async function loadPitrStatus(databaseId: string) {
             name: channelRow.name,
             stretches: stretches.map((stretch) => ({from: stretch.from.toISOString(), to: stretch.to.toISOString()})),
             restorableUntil: restorableUntil(stretches)?.toISOString() ?? null,
+            walBytes: usage.byChannel.get(channelRow.id) ?? 0,
         };
     });
+    const latestUntil = sourceRestorableUntil(channels);
+    const replayChannel = channels.find((channel) => latestUntil !== null && channel.restorableUntil === latestUntil);
+    const lastCommitAt = logWindow.archives.reduce<Date | null>(
+        (latest, archive) =>
+            archive.status === "success" && archive.lastCommitAt && (latest === null || archive.lastCommitAt > latest) ? archive.lastCommitAt : latest,
+        null,
+    );
+    const shipSeconds = (source?.config?.options as PostgresqlClusterOptions | undefined)?.log_ship_seconds ?? DEFAULT_SHIP_SECONDS;
+    const replaySelection = replayChannel
+        ? selectForTarget(basesOnChannel(logWindow, replayChannel.id), logWindow.archives, logWindow.copies, replayChannel.id, null)
+        : null;
     return {
         state: stream ? stream.state : ("off" as const),
         lastShippedAt: stream?.lastShippedAt?.toISOString() ?? null,
@@ -324,10 +395,51 @@ export async function loadPitrStatus(databaseId: string) {
         lastErrorAt: stream?.lastErrorAt?.toISOString() ?? null,
         gap: stream?.gap ?? null,
         channels,
+        bases: logWindow.bases
+            .filter((base) => {
+                const target = ceilToSecond(base.consistentAt);
+                return [...stretchesByChannel.values()].some((stretches) => stretches.some((stretch) => stretch.from <= target && target <= stretch.to));
+            })
+            .map((base) => ({backupId: base.backupId, consistentAt: base.consistentAt.toISOString()})),
+        walBytes: averageBytes([...usage.byChannel.values()]),
+        walBytesLastDay: averageBytes([...usage.byChannel.keys()].map((channelId) => usage.lastDayByChannel.get(channelId) ?? 0)),
+        replayBytes: replaySelection ? replayBytesOf(replaySelection.archives) : 0,
+        baseScheduled: Boolean(
+            source && (resolveBackupCron({backupPolicy: source.backupPolicy, project: {backupPolicy: source.projectBackupPolicy}})?.trim() || source.fullBackupCron?.trim()),
+        ),
+        health: stream?.health ?? null,
+        sourceAlertAt: stream?.sourceAlertAt?.toISOString() ?? null,
+        lastCommitAt: lastCommitAt?.toISOString() ?? null,
+        shipSeconds,
     };
 }
 
 export type PitrStatus = NonNullable<Awaited<ReturnType<typeof loadPitrStatus>>>;
+
+type PointInTimeSelection = { selection: NonNullable<ReturnType<typeof selectForTarget>> } | { refusal: string };
+export type PointInTimePreview = { baseConsistentAt: string; replayBytes: number } | { refusal: string };
+
+export async function selectPointInTime(databaseId: string, channelId: string, targetAt: Date | null): Promise<PointInTimeSelection> {
+    const logWindow = await loadLogWindow(databaseId);
+    const bases = basesOnChannel(logWindow, channelId);
+    const selection = selectForTarget(bases, logWindow.archives, logWindow.copies, channelId, targetAt);
+    if (selection) return {selection};
+    if (targetAt === null) return {refusal: "No point in time can be restored from this storage."};
+    const nearest = nearestRestorable(restorableStretches(bases, logWindow.archives, logWindow.copies, channelId), targetAt);
+    const alternatives = [nearest.before && `latest before: ${nearest.before.toISOString()}`, nearest.after && `earliest after: ${nearest.after.toISOString()}`]
+        .filter(Boolean)
+        .join(", ");
+    return {refusal: `${targetAt.toISOString()} cannot be restored from this storage${alternatives ? ` (${alternatives})` : ""}.`};
+}
+
+export async function previewPointInTime(databaseId: string, channelId: string, targetAt: Date | null): Promise<PointInTimePreview> {
+    const outcome = await selectPointInTime(databaseId, channelId, targetAt);
+    if ("refusal" in outcome) return {refusal: outcome.refusal};
+    return {
+        baseConsistentAt: outcome.selection.base.consistentAt.toISOString(),
+        replayBytes: replayBytesOf(outcome.selection.archives),
+    };
+}
 
 export async function selectionForRestoration(
     restoration: { databaseId: string | null; backupId: string; logTargetAt: Date | null; logEndPosition: string | null },
