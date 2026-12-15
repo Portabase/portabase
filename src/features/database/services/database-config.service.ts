@@ -3,7 +3,7 @@ import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import * as drizzleDb from "@/db";
 import { withUpdatedAt } from "@/db/utils";
-import { type DatabaseConfigFormType, pruneAgentConfig } from "@/features/database/schemas/database-config.schema";
+import { type DatabaseConfigFormType, databaseTypeOptions, postgresTlsOn, pruneAgentConfig } from "@/features/database/schemas/database-config.schema";
 import { getCredentialKeyring } from "@/features/agents/utils/keys.server";
 import type { CredentialKeyring } from "@/features/database/utils/credential-cipher";
 import { encryptConfigSecrets } from "@/features/database/utils/credential-crypto";
@@ -11,11 +11,13 @@ import { unsupportedSnapshotPattern } from "@/features/database/utils/backup-eng
 import { engineFromWire, hasBackupMethod, splitMethod } from "@/features/database/utils/backup-method";
 import {
   agentSupportsDatabaseConfig,
-  agentSupportsFiles,
+  agentSupportsDbms,
   agentSupportsPhysical,
+  agentSupportsPostgresTls,
   MIN_DATABASE_CONFIG_AGENT_VERSION,
-  MIN_FILES_AGENT_VERSION,
+  MIN_DBMS_AGENT_VERSION,
   MIN_PHYSICAL_AGENT_VERSION,
+  MIN_POSTGRES_TLS_AGENT_VERSION,
 } from "@/features/agents/utils/version";
 
 export class DatabaseConfigError extends Error {
@@ -25,6 +27,7 @@ export class DatabaseConfigError extends Error {
 }
 
 const pitrOn = (config: unknown) => (config as { options?: { pitr?: unknown } } | null)?.options?.pitr === true;
+const TLS_TOO_OLD = `Postgres TLS requires agent ${MIN_POSTGRES_TLS_AGENT_VERSION} or later`;
 
 export async function upsertDatabaseConfig({
   agentId,
@@ -75,6 +78,14 @@ export async function upsertDatabaseConfig({
       }
     }
 
+    if (postgresTlsOn(nextConfig) && !postgresTlsOn(existing.config)) {
+      const agent = await db.query.agent.findFirst({
+        where: eq(drizzleDb.schemas.agent.id, agentId),
+        columns: { version: true },
+      });
+      if (!agentSupportsPostgresTls(agent?.version)) throw new DatabaseConfigError(TLS_TOO_OLD);
+    }
+
     const config = encryptConfigSecrets(
       data.dbms,
       nextConfig,
@@ -103,8 +114,12 @@ export async function upsertDatabaseConfig({
   if (!agentSupportsDatabaseConfig(agent.version)) {
     throw new DatabaseConfigError(`Declaring databases from the dashboard requires agent ${MIN_DATABASE_CONFIG_AGENT_VERSION} or later`);
   }
-  if (data.dbms === "files" && !agentSupportsFiles(agent.version)) {
-    throw new DatabaseConfigError(`Files sources require agent ${MIN_FILES_AGENT_VERSION} or later`);
+  if (!agentSupportsDbms(agent.version, data.dbms)) {
+    const label = databaseTypeOptions.find((option) => option.value === data.dbms)?.label ?? data.dbms;
+    throw new DatabaseConfigError(`${label} sources require agent ${MIN_DBMS_AGENT_VERSION[data.dbms]} or later`);
+  }
+  if (postgresTlsOn(nextConfig) && !agentSupportsPostgresTls(agent.version)) {
+    throw new DatabaseConfigError(TLS_TOO_OLD);
   }
   if (engine === "physical" && !agentSupportsPhysical(agent.version)) {
     throw new DatabaseConfigError(`Physical backups require agent ${MIN_PHYSICAL_AGENT_VERSION} or later`);

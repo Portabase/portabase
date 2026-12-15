@@ -278,7 +278,11 @@ const EXCLUDE_SCHEMAS: FieldDef = {
   description:
     "One pg_dump pattern per line (--exclude-schema). Excluded schemas are dropped on restore with drop_schemas or drop_database.",
 };
-const tlsEnabled: FieldDef["visibleWhen"] = (values) => Boolean(values.config?.options?.ssl_mode) && values.config?.options?.ssl_mode !== "disable";
+export const postgresTlsOn = (config: unknown) => {
+  const mode = (config as { options?: { ssl_mode?: unknown } } | null)?.options?.ssl_mode;
+  return Boolean(mode) && mode !== "disable";
+};
+const tlsEnabled: FieldDef["visibleWhen"] = (values) => postgresTlsOn(values.config);
 const SSL_MODE: FieldDef = {
   ...f("options.ssl_mode", "TLS mode", "select", undefined, [
     { value: "disable", label: "disable (agent default)" },
