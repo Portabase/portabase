@@ -12,6 +12,7 @@ import { LogsModalProvider } from "@/features/logs/components/logs-modal-context
 import { maskConfigForDashboard } from "@/features/database/utils/credential-fields";
 import { loadPitrStatus } from "@/features/database/services/log-archive.service";
 import { resolveEncryptionSource } from "@/features/database/utils/policy-resolution";
+import { backupSuccessRate } from "@/features/database/utils/backup-stats";
 
 export default async function RoutePage(
   props: PageParams<{
@@ -93,8 +94,18 @@ export default async function RoutePage(
     )
     .then((rows) => rows.length > 0);
 
-  const successRate =
-    totalBackups > 0 ? (successfulBackups / totalBackups) * 100 : null;
+  const runningBackups = await db
+    .select({ count: drizzleDb.schemas.backup.id })
+    .from(drizzleDb.schemas.backup)
+    .where(
+      and(
+        eq(drizzleDb.schemas.backup.databaseId, dbItem.id),
+        inArray(drizzleDb.schemas.backup.status, ["waiting", "ongoing"]),
+      ),
+    )
+    .then((rows) => rows.length);
+
+  const successRate = backupSuccessRate(totalBackups, successfulBackups, runningBackups);
 
   const systemSettings = await db.query.setting.findFirst({
     where: eq(drizzleDb.schemas.setting.name, "system"),

@@ -8,6 +8,7 @@ import {getOrganizationChannels} from "@/db/services/notification-channel";
 import {getOrganizationStorageChannels} from "@/db/services/storage-channel";
 import {assertCanReadDatabase} from "@/features/database/utils/database-acl";
 import {maskDatabaseSecretsForClient} from "@/features/database/utils/credential-fields";
+import {backupSuccessRate} from "@/features/database/utils/backup-stats";
 
 type ChannelRow = { id: string; name: string; provider: string; enabled: boolean };
 
@@ -66,8 +67,6 @@ export const getDatabaseDataAction = userAction
             ));
         const successfulBackups = successRow?.count ?? 0;
 
-        const successRate = totalBackups > 0 ? (successfulBackups / totalBackups) * 100 : null;
-
         const [activeBackupRow] = await db
             .select({count: count()})
             .from(drizzleDb.schemas.backup)
@@ -75,7 +74,9 @@ export const getDatabaseDataAction = userAction
                 eq(drizzleDb.schemas.backup.databaseId, databaseId),
                 inArray(drizzleDb.schemas.backup.status, ["waiting", "ongoing"]),
             ));
-        const isAlreadyBackup = (activeBackupRow?.count ?? 0) > 0;
+        const runningBackups = activeBackupRow?.count ?? 0;
+        const isAlreadyBackup = runningBackups > 0;
+        const successRate = backupSuccessRate(totalBackups, successfulBackups, runningBackups);
 
         const [activeRestoreRow] = await db
             .select({count: count()})
