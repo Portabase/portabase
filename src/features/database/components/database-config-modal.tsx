@@ -33,7 +33,7 @@ import {
 import { DatabaseConfigFields } from "@/features/database/components/config/database-config-fields";
 import { upsertDatabaseConfigAction } from "@/features/database/actions/database-config.action";
 import { DB_SECRET_FIELDS } from "@/features/database/utils/credential-fields";
-import { agentSupportsFiles, agentSupportsPhysical, MIN_FILES_AGENT_VERSION, MIN_PHYSICAL_AGENT_VERSION } from "@/features/agents/utils/version";
+import { agentSupportsDbms, agentSupportsPhysical, MIN_DBMS_AGENT_VERSION, MIN_PHYSICAL_AGENT_VERSION } from "@/features/agents/utils/version";
 import { engineFromWire, hasBackupMethod, wireFromEngine, withMethod } from "@/features/database/utils/backup-method";
 
 type Props = { agentId: string; agentVersion?: string | null; database?: Database; trigger: ReactNode };
@@ -76,10 +76,6 @@ export const DatabaseConfigModal = ({ agentId, agentVersion, database, trigger }
   const watched = form.watch();
   const lockedDbms = database?.dbms;
 
-  const typeOptions = databaseTypeOptions.filter(
-    (o) => o.value !== "files" || lockedDbms === "files" || agentSupportsFiles(agentVersion),
-  );
-
   const initialSignature = useMemo(
     () => agentConfigSignature(initial.form, initial.generatedId),
     [initial],
@@ -110,8 +106,9 @@ export const DatabaseConfigModal = ({ agentId, agentVersion, database, trigger }
         setJsonError(`Physical backups require agent ≥ ${MIN_PHYSICAL_AGENT_VERSION}`);
         return;
       }
-      if (mapped.dbms === "files" && !lockedDbms && !agentSupportsFiles(agentVersion)) {
-        setJsonError(`Files sources require agent ≥ ${MIN_FILES_AGENT_VERSION}`);
+      if (!lockedDbms && !agentSupportsDbms(agentVersion, mapped.dbms)) {
+        const label = databaseTypeOptions.find((option) => option.value === mapped.dbms)?.label ?? mapped.dbms;
+        setJsonError(`${label} sources require agent ≥ ${MIN_DBMS_AGENT_VERSION[mapped.dbms]}`);
         return;
       }
       // @ts-expect-error — reset target is a union across discriminated dbms variants
@@ -262,20 +259,23 @@ export const DatabaseConfigModal = ({ agentId, agentVersion, database, trigger }
                         <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
                       </FormControl>
                       <SelectContent>
-                        {typeOptions.map((o) => (
-                          <SelectItem key={o.value} value={o.value}>
-                            <span className="flex items-center gap-2">
-                              <Image
-                                src={`/images/${o.value}.png`}
-                                alt=""
-                                width={16}
-                                height={16}
-                                className="object-contain shrink-0"
-                              />
-                              {o.label}
-                            </span>
-                          </SelectItem>
-                        ))}
+                        {databaseTypeOptions.map((o) => {
+                          const unsupported = o.value !== lockedDbms && !agentSupportsDbms(agentVersion, o.value);
+                          return (
+                            <SelectItem key={o.value} value={o.value} disabled={unsupported}>
+                              <span className="flex items-center gap-2">
+                                <Image
+                                  src={`/images/${o.value}.png`}
+                                  alt=""
+                                  width={16}
+                                  height={16}
+                                  className="object-contain shrink-0"
+                                />
+                                {unsupported ? `${o.label} (needs agent ${MIN_DBMS_AGENT_VERSION[o.value]} or later)` : o.label}
+                              </span>
+                            </SelectItem>
+                          );
+                        })}
                       </SelectContent>
                     </Select>
                     {lockedDbms && (
