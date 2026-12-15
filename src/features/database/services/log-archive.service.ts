@@ -305,16 +305,12 @@ const DEFAULT_SHIP_SECONDS = 60;
 
 const replayBytesOf = (archives: LogArchiveNode[]) => archives.reduce((total, archive) => total + (archive.size ?? 0), 0);
 
-const averageBytes = (values: number[]) =>
-    values.length === 0 ? 0 : Math.round(values.reduce((total, value) => total + value, 0) / values.length);
-
 export async function loadWalUsage(databaseId: string, now = new Date()) {
     const dayStart = new Date(now.getTime() - DAY_MS).toISOString();
     const rows = await db
         .select({
             channelId: logArchiveStorage.storageChannelId,
             totalBytes: sql<string>`sum(${logArchiveStorage.size})`,
-            lastDayBytes: sql<string>`coalesce(sum(${logArchiveStorage.size}) filter (where ${logArchiveStorage.createdAt} > ${dayStart}::timestamptz), 0)`,
         })
         .from(logArchiveStorage)
         .innerJoin(logArchive, eq(logArchive.id, logArchiveStorage.logArchiveId))
@@ -326,9 +322,22 @@ export async function loadWalUsage(databaseId: string, now = new Date()) {
             isNull(logArchive.deletedAt),
         ))
         .groupBy(logArchiveStorage.storageChannelId);
+    const [oneCopy] = await db
+        .select({
+            totalBytes: sql<string>`coalesce(sum(${logArchive.size}), 0)`,
+            lastDayBytes: sql<string>`coalesce(sum(${logArchive.size}) filter (where ${logArchive.createdAt} > ${dayStart}::timestamptz), 0)`,
+        })
+        .from(logArchive)
+        .where(and(
+            eq(logArchive.databaseId, databaseId),
+            eq(logArchive.status, "success"),
+            isNotNull(logArchive.size),
+            isNull(logArchive.deletedAt),
+        ));
     return {
         byChannel: new Map(rows.map((row) => [row.channelId, Number(row.totalBytes)])),
-        lastDayByChannel: new Map(rows.map((row) => [row.channelId, Number(row.lastDayBytes)])),
+        oneCopyBytes: Number(oneCopy?.totalBytes ?? 0),
+        oneCopyLastDayBytes: Number(oneCopy?.lastDayBytes ?? 0),
     };
 }
 
@@ -401,8 +410,8 @@ export async function loadPitrStatus(databaseId: string) {
                 return [...stretchesByChannel.values()].some((stretches) => stretches.some((stretch) => stretch.from <= target && target <= stretch.to));
             })
             .map((base) => ({backupId: base.backupId, consistentAt: base.consistentAt.toISOString()})),
-        walBytes: averageBytes([...usage.byChannel.values()]),
-        walBytesLastDay: averageBytes([...usage.byChannel.keys()].map((channelId) => usage.lastDayByChannel.get(channelId) ?? 0)),
+        walBytes: usage.oneCopyBytes,
+        walBytesLastDay: usage.oneCopyLastDayBytes,
         replayBytes: replaySelection ? replayBytesOf(replaySelection.archives) : 0,
         baseScheduled: Boolean(
             source && (resolveBackupCron({backupPolicy: source.backupPolicy, project: {backupPolicy: source.projectBackupPolicy}})?.trim() || source.fullBackupCron?.trim()),
