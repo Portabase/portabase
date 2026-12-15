@@ -16,7 +16,7 @@ import {
 import { PitrWindowBar } from "@/features/database/components/pitr-window-bar";
 import { formatBytes } from "@/features/stats/utils/format-bytes";
 import { formatLocalizedDate } from "@/utils/date-formatting";
-import { ceilToSecond, nearestRestorableOnChannels, sourceRestorableUntil, sourceStretches } from "@/features/database/utils/log-window";
+import { ceilToSecond, channelName, nearestRestorableOnChannels, sourceRestorableUntil, sourceStretches } from "@/features/database/utils/log-window";
 import type { PitrStatus } from "@/features/database/services/log-archive.service";
 
 type Mode = "latest" | "point";
@@ -133,24 +133,24 @@ export const PitrRestoreForm = ({ databaseId, channels, initialTargetAt, onDone,
           <SelectContent>
             {candidateChannels.map((channel) => (
               <SelectItem key={channel.id} value={channel.id}>
-                {channel.name}
-                {channel.restorableUntil ? ` (until ${formatLocalizedDate(channel.restorableUntil)})` : ""}
+                {channelName(channel)}
+                {channel.restorableUntil ? ` (until ${formatLocalizedDate(channel.restorableUntil, { seconds: true })})` : ""}
               </SelectItem>
             ))}
           </SelectContent>
         </Select>
         {canSubmit && preview && "baseConsistentAt" in preview && (
           <span className="text-muted-foreground text-xs">
-            Uses the base of {formatLocalizedDate(preview.baseConsistentAt)}, replays {formatBytes(preview.replayBytes)} of WAL
+            Uses the base of {formatLocalizedDate(preview.baseConsistentAt, { seconds: true })}, replays {formatBytes(preview.replayBytes)} of WAL
           </span>
         )}
       </div>
       {nearest && (nearest.before || nearest.after) && (
         <p className="text-muted-foreground text-xs">
           Nearest restorable moments:{" "}
-          {nearest.before && <span title={nearest.before.toISOString()}>before {formatLocalizedDate(nearest.before)}</span>}
+          {nearest.before && <span title={nearest.before.toISOString()}>before {formatLocalizedDate(nearest.before, { seconds: true })}</span>}
           {nearest.before && nearest.after && " / "}
-          {nearest.after && <span title={nearest.after.toISOString()}>after {formatLocalizedDate(nearest.after)}</span>}
+          {nearest.after && <span title={nearest.after.toISOString()}>after {formatLocalizedDate(nearest.after, { seconds: true })}</span>}
         </p>
       )}
       {refusal && (

@@ -10,7 +10,7 @@ const TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
  * en-GB natively orders day before month, which matches the desired DD/MM/YYYY layout
  * regardless of the runtime environment (SSR vs client).
  */
-export function formatLocalizedDate(date: string | number | Date) {
+export function formatLocalizedDate(date: string | number | Date, options: { seconds?: boolean } = {}) {
     const d = new Date(date);
     return new Intl.DateTimeFormat("en-GB", {
         day: "2-digit",
@@ -18,6 +18,7 @@ export function formatLocalizedDate(date: string | number | Date) {
         year: "numeric",
         hour: "2-digit",
         minute: "2-digit",
+        ...(options.seconds && {second: "2-digit"}),
         hour12: false,
         timeZone: TIMEZONE,
     }).format(d);

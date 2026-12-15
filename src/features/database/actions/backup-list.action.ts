@@ -148,6 +148,12 @@ export const fetchRestorationsAction = userAction
             orderBy: (r, { desc }) => [desc(r.createdAt)],
             limit: pageSize,
             offset,
+            with: {
+                backupStorage: {
+                    columns: { id: true },
+                    with: { storageChannel: { columns: { name: true } } },
+                },
+            },
         })) as RestorationWith[];
 
         const restorationIds = data.map((r) => r.id);

@@ -8,8 +8,8 @@ import { InfoTooltip } from "@/features/stats/components/info-tooltip";
 import { PitrRestoreDialog } from "@/features/database/components/pitr-restore-dialog";
 import { PitrWindowBar } from "@/features/database/components/pitr-window-bar";
 import type { PitrStatus } from "@/features/database/services/log-archive.service";
-import { sourceRestorableUntil, sourceStretches } from "@/features/database/utils/log-window";
-import { type Freshness, headroomRatio, pitrFreshness, slotKeepLimit } from "@/features/database/utils/pitr-health";
+import { channelName, sourceRestorableUntil, sourceStretches } from "@/features/database/utils/log-window";
+import { type Freshness, growthWarning, headroomRatio, pitrFreshness, slotKeepLimit } from "@/features/database/utils/pitr-health";
 import { formatBytes } from "@/features/stats/utils/format-bytes";
 import { formatLocalizedDate, timeAgo } from "@/utils/date-formatting";
 import { formatDuration } from "@/utils/text";
@@ -20,7 +20,7 @@ const SLOT_LIMIT_COMMAND = "ALTER SYSTEM SET max_slot_wal_keep_size = '10GB'; SE
 
 const LocalTime = ({ value }: { value: string }) => (
   <time dateTime={value} title={`UTC ${value}`} suppressHydrationWarning>
-    {formatLocalizedDate(value)}
+    {formatLocalizedDate(value, { seconds: true })}
   </time>
 );
 
@@ -167,7 +167,7 @@ const StorageDetails = ({ channels }: { channels: PitrStatus["channels"] }) => (
   <ul className="flex flex-col gap-1">
     {channels.map((channel) => (
       <li key={channel.id}>
-        {channel.name}: {channel.restorableUntil ? <>until {formatLocalizedDate(channel.restorableUntil)}</> : "nothing yet"} ·{" "}
+        {channelName(channel)}: {channel.restorableUntil ? <>until {formatLocalizedDate(channel.restorableUntil, { seconds: true })}</> : "nothing yet"} ·{" "}
         {formatBytes(channel.walBytes)}
       </li>
     ))}
@@ -200,6 +200,7 @@ export const PitrCard = ({
   const windowSpan = windowStart && restorableUntil ? new Date(restorableUntil).getTime() - new Date(windowStart).getTime() : null;
   const gaps = Math.max(stretches.length - 1, 0);
   const badge = pitrEnabled || status.state === "off" || status.state === "stopped" ? status.state : "stopping";
+  const walGrowthWarning = growthWarning(status.baseScheduled, status.retentionSet);
 
   return (
     <Card className="mb-6">
@@ -252,7 +253,7 @@ export const PitrCard = ({
           >
             <span>≈ {formatBytes(status.walBytesLastDay)} / day</span>
             <span>{formatBytes(status.replayBytes)} to replay from the last base</span>
-            {!status.baseScheduled && <span className="text-yellow-600">No automatic base backup: the WAL chain grows without limit</span>}
+            {walGrowthWarning && <span className="text-yellow-600">{walGrowthWarning}</span>}
           </Metric>
           {freshness.kind !== "off" && <Headroom status={status} outdated={freshness.kind === "unknown"} />}
         </div>

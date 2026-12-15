@@ -205,6 +205,7 @@ export type BackupWith = Backup & {
 export type RestorationWith = Restoration & {
     logs?: JobLog[] | null;
     hasLogs?: boolean;
+    backupStorage?: { storageChannel: { name: string } | null } | null;
 };
 
 

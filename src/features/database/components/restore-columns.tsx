@@ -36,12 +36,17 @@ export function restoreColumns(
     {
       accessorKey: "id",
       header: "Reference",
-      cell: ({ row }) => (
+      cell: ({ row }) => {
+        const storageName = row.original.backupStorage?.storageChannel?.name;
+        return (
         <div className="flex flex-col">
           <span>{row.original.id}</span>
-          {row.original.logReplay && (
+          {(row.original.logReplay || storageName) && (
             <span className="text-xs text-muted-foreground">
-              {row.original.logTargetAt ? `to ${formatLocalizedDate(row.original.logTargetAt)}` : "to the latest moment"}
+              {[
+                row.original.logReplay && (row.original.logTargetAt ? `to ${formatLocalizedDate(row.original.logTargetAt, { seconds: true })}` : "to the latest moment"),
+                storageName && `from ${storageName}`,
+              ].filter(Boolean).join(" · ")}
             </span>
           )}
           {physical && row.original.status === "success" && (
@@ -51,7 +56,8 @@ export function restoreColumns(
             </span>
           )}
         </div>
-      ),
+        );
+      },
     },
     {
       accessorKey: "createdAt",
