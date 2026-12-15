@@ -37,7 +37,9 @@ If the other repository is available in your workspace, make the matching change
 
 - Branch from the repository's base branch and open the pull request against it: `dev` for the dashboard and the agent, `main` for the CLI and e2e-tests (the documentation site states its own in its AGENTS.md). For the dashboard and the agent, `dev` → `main` is the maintainers' release pull request.
 - Commits follow Conventional Commits on one line: `type(scope): summary` (`feat`, `fix`, `refactor`, `perf`, `docs`, `test`, `ci`, `chore`).
-- A pull request states why, what changes, before / after, risk, and how it was checked.
+- Pull request title: Conventional Commit form, one clear sentence that says what changes, for example `fix(database): refuse Db2 and Supabase sources on agents older than 1.29.0`. No vague titles ("fix bug", "update", "WIP") and no issue number as the title.
+- Pull request description: fill the repository's pull request template when it has one. Open with what changes and why in plain words, then the changes, before / after, risk, how it was checked and the cross-repo impact. Write it for a reviewer who has not seen the work.
+- AI disclosure is mandatory: when an AI assistant wrote or changed any part of the pull request (code, tests, documentation, description), say so under "AI assistance" with the tool, the model and what it did. A human reviews the change and owns it. Commits carry no AI co-author trailer unless the maintainers ask for one.
 
 ### Standards
 
