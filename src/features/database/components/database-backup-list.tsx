@@ -1,5 +1,5 @@
 "use client"
-import {isRunning, pollInterval} from "@/features/database/utils/poll-interval";
+import {hasRunningBackup, pollInterval} from "@/features/database/utils/poll-interval";
 import {backupColumns} from "@/features/database/components/backup-columns";
 import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from "@/components/ui/dropdown-menu";
 import {ButtonWithLoading} from "@/components/common/button-with-loading";
@@ -60,7 +60,7 @@ export const DatabaseBackupList = (props: DatabaseBackupListProps) => {
         queryKey: ["backups", props.database.id],
         extraParams: {databaseId: props.database.id, ...params} as Partial<FetchBackupsSchema>,
         initialPageSize: 20,
-        refetchInterval: (page) => pollInterval(page?.data.some((backup) => isRunning(backup.status)) ?? false),
+        refetchInterval: (page) => pollInterval(hasRunningBackup(page?.data ?? [])),
     });
 
     const isPhysicalSource = props.database.backupEngine === "physical";
