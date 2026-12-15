@@ -1,0 +1,10 @@
+project:
+  secret: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+auth:
+  oidc:
+    keycloak:
+      id: keycloak
+      title: Company SSO
+      issuerUrl: https://sso.example.com/realms/main
+      client: portabase
+      secret: client-secret
