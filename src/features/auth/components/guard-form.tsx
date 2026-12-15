@@ -16,7 +16,6 @@ export const GuardForm = () => {
                     toast.success("Successfully logged in!");
                     //@ts-ignore
                     router.push(callbackUrl);
-                    router.refresh();
                 }
             }}
         />

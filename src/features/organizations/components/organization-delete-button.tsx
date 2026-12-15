@@ -2,7 +2,6 @@
 import {ButtonWithConfirm} from "@/components/common/button-with-confirm";
 import {deleteOrganizationAction} from "@/features/organizations/actions/organization.action";
 import {useMutation} from "@tanstack/react-query";
-import {useRouter} from "next/navigation";
 import {toast} from "sonner";
 import {authClient} from "@/lib/auth/auth-client";
 import {Trash2} from "lucide-react";
@@ -14,9 +13,7 @@ export type DeleteOrganizationButtonProps = {
 };
 
 export const DeleteOrganizationButton = (props: DeleteOrganizationButtonProps) => {
-    const router = useRouter();
     const isMobile = useIsMobile();
-    const {refetch} = authClient.useListOrganizations();
 
     const mutation = useMutation({
         mutationFn: () => deleteOrganizationAction({slug: props.organizationSlug}),
@@ -27,9 +24,7 @@ export const DeleteOrganizationButton = (props: DeleteOrganizationButtonProps) =
                     organizationId: null,
                 });
                 toast.success(result.data.actionSuccess?.message || "Organization deleted.");
-                router.refresh()
-                refetch()
-                router.push("/");
+                window.location.assign("/");
             } else {
                 // @ts-expect-error — actionError not exposed in return type
                 const errorMsg = result?.data?.actionError?.message || result?.data?.actionError?.messageParams?.message || "Failed to delete the organization.";

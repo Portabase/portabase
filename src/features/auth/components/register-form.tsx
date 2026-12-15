@@ -15,7 +15,7 @@ import {
   RegisterSchema,
   RegisterType,
 } from "@/features/auth/schemas/register-form.schema";
-import { signUp } from "@/lib/auth/auth-client";
+import { signOut, signUp } from "@/lib/auth/auth-client";
 import { useZodForm } from "@/components/ui/form";
 import { CardAuth } from "@/features/layout/components/card-auth";
 import { FormField } from "@/components/ui/form";
@@ -42,9 +42,9 @@ export const RegisterForm = (props: registerFormProps) => {
   const mutation = useMutation({
     mutationFn: async (values: RegisterType) => {
       await signUp.email(values, {
-        onSuccess: () => {
+        onSuccess: async () => {
+          await signOut();
           toast.success(`Account successfully created`);
-          router.refresh();
           router.push(`/login`);
         },
         onError: (error) => {
