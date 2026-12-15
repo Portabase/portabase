@@ -20,7 +20,7 @@ const SLOT_LIMIT_COMMAND = "ALTER SYSTEM SET max_slot_wal_keep_size = '10GB'; SE
 
 const LocalTime = ({ value }: { value: string }) => (
   <time dateTime={value} title={`UTC ${value}`} suppressHydrationWarning>
-    {formatLocalizedDate(value)}
+    {formatLocalizedDate(value, { seconds: true })}
   </time>
 );
 
@@ -167,7 +167,7 @@ const StorageDetails = ({ channels }: { channels: PitrStatus["channels"] }) => (
   <ul className="flex flex-col gap-1">
     {channels.map((channel) => (
       <li key={channel.id}>
-        {channelName(channel)}: {channel.restorableUntil ? <>until {formatLocalizedDate(channel.restorableUntil)}</> : "nothing yet"} ·{" "}
+        {channelName(channel)}: {channel.restorableUntil ? <>until {formatLocalizedDate(channel.restorableUntil, { seconds: true })}</> : "nothing yet"} ·{" "}
         {formatBytes(channel.walBytes)}
       </li>
     ))}

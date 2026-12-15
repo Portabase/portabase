@@ -134,23 +134,23 @@ export const PitrRestoreForm = ({ databaseId, channels, initialTargetAt, onDone,
             {candidateChannels.map((channel) => (
               <SelectItem key={channel.id} value={channel.id}>
                 {channelName(channel)}
-                {channel.restorableUntil ? ` (until ${formatLocalizedDate(channel.restorableUntil)})` : ""}
+                {channel.restorableUntil ? ` (until ${formatLocalizedDate(channel.restorableUntil, { seconds: true })})` : ""}
               </SelectItem>
             ))}
           </SelectContent>
         </Select>
         {canSubmit && preview && "baseConsistentAt" in preview && (
           <span className="text-muted-foreground text-xs">
-            Uses the base of {formatLocalizedDate(preview.baseConsistentAt)}, replays {formatBytes(preview.replayBytes)} of WAL
+            Uses the base of {formatLocalizedDate(preview.baseConsistentAt, { seconds: true })}, replays {formatBytes(preview.replayBytes)} of WAL
           </span>
         )}
       </div>
       {nearest && (nearest.before || nearest.after) && (
         <p className="text-muted-foreground text-xs">
           Nearest restorable moments:{" "}
-          {nearest.before && <span title={nearest.before.toISOString()}>before {formatLocalizedDate(nearest.before)}</span>}
+          {nearest.before && <span title={nearest.before.toISOString()}>before {formatLocalizedDate(nearest.before, { seconds: true })}</span>}
           {nearest.before && nearest.after && " / "}
-          {nearest.after && <span title={nearest.after.toISOString()}>after {formatLocalizedDate(nearest.after)}</span>}
+          {nearest.after && <span title={nearest.after.toISOString()}>after {formatLocalizedDate(nearest.after, { seconds: true })}</span>}
         </p>
       )}
       {refusal && (
