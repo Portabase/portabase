@@ -126,7 +126,8 @@ expect_config settings-false-values.yaml SKIP_ONBOARDING "false"
 
 expect_template_fail existing-secret-conflict-values.yaml "defaultUser"
 
-expect_yaml deployment-values.yaml Deployment "- name: SSL_CERT_FILE"
+expect_yaml deployment-values.yaml Deployment "- name: NODE_EXTRA_CA_CERTS"
+expect_no_yaml deployment-values.yaml Deployment "SSL_CERT_FILE"
 expect_yaml deployment-values.yaml Deployment 'value: "/etc/portabase/ca/ca.crt"'
 expect_yaml deployment-values.yaml Deployment "name: corp-ca"
 expect_yaml deployment-values.yaml Deployment "mountPath: /etc/portabase/ca"
@@ -142,7 +143,7 @@ expect_yaml deployment-values.yaml Deployment "checksum/config:"
 expect_yaml no-persistence-values.yaml Deployment "volumes:"
 expect_yaml no-persistence-values.yaml Deployment "- emptyDir: {}"
 expect_no_yaml no-persistence-values.yaml Deployment "claimName:"
-expect_no_yaml default-values.yaml Deployment "SSL_CERT_FILE"
+expect_no_yaml default-values.yaml Deployment "NODE_EXTRA_CA_CERTS"
 
 upload_annotations=(
     'nginx.ingress.kubernetes.io/proxy-body-size: 20g'
@@ -166,6 +167,6 @@ expect_no_yaml ingress-nginx-off-values.yaml Ingress "nginx.ingress.kubernetes.i
 expect_config previous-release-values.yaml PROJECT_URL "http://localhost:8887"
 expect_no_config previous-release-values.yaml API_ENABLED
 expect_no_secret previous-release-values.yaml AUTH_DEFAULT_PASSWORD
-expect_no_yaml previous-release-values.yaml Deployment "SSL_CERT_FILE"
+expect_no_yaml previous-release-values.yaml Deployment "NODE_EXTRA_CA_CERTS"
 
 echo "OK $checks checks"

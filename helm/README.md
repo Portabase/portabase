@@ -74,7 +74,7 @@ The audit log and rate limits read the client IP from `X-Forwarded-For` only whe
 
 ## Secrets
 
-Inline credentials (`project.secret`, `database.url`, `smtp.user`, `smtp.password`, `defaultUser.password`, `audit.otlp.headers`, `audit.otlp.logsHeaders`, provider `client` and `secret`) go into the chart's Secret. To manage them yourself, create a Secret and set `existingSecret` to its name; leave those values empty. Its keys:
+Inline credentials (`project.secret`, `database.url`, `smtp.user`, `smtp.password`, `defaultUser.password`, `audit.otlp.headers`, `audit.otlp.logsHeaders`, provider `client` and `secret`) go into the chart's Secret. To manage them yourself, create a Secret and set `existingSecret` to its name; leave those values empty and set `project.secret` to an empty string, which otherwise has a placeholder default (`--set existingSecret=portabase-secrets --set project.secret=""`). Its keys:
 
 `PROJECT_SECRET`, and when used `DATABASE_URL`, `SMTP_USER`, `SMTP_PASSWORD`, `AUTH_DEFAULT_PASSWORD`, `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_EXPORTER_OTLP_LOGS_HEADERS`, `AUTH_OIDC_<NAME>_CLIENT`, `AUTH_OIDC_<NAME>_SECRET`, `AUTH_SOCIAL_<NAME>_CLIENT`, `AUTH_SOCIAL_<NAME>_SECRET` (without `_<NAME>` for the `default` provider).
 
@@ -88,7 +88,7 @@ customCA:
   key: ca.crt
 ```
 
-The chart mounts it at `/etc/portabase/ca/ca.crt` and sets `SSL_CERT_FILE`.
+The chart mounts it at `/etc/portabase/ca/ca.crt` and sets `NODE_EXTRA_CA_CERTS`, which adds it to the trusted authorities.
 
 ## Other values
 
