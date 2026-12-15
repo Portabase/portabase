@@ -1,0 +1,9 @@
+project:
+  secret: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+api: null
+audit: null
+customCA: null
+defaultUser: null
+uploads: null
+retention: null
+backups: null

@@ -5,9 +5,9 @@ metadata:
   name: {{ include "portabase.fullname" . }}
   labels:
     {{- include "portabase.labels" . | nindent 4 }}
-  {{- with .Values.ingress.annotations }}
+  {{- with include "portabase.ingressAnnotations" . }}
   annotations:
-    {{- toYaml . | nindent 4 }}
+    {{- . | nindent 4 }}
   {{- end }}
 spec:
   {{- if .Values.ingress.className }}

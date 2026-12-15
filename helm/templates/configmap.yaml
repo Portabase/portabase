@@ -30,6 +30,42 @@ data:
   SMTP_FROM: {{ . | quote }}
   {{- end }}
   SMTP_SECURE: {{ .Values.smtp.secure | quote }}
+  {{- $api := .Values.api | default dict }}
+  {{- $audit := .Values.audit | default dict }}
+  {{- $otlp := $audit.otlp | default dict }}
+  {{- $defaultUser := .Values.defaultUser | default dict }}
+  {{- $settings := dict
+    "API_ENABLED" $api.enabled
+    "API_RATE_LIMIT" $api.rateLimit
+    "MCP_ENABLED" $api.mcpEnabled
+    "OPENAPI_ENABLED" $api.openapiEnabled
+    "AUDIT_RETENTION_DAYS" $audit.retentionDays
+    "AUDIT_NOTIFICATION_RETENTION_DAYS" $audit.notificationRetentionDays
+    "AUDIT_SEAL_CRON" $audit.sealCron
+    "AUDIT_STDOUT" $audit.stdout
+    "OTEL_EXPORTER_OTLP_ENDPOINT" $otlp.endpoint
+    "OTEL_EXPORTER_OTLP_LOGS_ENDPOINT" $otlp.logsEndpoint
+    "OTEL_SERVICE_NAME" $otlp.serviceName
+    "TRUSTED_PROXIES" .Values.trustedProxies
+    "TELEMETRY" .Values.telemetry
+    "LOG_LEVEL" .Values.logLevel
+    "PROJECT_NAME" .Values.project.name
+    "SKIP_ONBOARDING" .Values.skipOnboarding
+    "AUTH_DEFAULT_USER" $defaultUser.email
+    "AUTH_DEFAULT_USER_NAME" $defaultUser.name
+    "SMTP_ALLOW_SELF_SIGNED" .Values.smtp.allowSelfSigned
+    "TUSD_MAX_SIZE" (.Values.uploads | default dict).maxSize
+    "RETENTION_CRON" (.Values.retention | default dict).cron
+    "STALE_BACKUP_THRESHOLD_HOURS" (.Values.backups | default dict).staleThresholdHours
+    "BACKUP_FOLDER_NAME" (.Values.backups | default dict).folderName
+  }}
+  {{- range $variable, $value := $settings }}
+  {{- if kindIs "float64" $value }}
+  {{ $variable }}: {{ $value | int64 | toString | quote }}
+  {{- else if or (kindIs "bool" $value) (and (not (kindIs "invalid" $value)) (ne (toString $value) "")) }}
+  {{ $variable }}: {{ $value | quote }}
+  {{- end }}
+  {{- end }}
   {{/* Default providers share these variables with the global configuration. */}}
   {{- range $field, $variable := dict "allowedGroup" "ALLOWED_GROUP" "roleMap" "AUTH_ROLE_MAP" "defaultRole" "AUTH_DEFAULT_ROLE" }}
   {{- $value := index $.Values.auth $field | default "" }}

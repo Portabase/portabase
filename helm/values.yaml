@@ -30,9 +30,75 @@ timezone: Europe/Paris
 
 project:
   url: http://localhost:8887
- 
+
   secret: "change_me_generate_secure_secret"
   behindProxy: false
+  # PROJECT_NAME: name shown in the interface and emails.
+  name: ""
+
+# Settings below emit nothing when empty or null, so the application's default applies.
+
+api:
+  # API_ENABLED: public API v1 under /api/v1 (default false).
+  enabled: null
+  # API_RATE_LIMIT: requests per hour per standard API key (default 1000).
+  rateLimit: null
+  # MCP_ENABLED: MCP server under /api/mcp (default false).
+  mcpEnabled: null
+  # OPENAPI_ENABLED: OpenAPI document and reference (default false).
+  openapiEnabled: null
+
+audit:
+  # AUDIT_RETENTION_DAYS (default 365).
+  retentionDays: null
+  # AUDIT_NOTIFICATION_RETENTION_DAYS (default 90).
+  notificationRetentionDays: null
+  # AUDIT_SEAL_CRON: daily seal of the audit journal (default "15 0 * * *").
+  sealCron: ""
+  # AUDIT_STDOUT: also write audit events to the container logs (default true).
+  stdout: null
+  otlp:
+    # OTEL_EXPORTER_OTLP_ENDPOINT / OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: export audit events over OTLP.
+    endpoint: ""
+    logsEndpoint: ""
+    # OTEL_SERVICE_NAME
+    serviceName: ""
+    # OTEL_EXPORTER_OTLP_HEADERS / OTEL_EXPORTER_OTLP_LOGS_HEADERS, stored in the chart's Secret.
+    headers: ""
+    logsHeaders: ""
+
+# TRUSTED_PROXIES: proxies whose X-Forwarded-For is trusted for the client IP, for example the ingress controller's pod CIDR.
+trustedProxies: ""
+
+# TELEMETRY: anonymous usage telemetry (default true).
+telemetry: null
+
+# LOG_LEVEL: debug, info, warn or error (default info).
+logLevel: ""
+
+# SKIP_ONBOARDING: skip the first-run onboarding wizard (default false).
+skipOnboarding: null
+
+# AUTH_DEFAULT_USER / AUTH_DEFAULT_USER_NAME / AUTH_DEFAULT_PASSWORD: create this first account at startup.
+# The password is stored in the chart's Secret.
+defaultUser:
+  email: ""
+  name: ""
+  password: ""
+
+uploads:
+  # TUSD_MAX_SIZE: maximum upload size in bytes for imported backups (default 0, no limit).
+  maxSize: null
+
+retention:
+  # RETENTION_CRON: when retention policies run (default "0 7 * * *").
+  cron: ""
+
+backups:
+  # STALE_BACKUP_THRESHOLD_HOURS: hours after which a running backup is treated as stale (default 6).
+  staleThresholdHours: null
+  # BACKUP_FOLDER_NAME: folder name used for backups in storages.
+  folderName: ""
 
 # Existing Secret containing PROJECT_SECRET and optional DATABASE_URL, SMTP_USER,
 # SMTP_PASSWORD and authentication credentials. When set, leave the corresponding
@@ -65,6 +131,8 @@ smtp:
   password: ""
   from: ""
   secure: true
+  # SMTP_ALLOW_SELF_SIGNED: accept a self-signed SMTP certificate (default false).
+  allowSelfSigned: null
 
 # Provider names must use lowercase letters, digits and underscores.
 # Use "default" for unprefixed AUTH_OIDC_* / AUTH_SOCIAL_* variables.
@@ -106,6 +174,26 @@ auth:
   #     secret: ""
   #     title: GitHub
 
+# Certificate authority for internal OIDC or SMTP servers: set configMap or secret, and the key holding the PEM file.
+# Mounted at /etc/portabase/ca/<key>; SSL_CERT_FILE points to it.
+customCA:
+  configMap: ""
+  secret: ""
+  key: ""
+
+# Extra environment variables (list of EnvVar) and sources (list of EnvFromSource) for the container.
+extraEnv: []
+extraEnvFrom: []
+# Extra volumes for the pod and their mounts in the container.
+extraVolumes: []
+extraVolumeMounts: []
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+podAnnotations: {}
+imagePullSecrets: []
+
 persistence:
   enabled: true
   storageClassName: ""
@@ -117,6 +205,10 @@ ingress:
   enabled: false
   className: nginx
   annotations: {}
+  # Upload settings for the community ingress-nginx controller (body size 20g, no buffering, 3600 s timeouts),
+  # needed by imports, the System storage and PITR WAL archives. null: on when className is nginx.
+  # true or false forces them on or off. Your own annotations win on the same key.
+  uploadAnnotations: null
   hosts:
     - host: portabase.example.com
       paths:

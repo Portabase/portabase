@@ -1,0 +1,6 @@
+project:
+  secret: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+ingress:
+  enabled: true
+  className: traefik
+  uploadAnnotations: true
