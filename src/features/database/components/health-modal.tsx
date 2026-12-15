@@ -3,6 +3,7 @@
 import {useState} from "react";
 import {useQuery} from "@tanstack/react-query";
 import {Button} from "@/components/ui/button";
+import {Tooltip, TooltipContent, TooltipTrigger} from "@/components/ui/tooltip";
 import {HeartPulse} from "lucide-react";
 import {
     Sheet,
@@ -28,11 +29,16 @@ export const HealthModal = ({databaseId}: HealthModalProps) => {
 
     return (
         <Sheet open={open} onOpenChange={setOpen}>
-            <SheetTrigger asChild>
-                <Button variant="outline" onClick={() => setOpen(true)}>
-                    <HeartPulse/>
-                </Button>
-            </SheetTrigger>
+            <Tooltip>
+                <TooltipTrigger asChild>
+                    <SheetTrigger asChild>
+                        <Button variant="outline" aria-label="Database health" onClick={() => setOpen(true)}>
+                            <HeartPulse/>
+                        </Button>
+                    </SheetTrigger>
+                </TooltipTrigger>
+                <TooltipContent>Database health</TooltipContent>
+            </Tooltip>
             <SheetContent side="bottom">
                 <div className="flex  pl-5 pt-4">
                     <SheetTitle>

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
+import {Tooltip, TooltipContent, TooltipTrigger} from "@/components/ui/tooltip";
 import { Database, Ruler } from "lucide-react";
 import { RetentionPolicy } from "@/db/schema/07_database";
 import { BackupRetentionSettingsForm } from "@/features/database/components/retention-policy-form";
@@ -56,11 +57,16 @@ export const RetentionPolicySheet = ({ scope, retentionPolicy, hasBackupPolicy, 
 
     return (
         <Sheet>
-            <SheetTrigger asChild>
-                <Button variant="outline">
-                    <Ruler />
-                </Button>
-            </SheetTrigger>
+            <Tooltip>
+                <TooltipTrigger asChild>
+                    <SheetTrigger asChild>
+                        <Button variant="outline" aria-label="Retention policy">
+                            <Ruler />
+                        </Button>
+                    </SheetTrigger>
+                </TooltipTrigger>
+                <TooltipContent>Retention policy</TooltipContent>
+            </Tooltip>
             <SheetContent className="flex gap-4 p-4 w-full md:w-[800px] max-w-[800px] max-h-screen overflow-y-scroll" preventOutsideClose={isDirty}>
                 <SheetHeader>
                     <SheetTitle className="flex items-center gap-2 text-balance">

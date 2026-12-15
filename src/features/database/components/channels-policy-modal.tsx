@@ -13,6 +13,7 @@ import {
     DialogTrigger,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import {Tooltip, TooltipContent, TooltipTrigger} from "@/components/ui/tooltip";
 import { Separator } from "@/components/ui/separator";
 import { CountBadge } from "@/components/common/count-badge";
 import Link from "next/link";
@@ -134,12 +135,17 @@ export const ChannelPoliciesModal = ({ icon, kind, scope, alertPolicies, storage
 
     return (
         <Dialog open={open} onOpenChange={setOpen}>
-            <DialogTrigger asChild>
-                <Button variant="outline" onClick={() => setOpen(true)} className="relative">
-                    {icon}
-                    <CountBadge count={activePolicies?.length ?? 0} />
-                </Button>
-            </DialogTrigger>
+            <Tooltip>
+                <TooltipTrigger asChild>
+                    <DialogTrigger asChild>
+                        <Button variant="outline" aria-label={`${channelText} policies`} onClick={() => setOpen(true)} className="relative">
+                            {icon}
+                            <CountBadge count={activePolicies?.length ?? 0} />
+                        </Button>
+                    </DialogTrigger>
+                </TooltipTrigger>
+                <TooltipContent>{channelText} policies</TooltipContent>
+            </Tooltip>
             <DialogContent preventOutsideClose={isDirty}>
                 <DialogHeader>
                     <DialogTitle>{channelText} policies</DialogTitle>

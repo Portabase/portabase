@@ -1,6 +1,7 @@
 "use client";
 import { Clock9 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {Tooltip, TooltipContent, TooltipTrigger} from "@/components/ui/tooltip";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import {
     AlertDialog,
@@ -84,11 +85,16 @@ export const CronButton = (props: CronButtonProps) => {
     return (
         <>
             <Dialog open={open} onOpenChange={handleOpenChange}>
-                <DialogTrigger asChild>
-                    <Button variant="outline" onClick={() => setOpen(true)}>
-                        <Clock9 />
-                    </Button>
-                </DialogTrigger>
+                <Tooltip>
+                    <TooltipTrigger asChild>
+                        <DialogTrigger asChild>
+                            <Button variant="outline" aria-label="Backup schedule" onClick={() => setOpen(true)}>
+                                <Clock9 />
+                            </Button>
+                        </DialogTrigger>
+                    </TooltipTrigger>
+                    <TooltipContent>Backup schedule</TooltipContent>
+                </Tooltip>
                 <DialogContent
                     className={`${props.fullBackup ? "sm:max-w-3xl" : "sm:max-w-[425px]"} max-h-[90vh] overflow-y-auto`}
                     onPointerDownOutside={preventIfInsideAlertDialog}
