@@ -377,6 +377,17 @@
     },
     "podAnnotations": {
       "type": "object"
+    },
+    "ingress": {
+      "type": "object",
+      "properties": {
+        "uploadAnnotations": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      }
     }
   },
   "if": {

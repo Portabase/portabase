@@ -1,0 +1,7 @@
+project:
+  secret: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: "50g"

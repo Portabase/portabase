@@ -139,4 +139,23 @@ expect_yaml no-persistence-values.yaml Deployment "- emptyDir: {}"
 expect_no_yaml no-persistence-values.yaml Deployment "claimName:"
 expect_no_yaml default-values.yaml Deployment "SSL_CERT_FILE"
 
+upload_annotations=(
+    'nginx.ingress.kubernetes.io/proxy-body-size: 20g'
+    'nginx.ingress.kubernetes.io/proxy-request-buffering: "off"'
+    'nginx.ingress.kubernetes.io/proxy-buffering: "off"'
+    'nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"'
+    'nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"'
+)
+for annotation in "${upload_annotations[@]}"; do
+    expect_yaml ingress-nginx-values.yaml Ingress "$annotation"
+    expect_yaml ingress-traefik-forced-values.yaml Ingress "$annotation"
+done
+for annotation in "${upload_annotations[@]:1}"; do
+    expect_yaml ingress-nginx-override-values.yaml Ingress "$annotation"
+done
+expect_yaml ingress-nginx-override-values.yaml Ingress 'nginx.ingress.kubernetes.io/proxy-body-size: 50g'
+expect_no_yaml ingress-nginx-override-values.yaml Ingress 'proxy-body-size: 20g'
+expect_no_yaml ingress-traefik-values.yaml Ingress "nginx.ingress.kubernetes.io/"
+expect_no_yaml ingress-nginx-off-values.yaml Ingress "nginx.ingress.kubernetes.io/"
+
 echo "OK $checks checks"
