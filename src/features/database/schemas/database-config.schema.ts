@@ -2,6 +2,7 @@ import { z } from "zod";
 import { EDbmsSchema } from "@/db/schema/types";
 import { canonicalize } from "@/lib/utils";
 import { METHOD_LABELS } from "@/features/database/utils/backup-method";
+import { MIN_LOG_STREAM_AGENT_VERSION, MIN_POSTGRES_TLS_AGENT_VERSION } from "@/features/agents/utils/version";
 
 const req = (label: string) =>
   z.string({ error: `${label} is required` }).min(1, `${label} is required`);
@@ -234,7 +235,7 @@ export type FieldDef = {
   description?: string;
   docsHref?: string;
   lockedOnEdit?: boolean;
-  needsLogStreamAgent?: boolean;
+  minAgentVersion?: string;
   visibleWhen?: (values: { config?: { host?: unknown; options?: Record<string, unknown> } }) => boolean;
 };
 
@@ -292,6 +293,7 @@ const SSL_MODE: FieldDef = {
     { value: "verify-full", label: "verify-full" },
   ]),
   clearable: true,
+  minAgentVersion: MIN_POSTGRES_TLS_AGENT_VERSION,
   description:
     "Same meaning as libpq sslmode. require encrypts without checking the server; verify-ca checks its certificate, verify-full also checks the host name.",
   docsHref: "https://portabase.io/docs/agent/db/postgresql#tls",
@@ -323,7 +325,7 @@ const pitrOn: FieldDef["visibleWhen"] = (values) =>
 const PITR: FieldDef = {
   ...f("options.pitr", "Point-in-time recovery", "switch"),
   visibleWhen: physicalOnly,
-  needsLogStreamAgent: true,
+  minAgentVersion: MIN_LOG_STREAM_AGENT_VERSION,
   description:
     "Archives the WAL continuously so the cluster can be restored to any moment. Needs max_slot_wal_keep_size set and GRANT EXECUTE ON FUNCTION pg_switch_wal() to the role.",
   docsHref: "https://portabase.io/docs/agent/db/postgresql#point-in-time-recovery",

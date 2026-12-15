@@ -44,12 +44,6 @@ export function agentSupportsDatabaseConfig(
  */
 export const MIN_FILES_AGENT_VERSION = "1.24.0";
 
-export function agentSupportsFiles(
-    version: string | null | undefined,
-): boolean {
-    return isVersionAtLeast(version, MIN_FILES_AGENT_VERSION);
-}
-
 /**
  * Minimum agent version that supports Snapshots (restic) for `files` sources.
  * Same release as `files` (P0, P1 and P2 ship together).

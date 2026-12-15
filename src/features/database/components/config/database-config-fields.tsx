@@ -9,7 +9,7 @@ import { PasswordInput } from "@/components/ui/password-input";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { agentSupportsLogStream, agentSupportsPhysical, MIN_LOG_STREAM_AGENT_VERSION, MIN_PHYSICAL_AGENT_VERSION } from "@/features/agents/utils/version";
+import { agentSupportsPhysical, isVersionAtLeast, MIN_PHYSICAL_AGENT_VERSION } from "@/features/agents/utils/version";
 import { Button } from "@/components/ui/button";
 import { X } from "lucide-react";
 
@@ -17,8 +17,8 @@ type Props = { dbms: EDbmsSchema; form: UseFormReturn<any>; editing?: boolean; a
 
 export const DatabaseConfigFields = ({ dbms, form, editing, agentVersion }: Props) => {
   const formValues = form.watch();
-  const logStreamLocked = (fieldDef: FieldDef, value: unknown) =>
-    !!fieldDef.needsLogStreamAgent && !value && !agentSupportsLogStream(agentVersion);
+  const agentTooOld = (fieldDef: FieldDef, value: unknown) =>
+    !!fieldDef.minAgentVersion && !value && !isVersionAtLeast(agentVersion, fieldDef.minAgentVersion);
   const visibleFieldDefs = (databaseFieldDefs[dbms] ?? []).filter(
     (fieldDef) => !fieldDef.visibleWhen || fieldDef.visibleWhen(formValues),
   );
@@ -39,11 +39,11 @@ export const DatabaseConfigFields = ({ dbms, form, editing, agentVersion }: Prop
                   <Switch
                     checked={!!field.value}
                     onCheckedChange={field.onChange}
-                    disabled={logStreamLocked(fieldDef, field.value)}
+                    disabled={agentTooOld(fieldDef, field.value)}
                   />
                 ) : fieldDef.widget === "select" ? (
                   <div className="flex items-center gap-2">
-                    <Select value={field.value ?? ""} onValueChange={field.onChange} disabled={!!editing && !!fieldDef.lockedOnEdit}>
+                    <Select value={field.value ?? ""} onValueChange={field.onChange} disabled={(!!editing && !!fieldDef.lockedOnEdit) || agentTooOld(fieldDef, field.value)}>
                       <SelectTrigger className="w-full">
                         <SelectValue placeholder="Select…" />
                       </SelectTrigger>
@@ -100,8 +100,8 @@ export const DatabaseConfigFields = ({ dbms, form, editing, agentVersion }: Prop
                   ) : null}
                 </FormDescription>
               ) : null}
-              {logStreamLocked(fieldDef, field.value) ? (
-                <FormDescription>needs agent {MIN_LOG_STREAM_AGENT_VERSION} or later</FormDescription>
+              {agentTooOld(fieldDef, field.value) ? (
+                <FormDescription>needs agent {fieldDef.minAgentVersion} or later</FormDescription>
               ) : null}
               <FormMessage />
             </FormItem>
