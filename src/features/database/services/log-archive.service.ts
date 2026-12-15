@@ -1,5 +1,5 @@
 import "server-only";
-import {and, desc, eq, gt, inArray, isNotNull, isNull, lte, sql} from "drizzle-orm";
+import {and, desc, eq, gt, inArray, isNotNull, isNull, lte, or, sql} from "drizzle-orm";
 import {z} from "zod";
 import {db, type Transaction} from "@/db";
 import * as drizzleDb from "@/db";
@@ -364,7 +364,7 @@ export async function loadPitrStatus(databaseId: string) {
         .where(eq(logStream.databaseId, databaseId));
     if (!stream && !(await hasLogArchives(databaseId))) return null;
     const logWindow = await loadLogWindow(databaseId);
-    const [stretchesByChannel, usage, [source]] = await Promise.all([
+    const [stretchesByChannel, usage, [source], [retention]] = await Promise.all([
         channelStretches(databaseId, logWindow),
         loadWalUsage(databaseId),
         db
@@ -377,6 +377,18 @@ export async function loadPitrStatus(databaseId: string) {
             .from(drizzleDb.schemas.database)
             .leftJoin(drizzleDb.schemas.project, eq(drizzleDb.schemas.project.id, drizzleDb.schemas.database.projectId))
             .where(eq(drizzleDb.schemas.database.id, databaseId)),
+        db
+            .select({id: drizzleDb.schemas.retentionPolicy.id})
+            .from(drizzleDb.schemas.retentionPolicy)
+            .innerJoin(drizzleDb.schemas.database, eq(drizzleDb.schemas.database.id, databaseId))
+            .where(and(
+                isNull(drizzleDb.schemas.retentionPolicy.deletedAt),
+                or(
+                    eq(drizzleDb.schemas.retentionPolicy.databaseId, databaseId),
+                    eq(drizzleDb.schemas.retentionPolicy.projectId, drizzleDb.schemas.database.projectId),
+                ),
+            ))
+            .limit(1),
     ]);
     const channelRows = stretchesByChannel.size === 0
         ? []
@@ -425,6 +437,7 @@ export async function loadPitrStatus(databaseId: string) {
         baseScheduled: Boolean(
             source && (resolveBackupCron({backupPolicy: source.backupPolicy, project: {backupPolicy: source.projectBackupPolicy}})?.trim() || source.fullBackupCron?.trim()),
         ),
+        retentionSet: retention !== undefined,
         health: stream?.health ?? null,
         sourceAlertAt: stream?.sourceAlertAt?.toISOString() ?? null,
         lastCommitAt: lastCommitAt?.toISOString() ?? null,

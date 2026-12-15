@@ -41,3 +41,10 @@ export function pitrFreshness(input: {
     if (input.health.pendingCommits) return {kind: "pending", since: input.lastCommitAt};
     return {kind: "upToDate", checkedAt, lastCommitAt: input.lastCommitAt};
 }
+
+export const growthWarning = (baseScheduled: boolean, retentionSet: boolean): string | null => {
+    if (!baseScheduled && !retentionSet) return "No base schedule and no retention policy: WAL is kept forever";
+    if (!retentionSet) return "No retention policy: bases and WAL are kept forever";
+    if (!baseScheduled) return "No automatic base backup: WAL to replay grows until the next backup";
+    return null;
+};

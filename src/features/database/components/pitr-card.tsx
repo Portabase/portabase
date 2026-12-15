@@ -9,7 +9,7 @@ import { PitrRestoreDialog } from "@/features/database/components/pitr-restore-d
 import { PitrWindowBar } from "@/features/database/components/pitr-window-bar";
 import type { PitrStatus } from "@/features/database/services/log-archive.service";
 import { channelName, sourceRestorableUntil, sourceStretches } from "@/features/database/utils/log-window";
-import { type Freshness, headroomRatio, pitrFreshness, slotKeepLimit } from "@/features/database/utils/pitr-health";
+import { type Freshness, growthWarning, headroomRatio, pitrFreshness, slotKeepLimit } from "@/features/database/utils/pitr-health";
 import { formatBytes } from "@/features/stats/utils/format-bytes";
 import { formatLocalizedDate, timeAgo } from "@/utils/date-formatting";
 import { formatDuration } from "@/utils/text";
@@ -200,6 +200,7 @@ export const PitrCard = ({
   const windowSpan = windowStart && restorableUntil ? new Date(restorableUntil).getTime() - new Date(windowStart).getTime() : null;
   const gaps = Math.max(stretches.length - 1, 0);
   const badge = pitrEnabled || status.state === "off" || status.state === "stopped" ? status.state : "stopping";
+  const walGrowthWarning = growthWarning(status.baseScheduled, status.retentionSet);
 
   return (
     <Card className="mb-6">
@@ -252,7 +253,7 @@ export const PitrCard = ({
           >
             <span>≈ {formatBytes(status.walBytesLastDay)} / day</span>
             <span>{formatBytes(status.replayBytes)} to replay from the last base</span>
-            {!status.baseScheduled && <span className="text-yellow-600">No automatic base backup: the WAL chain grows without limit</span>}
+            {walGrowthWarning && <span className="text-yellow-600">{walGrowthWarning}</span>}
           </Metric>
           {freshness.kind !== "off" && <Headroom status={status} outdated={freshness.kind === "unknown"} />}
         </div>
