@@ -1,8 +1,8 @@
 import "server-only";
 import type {BetterAuthPlugin} from "better-auth";
 import {createAuthMiddleware, getOAuthState, getSessionFromCtx, isAPIError} from "better-auth/api";
-import {type AttemptHandle, beginAttempt, endAttempt} from "@/features/audit/attempt";
-import {AUTH_AUDIT_PATHS} from "@/features/audit/auth-paths";
+import {type AttemptHandle, type BeginOptions, beginAttempt, endAttempt} from "@/features/audit/attempt";
+import {AUTH_AUDIT_PATHS, type AuthAuditPath} from "@/features/audit/auth-paths";
 import {userActor} from "@/features/audit/action-audit";
 import {classifyAuthResult} from "@/features/audit/outcome";
 import {recordAudit} from "@/features/audit/record";
@@ -11,7 +11,7 @@ import {logger} from "@/lib/logger";
 
 const log = logger.child({module: "audit/auth"});
 
-type AuthUser = {id: string; email: string; name: string; role?: string | null};
+type AuthUser = {id: string; email: string; name: string; role?: string | null; twoFactorEnabled?: boolean | null};
 
 type HookContext = {
     path: string;
@@ -31,7 +31,7 @@ type HookContext = {
     };
 };
 
-const pending = new WeakMap<Request, AttemptHandle>();
+const pending = new WeakMap<Request, {entry: AuthAuditPath; options: BeginOptions; handle: AttemptHandle | null}>();
 
 async function secondFactorUser(ctx: HookContext): Promise<AuthUser | null> {
     const {secret, createAuthCookie, internalAdapter} = ctx.context;
@@ -43,11 +43,14 @@ async function secondFactorUser(ctx: HookContext): Promise<AuthUser | null> {
 }
 
 export async function auditAuthBefore(ctx: HookContext): Promise<void> {
-    const entry = AUTH_AUDIT_PATHS[ctx.path];
-    if (!entry || !ctx.request || entry.when?.(ctx.body) === false) return;
+    const pathEntry = AUTH_AUDIT_PATHS[ctx.path];
+    if (!pathEntry || !ctx.request || pathEntry.when?.(ctx.body) === false) return;
     try {
         const session = await getSessionFromCtx(ctx as never).catch(() => null);
-        const sessionUser = (session?.user as AuthUser | undefined) ?? (entry.secondFactor ? await secondFactorUser(ctx).catch(() => null) : null) ?? undefined;
+        const signedInUser = session?.user as AuthUser | undefined;
+        const entry = signedInUser && pathEntry.withSession ? pathEntry.withSession(signedInUser) : pathEntry;
+        if (!entry) return;
+        const sessionUser = signedInUser ?? (entry.secondFactor ? await secondFactorUser(ctx).catch(() => null) : null) ?? undefined;
         const inputData = readSafely(() => entry.input?.(ctx.body, ctx.params ?? {}));
         const email = typeof inputData?.email === "string" ? inputData.email : null;
         const actor: AuditActor = sessionUser ? userActor(sessionUser) : {type: "anonymous", label: email};
@@ -55,7 +58,7 @@ export async function auditAuthBefore(ctx: HookContext): Promise<void> {
         const verifiedUserId = verificationId ? (await ctx.context.internalAdapter?.findVerificationValue(verificationId).catch(() => null))?.value : undefined;
         const targetId = verifiedUserId ?? (entry.targetId === "self" ? sessionUser?.id : readSafely(() => (entry.targetId as Exclude<typeof entry.targetId, "self">)?.(ctx.body, ctx.params ?? {})));
         const organizationId = readSafely(() => entry.organizationId?.(ctx.body, ctx.params ?? {}));
-        const handle = await beginAttempt({
+        const options: BeginOptions = {
             code: entry.code,
             type: entry.target,
             inputIds: typeof targetId === "string" && targetId ? [targetId] : [],
@@ -63,8 +66,8 @@ export async function auditAuthBefore(ctx: HookContext): Promise<void> {
             inputData,
             actor,
             context: requestContext(ctx.request.headers, "ui"),
-        });
-        pending.set(ctx.request, handle);
+        };
+        pending.set(ctx.request, {entry, options, handle: entry.onlyFailures ? null : await beginAttempt(options)});
     } catch (error) {
         log.error({error, path: ctx.path}, "Audit before hook failed");
     }
@@ -73,10 +76,10 @@ export async function auditAuthBefore(ctx: HookContext): Promise<void> {
 const SELF_REGISTRATION_WINDOW_MS = 10_000;
 
 export async function auditAuthAfter(ctx: HookContext): Promise<void> {
-    const entry = AUTH_AUDIT_PATHS[ctx.path];
-    const handle = ctx.request ? pending.get(ctx.request) : undefined;
-    if (!entry || !handle || !ctx.request) return;
+    const audit = ctx.request ? pending.get(ctx.request) : undefined;
+    if (!audit || !ctx.request) return;
     pending.delete(ctx.request);
+    const {entry} = audit;
     try {
         const returned = ctx.context.returned;
         const signedIn = ctx.context.newSession?.user;
@@ -91,6 +94,8 @@ export async function auditAuthAfter(ctx: HookContext): Promise<void> {
             redirectError: new URLSearchParams(location?.split("?")[1]).get("error"),
             link: oauthState?.link ? {completed: location === oauthState.callbackURL} : undefined,
         });
+        if (entry.onlyFailures && result.outcome === "success") return;
+        const handle = audit.handle ?? await beginAttempt(audit.options);
         const resultId = result.outcome === "success" ? readSafely(() => entry.targetFromResult?.(returned)) : undefined;
         await endAttempt(handle, {
             outcome: result.outcome,

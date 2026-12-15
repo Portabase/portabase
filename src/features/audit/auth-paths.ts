@@ -13,12 +13,18 @@ export type AuthAuditPath = {
     secondFactor?: boolean;
     organizationId?: BodyValue;
     input?: (body: any, params: Record<string, string | undefined>) => Record<string, unknown>;
+    withSession?: (user: {twoFactorEnabled?: boolean | null}) => AuthAuditPath | null;
+    onlyFailures?: boolean;
 };
 
 const signIn = (input?: AuthAuditPath["input"]): AuthAuditPath => ({code: 1001, failureCode: 1002, input});
 const secondFactor = (input: AuthAuditPath["input"]): AuthAuditPath => ({...signIn(input), secondFactor: true});
 const self = (code: number, input?: AuthAuditPath["input"]): AuthAuditPath => ({code, target: "user", targetId: "self", input});
 const userFromBody = (code: number): AuthAuditPath => ({code, target: "user", targetId: (body) => body?.userId});
+const secondFactorOrEnrollment = (factor: string): AuthAuditPath => ({
+    ...secondFactor(() => ({factor})),
+    withSession: (user) => (user.twoFactorEnabled ? null : {...self(1020, () => ({factor})), failureCode: 1020}),
+});
 
 export const AUTH_AUDIT_PATHS: Record<string, AuthAuditPath> = {
     "/sign-in/email": signIn((body) => ({email: body?.email})),
@@ -26,15 +32,15 @@ export const AUTH_AUDIT_PATHS: Record<string, AuthAuditPath> = {
     "/sso/callback/:providerId": signIn((_, params) => ({provider: params?.providerId})),
     "/sso/callback": signIn(() => ({provider: "sso"})),
     "/passkey/verify-authentication": signIn(() => ({provider: "passkey"})),
-    "/two-factor/verify-totp": secondFactor(() => ({factor: "totp"})),
-    "/two-factor/verify-otp": secondFactor(() => ({factor: "otp"})),
+    "/two-factor/verify-totp": secondFactorOrEnrollment("totp"),
+    "/two-factor/verify-otp": secondFactorOrEnrollment("otp"),
     "/sign-up/email": {code: 2001, target: "user", targetFromResult: (returned) => returned?.user?.id, input: (body) => ({email: body?.email})},
     "/sign-out": {code: 1003},
     "/change-password": self(1010),
     "/request-password-reset": {code: 1011, input: (body) => ({email: body?.email})},
     "/reset-password": {code: 1012, target: "user", targetFromVerification: (body) => (body?.token ? `reset-password:${body.token}` : undefined)},
     "/change-email": self(1013, (body) => ({newEmail: body?.newEmail})),
-    "/two-factor/enable": self(1020),
+    "/two-factor/enable": {...self(1020), onlyFailures: true},
     "/two-factor/disable": self(1021),
     "/two-factor/generate-backup-codes": self(1022),
     "/two-factor/verify-backup-code": {code: 1023, failureCode: 1002, secondFactor: true},
