@@ -8,7 +8,6 @@ import { getOrganizationProjectDatabases } from "@/db/services/project";
 import { getActiveMember, getOrganization } from "@/lib/auth/auth";
 import { BackupModalProvider } from "@/features/database/components/backup-modal-context";
 import { DatabaseContent } from "@/features/database/components/database-content";
-import { getHealthLast12hLogs } from "@/db/services/healthcheck";
 import { LogsModalProvider } from "@/features/logs/components/logs-modal-context";
 import { maskConfigForDashboard } from "@/features/database/utils/credential-fields";
 import { loadPitrStatus } from "@/features/database/services/log-archive.service";
@@ -94,10 +93,6 @@ export default async function RoutePage(
     )
     .then((rows) => rows.length > 0);
 
-  const databaseHealthLogs = dbItem
-    ? await getHealthLast12hLogs({ id: dbItem.id })
-    : [];
-
   const successRate =
     totalBackups > 0 ? (successfulBackups / totalBackups) * 100 : null;
 
@@ -123,7 +118,6 @@ export default async function RoutePage(
           <DatabaseContent
             activeMember={activeMember}
             database={dbItem}
-            databaseHealthLogs={databaseHealthLogs}
             isAlreadyRestore={isAlreadyRestore}
             totalBackups={totalBackups}
             availableBackups={availableBackups}

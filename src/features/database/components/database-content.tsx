@@ -20,7 +20,6 @@ import {AlertCircleIcon, HardDrive, Megaphone} from "lucide-react";
 import {ImportModal} from "@/features/database/components/import-modal";
 import {BackupButton} from "@/features/database/components/backup-button";
 import {HealthModal} from "@/features/database/components/health-modal";
-import {HealthcheckLog} from "@/db/schema/15_healthcheck-log";
 import {Badge} from "@/components/ui/badge";
 import {LogsModal} from "@/features/logs/components/logs-modal";
 import {InfoTooltip} from "@/features/stats/components/info-tooltip";
@@ -44,7 +43,6 @@ export type DatabaseContentProps = {
     organizationId: string;
     activeOrganizationChannels: any[];
     activeOrganizationStorageChannels: any[];
-    databaseHealthLogs: HealthcheckLog[]
     encryptionEnforcedBy: EncryptionLevel | null;
     pitr: PitrStatus | null;
 };
@@ -76,7 +74,6 @@ export const DatabaseContent = (props: DatabaseContentProps) => {
             },
             isAlreadyRestore: props.isAlreadyRestore,
             isAlreadyBackup: false,
-            health: props.databaseHealthLogs
         },
         staleTime: 0,
         gcTime: 0,
@@ -184,7 +181,7 @@ export const DatabaseContent = (props: DatabaseContentProps) => {
                                 {database.dbms !== "docker-volume" && database.dbms !== "files" && database.backupEngine !== "physical" && (
                                     <ImportModal database={database}/>
                                 )}
-                                <HealthModal database={database} healthLogs={data?.health ?? []}/>
+                                <HealthModal databaseId={database.id}/>
                                 <InfoTooltip
                                     content={
                                         "Leave a policy unset to inherit the project's default; configure it here to override it for this database."
