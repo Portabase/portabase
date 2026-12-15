@@ -16,19 +16,22 @@ render() {
     local values_file="$1"
     local rendered="$render_dir/$values_file.yaml"
     if [[ ! -f "$rendered" ]]; then
-        helm template portabase "$chart_dir" -f "$values_dir/$values_file" >"$rendered" 2>"$rendered.err" \
+        helm template portabase "$chart_dir" -f "$values_dir/$values_file" >"$rendered.tmp" 2>"$rendered.err" \
             || fail "$values_file" "helm template failed: $(cat "$rendered.err")"
+        mv "$rendered.tmp" "$rendered"
     fi
     echo "$rendered"
 }
 
 document_of_kind() {
+    local rendered
+    rendered="$(render "$1")" || exit 1
     awk -v kind="$2" '
         /^---/ { if (found) exit; buffer = ""; next }
         { buffer = buffer $0 "\n" }
         $0 == "kind: " kind { found = 1 }
         END { if (found) printf "%s", buffer }
-    ' "$(render "$1")"
+    ' "$rendered"
 }
 
 expect_line_in_kind() {
@@ -69,7 +72,9 @@ expect_no_yaml() {
 expect_no_kind() {
     local values_file="$1" kind="$2"
     checks=$((checks + 1))
-    if grep -qx "kind: $kind" "$(render "$values_file")"; then
+    local rendered
+    rendered="$(render "$values_file")" || exit 1
+    if grep -qx "kind: $kind" "$rendered"; then
         fail "$values_file" "should not render a $kind"
     fi
 }
@@ -157,5 +162,10 @@ expect_yaml ingress-nginx-override-values.yaml Ingress 'nginx.ingress.kubernetes
 expect_no_yaml ingress-nginx-override-values.yaml Ingress 'proxy-body-size: 20g'
 expect_no_yaml ingress-traefik-values.yaml Ingress "nginx.ingress.kubernetes.io/"
 expect_no_yaml ingress-nginx-off-values.yaml Ingress "nginx.ingress.kubernetes.io/"
+
+expect_config previous-release-values.yaml PROJECT_URL "http://localhost:8887"
+expect_no_config previous-release-values.yaml API_ENABLED
+expect_no_secret previous-release-values.yaml AUTH_DEFAULT_PASSWORD
+expect_no_yaml previous-release-values.yaml Deployment "SSL_CERT_FILE"
 
 echo "OK $checks checks"

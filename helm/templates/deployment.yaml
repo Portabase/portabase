@@ -1,3 +1,5 @@
+{{- $customCA := .Values.customCA | default dict }}
+{{- $customCAName := or $customCA.configMap $customCA.secret }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -59,11 +61,11 @@ spec:
             {{- with .Values.extraEnvFrom }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
-          {{- if or .Values.customCA.configMap .Values.customCA.secret .Values.extraEnv }}
+          {{- if or $customCAName .Values.extraEnv }}
           env:
-            {{- if or .Values.customCA.configMap .Values.customCA.secret }}
+            {{- if $customCAName }}
             - name: SSL_CERT_FILE
-              value: {{ printf "/etc/portabase/ca/%s" .Values.customCA.key | quote }}
+              value: {{ printf "/etc/portabase/ca/%s" $customCA.key | quote }}
             {{- end }}
             {{- with .Values.extraEnv }}
             {{- toYaml . | nindent 12 }}
@@ -73,14 +75,13 @@ spec:
           resources:
             {{- toYaml . | nindent 12 }}
           {{- end }}
-          {{- $customCA := or .Values.customCA.configMap .Values.customCA.secret }}
-          {{- if or .Values.persistence.enabled $customCA .Values.extraVolumeMounts }}
+          {{- if or .Values.persistence.enabled $customCAName .Values.extraVolumeMounts }}
           volumeMounts:
             {{- if .Values.persistence.enabled }}
             - name: data
               mountPath: {{ .Values.persistence.mountPath }}
             {{- end }}
-            {{- if $customCA }}
+            {{- if $customCAName }}
             - name: custom-ca
               mountPath: /etc/portabase/ca
               readOnly: true
@@ -113,19 +114,19 @@ spec:
             periodSeconds: 10
             timeoutSeconds: 5
             failureThreshold: 3
-      {{- if or .Values.persistence.enabled (or .Values.customCA.configMap .Values.customCA.secret) .Values.extraVolumes }}
+      {{- if or .Values.persistence.enabled $customCAName .Values.extraVolumes }}
       volumes:
         {{- if .Values.persistence.enabled }}
         - name: data
           persistentVolumeClaim:
             claimName: {{ include "portabase.fullname" . }}-data
         {{- end }}
-        {{- with .Values.customCA.configMap }}
+        {{- with $customCA.configMap }}
         - name: custom-ca
           configMap:
             name: {{ . }}
         {{- end }}
-        {{- with .Values.customCA.secret }}
+        {{- with $customCA.secret }}
         - name: custom-ca
           secret:
             secretName: {{ . }}
