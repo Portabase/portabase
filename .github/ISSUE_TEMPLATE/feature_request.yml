@@ -39,6 +39,10 @@ body:
     id: ai
     attributes:
       label: "Was AI used to write this request?"
+      description: "Either answer is fine; it helps us read the request."
       options:
         - "No"
-        - "Yes, and I checked every statement"
+        - "Yes, to translate or rephrase"
+        - "Yes, to research or draft the idea"
+    validations:
+      required: true

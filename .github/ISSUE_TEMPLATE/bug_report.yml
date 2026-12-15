@@ -107,6 +107,10 @@ body:
     id: ai
     attributes:
       label: "Was AI used to write this report?"
+      description: "Either answer is fine; it helps us read the report."
       options:
         - "No"
-        - "Yes, and I checked every statement"
+        - "Yes, to translate or rephrase"
+        - "Yes, to investigate the problem"
+    validations:
+      required: true

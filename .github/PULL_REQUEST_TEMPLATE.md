@@ -47,7 +47,7 @@ Write for a reviewer who has not seen the work. Remove the sections that do not 
 
 - [ ] The title follows Conventional Commits and says what changes
 - [ ] The pull request targets `dev`
-- [ ] Documentation updated (EN + FR) if user-visible behaviour changed
+- [ ] Documentation updated (EN + FR), or the page change described under "Cross-repo impact", if user-visible behaviour changed
 - [ ] A feature that needs a newer agent is gated in `src/features/agents/utils/version.ts` (form and server)
 - [ ] New `app/api/` routes are listed in `src/lib/route-patterns.ts`
 - [ ] State-changing server actions declare their audit metadata

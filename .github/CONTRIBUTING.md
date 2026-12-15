@@ -99,7 +99,7 @@ If your contribution needs corresponding end-to-end test coverage, add it there 
 
 1. Open the pull request against `dev`.
 2. Ensure your code passes the checks listed in [Code Style Guidelines](#code-style-guidelines).
-3. Describe why, what changes, before / after, risk, and how you checked it. If the change needs work in another Portabase repository (agent, dashboard, CLI, documentation, e2e-tests), list it under "Cross-repo impact".
+3. Use a Conventional Commit title that says what changes, and fill the pull request template, including "AI assistance" (mandatory: say whether and how an AI assistant was used). Describe why, what changes, before / after, risk, and how you checked it. If the change needs work in another Portabase repository (agent, dashboard, CLI, documentation, e2e-tests), list it under "Cross-repo impact".
 4. Reference any related issues (e.g., `Closes #123`).
 5. Wait for a review from a maintainer.
 
