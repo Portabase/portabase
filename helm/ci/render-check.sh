@@ -92,4 +92,33 @@ expect_yaml existing-secret-values.yaml Deployment 'name: "portabase-secrets"'
 expect_config oidc-values.yaml AUTH_OIDC_KEYCLOAK_ISSUER_URL "https://sso.example.com/realms/main"
 expect_secret oidc-values.yaml AUTH_OIDC_KEYCLOAK_CLIENT "portabase"
 
+settings_config=(
+    "API_ENABLED=true" "API_RATE_LIMIT=500" "MCP_ENABLED=true" "OPENAPI_ENABLED=true"
+    "AUDIT_RETENTION_DAYS=730" "AUDIT_NOTIFICATION_RETENTION_DAYS=30" "AUDIT_SEAL_CRON=30 1 * * *" "AUDIT_STDOUT=true"
+    "OTEL_EXPORTER_OTLP_ENDPOINT=https://otel.example.com" "OTEL_EXPORTER_OTLP_LOGS_ENDPOINT=https://otel.example.com/v1/logs"
+    "OTEL_SERVICE_NAME=portabase" "TRUSTED_PROXIES=10.0.0.0/8" "TELEMETRY=true" "LOG_LEVEL=debug"
+    "PROJECT_NAME=Acme Backups" "SKIP_ONBOARDING=true" "AUTH_DEFAULT_USER=admin@example.com" "AUTH_DEFAULT_USER_NAME=Admin"
+    "SMTP_ALLOW_SELF_SIGNED=true" "TUSD_MAX_SIZE=21474836480" "RETENTION_CRON=0 5 * * *"
+    "STALE_BACKUP_THRESHOLD_HOURS=12" "BACKUP_FOLDER_NAME=portabase"
+)
+settings_secret=(
+    "AUTH_DEFAULT_PASSWORD=initial-password" "OTEL_EXPORTER_OTLP_HEADERS=authorization=Bearer abc"
+    "OTEL_EXPORTER_OTLP_LOGS_HEADERS=authorization=Bearer logs"
+)
+for entry in "${settings_config[@]}"; do
+    expect_config settings-values.yaml "${entry%%=*}" "${entry#*=}"
+    expect_no_config default-values.yaml "${entry%%=*}"
+done
+for entry in "${settings_secret[@]}"; do
+    expect_secret settings-values.yaml "${entry%%=*}" "${entry#*=}"
+    expect_no_secret default-values.yaml "${entry%%=*}"
+done
+
+expect_config settings-false-values.yaml TELEMETRY "false"
+expect_config settings-false-values.yaml AUDIT_STDOUT "false"
+expect_config settings-false-values.yaml API_ENABLED "false"
+expect_config settings-false-values.yaml SKIP_ONBOARDING "false"
+
+expect_template_fail existing-secret-conflict-values.yaml "defaultUser"
+
 echo "OK $checks checks"
