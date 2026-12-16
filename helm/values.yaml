@@ -175,7 +175,7 @@ auth:
   #     title: GitHub
 
 # Certificate authority for internal OIDC or SMTP servers: set configMap or secret, and the key holding the PEM file.
-# Mounted at /etc/portabase/ca/<key>; SSL_CERT_FILE points to it.
+# Mounted at /etc/portabase/ca/<key> and added to the trusted authorities through NODE_EXTRA_CA_CERTS.
 customCA:
   configMap: ""
   secret: ""
