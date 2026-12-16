@@ -15,7 +15,7 @@ import {redactSecrets} from "@/lib/api-v1/validation/channel-utils";
 export type ChannelKind = "storage" | "notification";
 export type ChannelOf<K extends ChannelKind> = K extends "storage" ? StorageChannel : NotificationChannel;
 export type ChannelForm = StorageChannelFormType | NotificationChannelFormType;
-export type ChannelPatch = { provider?: string; name?: string; config?: unknown; enabled?: boolean };
+export type ChannelPatch = { provider?: string; name?: string; config?: unknown; enabled?: boolean; readablePaths?: boolean };
 
 export type ChannelItem = {
     id: string;
@@ -25,6 +25,7 @@ export type ChannelItem = {
     owned: boolean;
     createdAt: Date;
     updatedAt: Date | null;
+    readablePaths?: boolean;
 };
 
 export type GlobalChannelItem = Omit<ChannelItem, "owned"> & { organizationIds: string[] };
@@ -67,6 +68,7 @@ function safeColumns(kind: ChannelKind) {
         organizationId: t.organizationId,
         createdAt: t.createdAt,
         updatedAt: t.updatedAt,
+        ...(kind === "storage" ? {readablePaths: t.readablePaths} : {}),
     };
 }
 
@@ -78,6 +80,7 @@ type SafeRow = {
     organizationId: string | null;
     createdAt: Date;
     updatedAt: Date | null;
+    readablePaths?: boolean;
 };
 
 function toChannelItem(organizationId: string) {
@@ -107,6 +110,7 @@ export async function createChannelService<K extends ChannelKind>(
                 config: data.config,
                 enabled: data.enabled ?? true,
                 organizationId,
+                ...(kind === "storage" && "readablePaths" in data ? {readablePaths: data.readablePaths} : {}),
             })
             .returning();
         if (organizationId) await linkOrganizations(tx, kind, channel.id, [organizationId]);

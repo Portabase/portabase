@@ -3,9 +3,11 @@
 import {useEffect} from "react";
 import {useRouter} from "next/navigation";
 import {useMutation} from "@tanstack/react-query";
-import {Form, FormControl, FormField, FormItem, FormLabel, FormMessage, useZodForm} from "@/components/ui/form";
+import {Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage, useZodForm} from "@/components/ui/form";
 import {ButtonWithLoading} from "@/components/common/button-with-loading";
 import {Input} from "@/components/ui/input";
+import {Switch} from "@/components/ui/switch";
+import {MIN_READABLE_PATHS_AGENT_VERSION} from "@/features/agents/utils/version";
 
 import {
     addStorageChannelAction, updateStorageChannelAction
@@ -233,6 +235,25 @@ export const ChannelForm = ({onSuccessAction, onCancelAction, organization, defa
             />
 
             {renderChannelForm(provider, form)}
+
+            {kind === "storage" && (
+                <FormField
+                    control={form.control}
+                    name="readablePaths"
+                    render={({field}) => (
+                        <FormItem>
+                            <FormLabel>Readable folder names</FormLabel>
+                            <FormControl>
+                                <Switch checked={field.value ?? false} onCheckedChange={field.onChange}/>
+                            </FormControl>
+                            <FormDescription>
+                                {`New backups are stored under the project and database names instead of an opaque folder. Anyone who can list this storage sees these names. Existing backups stay where they are. Needs agent ${MIN_READABLE_PATHS_AGENT_VERSION} or later; older agents keep the opaque path.`}
+                            </FormDescription>
+                            <FormMessage/>
+                        </FormItem>
+                    )}
+                />
+            )}
 
             <div className="flex justify-between mt-4">
                 <div>

@@ -138,6 +138,7 @@ export const updateStorageChannelAction = userAction
           name: data.name,
           config: data.config,
           enabled: data.enabled ?? true,
+          readablePaths: data.readablePaths,
         });
 
         if (!channel) {

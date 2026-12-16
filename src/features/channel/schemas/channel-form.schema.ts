@@ -38,6 +38,10 @@ const BaseChannelFormSchema = z.object({
     enabled: z.boolean().default(true),
 });
 
+const StorageBaseChannelFormSchema = BaseChannelFormSchema.extend({
+    readablePaths: z.boolean().default(false),
+});
+
 export const NotificationChannelFormSchema = z.discriminatedUnion("provider", [
     BaseChannelFormSchema.extend({
         provider: z.literal("slack"),
@@ -90,40 +94,40 @@ export const NotificationChannelFormSchema = z.discriminatedUnion("provider", [
 ]);
 
 export const StorageChannelFormSchema = z.discriminatedUnion("provider", [
-    BaseChannelFormSchema.extend({
+    StorageBaseChannelFormSchema.extend({
         provider: z.literal("s3"),
         config: S3ChannelConfigSchema,
     }),
-    BaseChannelFormSchema.extend({
+    StorageBaseChannelFormSchema.extend({
         provider: z.literal("google-drive"),
         config: GoogleDriveChannelConfigSchema,
     }),
-    BaseChannelFormSchema.extend({
+    StorageBaseChannelFormSchema.extend({
         provider: z.literal("blob"),
         config: BlobChannelConfigSchema,
     }),
-    BaseChannelFormSchema.extend({
+    StorageBaseChannelFormSchema.extend({
         provider: z.literal("google-cloud-storage"),
         config: GoogleCloudStorageChannelConfigSchema,
     }),
-    BaseChannelFormSchema.extend({
+    StorageBaseChannelFormSchema.extend({
         provider: z.literal("rclone"),
         config: RcloneChannelConfigSchema,
     }),
-    BaseChannelFormSchema.extend({
+    StorageBaseChannelFormSchema.extend({
         provider: z.literal("sftp"),
         config: SftpChannelConfigSchema,
     }),
-    BaseChannelFormSchema.extend({provider: z.literal("ftp"), config: FtpChannelConfigSchema}),
-    BaseChannelFormSchema.extend({
+    StorageBaseChannelFormSchema.extend({provider: z.literal("ftp"), config: FtpChannelConfigSchema}),
+    StorageBaseChannelFormSchema.extend({
         provider: z.literal("webdav"),
         config: WebDavChannelConfigSchema,
     }),
-    BaseChannelFormSchema.extend({
+    StorageBaseChannelFormSchema.extend({
         provider: z.literal("smb"),
         config: SmbChannelConfigSchema,
     }),
-    BaseChannelFormSchema.extend({
+    StorageBaseChannelFormSchema.extend({
         provider: z.literal("local"),
         config: LocalChannelConfigSchema
     })
