@@ -10,6 +10,9 @@
       "properties": {
         "secret": {
           "type": "string"
+        },
+        "name": {
+          "type": "string"
         }
       }
     },
@@ -29,6 +32,12 @@
       "properties": {
         "secure": {
           "type": "boolean"
+        },
+        "allowSelfSigned": {
+          "type": [
+            "boolean",
+            "null"
+          ]
         }
       }
     },
@@ -128,6 +137,257 @@
           "type": "string"
         }
       }
+    },
+    "api": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "rateLimit": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        },
+        "mcpEnabled": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "openapiEnabled": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      }
+    },
+    "audit": {
+      "type": "object",
+      "properties": {
+        "retentionDays": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        },
+        "notificationRetentionDays": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        },
+        "sealCron": {
+          "type": "string"
+        },
+        "stdout": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "otlp": {
+          "type": "object",
+          "properties": {
+            "endpoint": {
+              "type": "string"
+            },
+            "logsEndpoint": {
+              "type": "string"
+            },
+            "serviceName": {
+              "type": "string"
+            },
+            "headers": {
+              "type": "string"
+            },
+            "logsHeaders": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "trustedProxies": {
+      "type": "string"
+    },
+    "telemetry": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "logLevel": {
+      "enum": [
+        "",
+        "debug",
+        "info",
+        "warn",
+        "error"
+      ]
+    },
+    "skipOnboarding": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "defaultUser": {
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "password": {
+          "type": "string"
+        }
+      }
+    },
+    "uploads": {
+      "type": "object",
+      "properties": {
+        "maxSize": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        }
+      }
+    },
+    "retention": {
+      "type": "object",
+      "properties": {
+        "cron": {
+          "type": "string"
+        }
+      }
+    },
+    "backups": {
+      "type": "object",
+      "properties": {
+        "staleThresholdHours": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        },
+        "folderName": {
+          "type": "string"
+        }
+      }
+    },
+    "customCA": {
+      "type": "object",
+      "properties": {
+        "configMap": {
+          "type": "string"
+        },
+        "secret": {
+          "type": "string"
+        },
+        "key": {
+          "type": "string"
+        }
+      },
+      "not": {
+        "properties": {
+          "configMap": {
+            "minLength": 1
+          },
+          "secret": {
+            "minLength": 1
+          }
+        },
+        "required": [
+          "configMap",
+          "secret"
+        ]
+      },
+      "if": {
+        "anyOf": [
+          {
+            "properties": {
+              "configMap": {
+                "minLength": 1
+              }
+            },
+            "required": [
+              "configMap"
+            ]
+          },
+          {
+            "properties": {
+              "secret": {
+                "minLength": 1
+              }
+            },
+            "required": [
+              "secret"
+            ]
+          }
+        ]
+      },
+      "then": {
+        "properties": {
+          "key": {
+            "minLength": 1
+          }
+        },
+        "required": [
+          "key"
+        ]
+      }
+    },
+    "extraEnv": {
+      "type": "array"
+    },
+    "extraEnvFrom": {
+      "type": "array"
+    },
+    "extraVolumes": {
+      "type": "array"
+    },
+    "extraVolumeMounts": {
+      "type": "array"
+    },
+    "tolerations": {
+      "type": "array"
+    },
+    "imagePullSecrets": {
+      "type": "array"
+    },
+    "nodeSelector": {
+      "type": "object"
+    },
+    "affinity": {
+      "type": "object"
+    },
+    "podAnnotations": {
+      "type": "object"
+    },
+    "ingress": {
+      "type": "object",
+      "properties": {
+        "uploadAnnotations": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      }
     }
   },
   "if": {
@@ -189,6 +449,27 @@
                 "secret": {
                   "const": ""
                 }
+              }
+            }
+          }
+        }
+      },
+      "defaultUser": {
+        "properties": {
+          "password": {
+            "const": ""
+          }
+        }
+      },
+      "audit": {
+        "properties": {
+          "otlp": {
+            "properties": {
+              "headers": {
+                "const": ""
+              },
+              "logsHeaders": {
+                "const": ""
               }
             }
           }

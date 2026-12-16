@@ -12,6 +12,7 @@ import {useIsMobile} from "@/hooks/use-mobile";
 import {useEffect, useState} from "react";
 import {Tabs, TabsContent, TabsList, TabsTrigger} from "@/components/ui/tabs";
 import {StorageChannelWith} from "@/db/schema/12_storage-channel";
+import {LocalReadablePathsSwitch} from "@/features/channel/components/local-readable-paths-switch";
 import {ChannelForm} from "@/features/channel/components/channel-form";
 import {ChannelKind, getChannelTextBasedOnKind} from "@/features/channel/components/channels-helpers";
 import {
@@ -114,12 +115,15 @@ export const ChannelAddEditModal = ({
                 </DialogHeader>
                 <div className="-m-1 min-h-0 min-w-0 overflow-y-auto p-1">
                     {isLocalSystem ? (
-                        <ChannelOrganisationForm
-                            onDirtyChange={setOrganizationsDirty}
-                            defaultValues={channel}
-                            kind={kind}
-                            organizations={organizations}
-                        />
+                        <>
+                            {kind === "storage" && <LocalReadablePathsSwitch channel={channel as StorageChannelWith}/>}
+                            <ChannelOrganisationForm
+                                onDirtyChange={setOrganizationsDirty}
+                                defaultValues={channel}
+                                kind={kind}
+                                organizations={organizations}
+                            />
+                        </>
                     ) : showOrganizationWizard ? (
                         isCreate ? (
                             <div className="flex flex-col gap-6">

@@ -7,10 +7,11 @@ import {
   jsonb,
   index,
   timestamp,
+  primaryKey,
 } from "drizzle-orm/pg-core";
 import { timestamps } from "@/db/schema/00_common";
 import { StorageChannel, storageChannel } from "@/db/schema/12_storage-channel";
-import { backup } from "@/db/schema/07_database";
+import { backup, database } from "@/db/schema/07_database";
 import { backupEngineEnum } from "@/db/schema/types";
 import { relations, sql } from "drizzle-orm";
 import { createSelectSchema } from "drizzle-zod";
@@ -69,6 +70,7 @@ export const backupStorage = pgTable(
     presence: backupPresenceEnum("presence").notNull().default("unknown"),
     lastCheckedAt: timestamp("last_checked_at", { withTimezone: true }),
     lastCheckError: text("last_check_error"),
+    encryptionKey: text("encryption_key"),
     ...timestamps,
   },
   (table) => [
@@ -79,6 +81,21 @@ export const backupStorage = pgTable(
       .on(table.presence, table.lastCheckedAt)
       .where(sql`deleted_at IS NULL AND status = 'success'`),
   ],
+);
+
+export const resticRepositorySize = pgTable(
+  "restic_repository_size",
+  {
+    databaseId: uuid("database_id")
+      .notNull()
+      .references(() => database.id, { onDelete: "cascade" }),
+    storageChannelId: uuid("storage_channel_id")
+      .notNull()
+      .references(() => storageChannel.id, { onDelete: "cascade" }),
+    size: bigint("size", { mode: "number" }).notNull(),
+    measuredAt: timestamp("measured_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.databaseId, table.storageChannelId] })],
 );
 
 export const backupStorageRelations = relations(backupStorage, ({ one }) => ({

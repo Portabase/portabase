@@ -1,4 +1,5 @@
 "use client"
+import {isRunning, pollInterval} from "@/features/database/utils/poll-interval";
 import {DataTable} from "@/components/common/data-table";
 import {restoreColumns} from "@/features/database/components/restore-columns";
 import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from "@/components/ui/dropdown-menu";
@@ -25,6 +26,7 @@ type DatabaseRestoreListProps = {
     isAlreadyRestore: boolean;
     activeMember: MemberWithUser;
     databaseId: string;
+    physical: boolean;
 }
 
 export const DatabaseRestoreList = (props: DatabaseRestoreListProps) => {
@@ -32,8 +34,8 @@ export const DatabaseRestoreList = (props: DatabaseRestoreListProps) => {
     const [isActionsOpen, setIsActionsOpen] = useState(false);
 
     const columns = useMemo(() => {
-        return restoreColumns(props.isAlreadyRestore, props.activeMember);
-    }, [props.isAlreadyRestore, props.activeMember.id, props.activeMember.role]);
+        return restoreColumns(props.isAlreadyRestore, props.activeMember, props.physical);
+    }, [props.isAlreadyRestore, props.activeMember.id, props.activeMember.role, props.physical]);
 
     const {filtersProps, params} = useListFilters({filtersConfig: restorationFiltersConfig, searchKeys: []});
 
@@ -42,7 +44,7 @@ export const DatabaseRestoreList = (props: DatabaseRestoreListProps) => {
         queryKey: ["restorations", props.databaseId],
         extraParams: {databaseId: props.databaseId, ...params} as Partial<FetchRestorationsSchema>,
         initialPageSize: 20,
-        refetchInterval: 4000,
+        refetchInterval: (page) => pollInterval(page?.data.some((restoration) => isRunning(restoration.status)) ?? false),
     });
 
     const mutationDeleteRestorations = useMutation({

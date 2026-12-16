@@ -6,14 +6,31 @@ import {db} from "@/db";
 import * as drizzleDb from "@/db";
 import {env} from "@/env.mjs";
 import {logger} from "@/lib/logger";
-import {backupFolderName} from "@/utils/file-prefix";
+import {isAllowedBackupUploadPath} from "@/utils/file-prefix";
+import {liveLogCopy} from "@/features/database/services/log-archive.service";
 
 const log = logger.child({module: "api/tus/hooks"});
 
-export const FILE_PATH_RE = new RegExp(
-    `^${backupFolderName}/\\d{4}-\\d{2}-\\d{2}/[A-Za-z0-9._-]+$`,
-);
 const UPLOAD_ID_RE = /^[0-9a-f]{32}$/;
+
+const movesInFlight = new Map<string, Promise<void>>();
+
+async function moveFile(from: string, to: string) {
+    try {
+        fs.renameSync(from, to);
+    } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "EXDEV") throw error;
+        const partial = `${to}.partial`;
+        try {
+            await fs.promises.copyFile(from, partial);
+            fs.renameSync(partial, to);
+        } catch (copyError) {
+            await fs.promises.rm(partial, {force: true});
+            throw copyError;
+        }
+        fs.unlinkSync(from);
+    }
+}
 
 export async function POST(request: Request) {
     try {
@@ -28,7 +45,7 @@ export async function POST(request: Request) {
 
         if (status === "success") {
             if (
-                body.Type === "post-receive" &&
+                (body.Type === "pre-finish" || body.Type === "post-receive") &&
                 event.Upload.SizeIsDeferred === false &&
                 event.Upload.Offset === event.Upload.Size
             ) {
@@ -43,7 +60,7 @@ export async function POST(request: Request) {
                     return NextResponse.json({error: "Invalid upload id"}, {status: 400});
                 }
 
-                if (!filePath || !FILE_PATH_RE.test(filePath)) {
+                if (!filePath || !isAllowedBackupUploadPath(filePath, generatedId ?? "")) {
                     log.warn({filePath}, "Rejected invalid X-File-Path in TUS hook");
                     return NextResponse.json({error: "Invalid file path"}, {status: 400});
                 }
@@ -74,8 +91,12 @@ export async function POST(request: Request) {
                     ),
                     with: {backup: true},
                 });
+                const logCopy = storage ? null : await liveLogCopy(backupStorageId, database.id);
+                const matched = storage
+                    ? {databaseId: storage.backup?.databaseId, path: storage.path}
+                    : logCopy && {databaseId: database.id, path: logCopy.path};
 
-                if (!storage || storage.backup?.databaseId !== database.id || (storage.path && storage.path !== filePath)) {
+                if (!matched || matched.databaseId !== database.id || (matched.path && matched.path !== filePath)) {
                     log.warn({backupStorageId, generatedId}, "No pending backup storage matches TUS hook");
                     return NextResponse.json({error: "Forbidden"}, {status: 403});
                 }
@@ -93,6 +114,7 @@ export async function POST(request: Request) {
                 }
 
                 if (fs.existsSync(newFilePath)) {
+                    if (!fs.existsSync(oldFilePath)) return NextResponse.json({});
                     log.warn({filePath}, "Rejected overwrite of existing backup file in TUS hook");
                     return NextResponse.json({error: "File already exists"}, {status: 409});
                 }
@@ -107,7 +129,14 @@ export async function POST(request: Request) {
                     await new Promise(r => setTimeout(r, 200));
                 }
 
-                fs.renameSync(oldFilePath, newFilePath);
+                const inFlight = movesInFlight.get(id);
+                if (inFlight) {
+                    await inFlight;
+                    return NextResponse.json({});
+                }
+                const move = moveFile(oldFilePath, newFilePath).finally(() => movesInFlight.delete(id));
+                movesInFlight.set(id, move);
+                await move;
 
                 const infoFilePath = `${oldFilePath}.info`;
                 if (fs.existsSync(infoFilePath)) {

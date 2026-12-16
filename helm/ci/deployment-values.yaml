@@ -1,0 +1,36 @@
+project:
+  secret: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+customCA:
+  configMap: corp-ca
+  key: ca.crt
+extraEnv:
+  - name: EXTRA_FLAG
+    value: "on"
+extraEnvFrom:
+  - secretRef:
+      name: extra-secrets
+extraVolumes:
+  - name: scratch
+    emptyDir: {}
+extraVolumeMounts:
+  - name: scratch
+    mountPath: /scratch
+nodeSelector:
+  disktype: ssd
+tolerations:
+  - key: dedicated
+    operator: Equal
+    value: backups
+    effect: NoSchedule
+affinity:
+  nodeAffinity:
+    requiredDuringSchedulingIgnoredDuringExecution:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: zone
+              operator: In
+              values: [eu-west-1a]
+podAnnotations:
+  example.com/team: data
+imagePullSecrets:
+  - name: registry-credentials

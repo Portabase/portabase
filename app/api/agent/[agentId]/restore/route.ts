@@ -9,6 +9,7 @@ import { JobLogEntry } from "@/features/logs/types";
 import { isUUID } from "@/utils/text";
 import { Agent } from "@/db/schema/08_agent";
 import { withAgentCheck } from "../backup/helpers";
+import { agentActor, recordSystemEvent } from "@/features/audit/system";
 
 const log = logger.child({ module: "api/agent/restore" });
 
@@ -98,6 +99,14 @@ async function postRestoreResult(
 
     if (logsToInsert.length > 0) {
       await dbClient.insert(drizzleDb.schemas.jobLog).values(logsToInsert);
+    }
+
+    if (body.status === "success" || body.status === "failed") {
+      await recordSystemEvent(body.status === "success" ? 6102 : 6103, {
+        actor: agentActor(agent),
+        outcome: body.status === "success" ? "success" : "failure",
+        target: { type: "restoration", id: restorationUpdated.id },
+      });
     }
 
     await sendNotificationsBackupRestore(

@@ -8,6 +8,7 @@ import { Member } from "better-auth/plugins/organization";
 import {systemAdminAction} from "@/lib/safe-actions/actions";
 
 export const addMemberOrganizationAction = systemAdminAction
+    .metadata({audit: {code: 3010, input: (input) => ({role: input?.role}), target: {type: "user", id: (input) => input?.userId, organizationId: (input) => input?.organizationId}}})
   .inputSchema(
     z.object({
       userId: z.string(),

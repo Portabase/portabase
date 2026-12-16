@@ -4,7 +4,7 @@ import {z} from "zod";
 import {db} from "@/db";
 import {and, eq, isNull} from "drizzle-orm";
 import * as drizzleDb from "@/db";
-import {ActionError, userAction} from "@/lib/safe-actions/actions";
+import {ActionError, userAction, ForbiddenError} from "@/lib/safe-actions/actions";
 import {PolicyScopeSchema} from "@/features/database/schemas/policy-scope.schema";
 import {assertCanManagePolicyScope, assertCanReadDatabase} from "@/features/database/utils/database-acl";
 import {currentChain, setFullBackupCron} from "@/features/database/services/physical-chain.service";
@@ -49,21 +49,23 @@ export async function updateBackupPolicyService(
 }
 
 export const updateBackupPolicyAction = userAction
+    .metadata({audit: {code: 5010, input: (input) => ({backupPolicy: input?.backupPolicy}), target: {type: (input) => input?.scope?.type, id: (input) => input?.scope?.id}}})
     .inputSchema(z.object({scope: PolicyScopeSchema, backupPolicy: z.string()}))
     .action(async ({parsedInput}) => {
         await assertCanManagePolicyScope(parsedInput.scope).catch(() => {
-            throw new ActionError("Not authorized");
+            throw new ForbiddenError("Not authorized");
         });
         const updated = await updateBackupPolicyService(parsedInput.scope, parsedInput.backupPolicy);
         return {data: updated};
     });
 
 export const updateFullBackupCronAction = userAction
+    .metadata({audit: {code: 5010, input: (input) => ({fullBackupCron: input?.cron}), target: {type: "database", id: (input) => input?.databaseId}}})
     .inputSchema(z.object({databaseId: z.string().uuid(), cron: z.string()}))
     .action(async ({parsedInput}) => {
         // An empty value turns the schedule off: fulls then only start on chain age (full_every_days).
         await assertCanManagePolicyScope({type: "database", id: parsedInput.databaseId}).catch(() => {
-            throw new ActionError("Not authorized");
+            throw new ForbiddenError("Not authorized");
         });
         const result = await setFullBackupCron(parsedInput.databaseId, parsedInput.cron);
         if (!result.ok) throw new ActionError(result.error);
@@ -71,10 +73,11 @@ export const updateFullBackupCronAction = userAction
     });
 
 export const fetchChainStartAction = userAction
+    .metadata({audit: false})
     .inputSchema(z.string().uuid())
     .action(async ({parsedInput: databaseId}) => {
         await assertCanReadDatabase(databaseId).catch(() => {
-            throw new ActionError("Not authorized");
+            throw new ForbiddenError("Not authorized");
         });
         const chain = await currentChain(databaseId);
         return {chainStartedAt: chain?.chainStartedAt ?? null};

@@ -5,8 +5,11 @@ import {and, eq, inArray} from "drizzle-orm";
 import {logger} from "@/lib/logger";
 import {sendNotificationsBackupRestore} from "@/features/notifications/utils/notifications.helpers";
 import type {BackupStorage} from "@/db/schema/14_storage-backup";
-import {agentSupportsPhysical, agentSupportsRestic, MIN_PHYSICAL_AGENT_VERSION, MIN_RESTIC_AGENT_VERSION} from "@/features/agents/utils/version";
-import {encryptStorages} from "@/utils/status-crypto";
+import type {Agent} from "@/db/schema/08_agent";
+import {agentSupportsLogStream, agentSupportsPhysical, agentSupportsRestic, MIN_LOG_STREAM_AGENT_VERSION, MIN_PHYSICAL_AGENT_VERSION, MIN_RESTIC_AGENT_VERSION} from "@/features/agents/utils/version";
+import {encryptJsonGcm, encryptStorages} from "@/utils/status-crypto";
+import {restoreKeyFor} from "@/features/agents/utils/restore-key";
+import {resolveKeyRef} from "@/features/agents/utils/keys.server";
 import {getBackupFolderName} from "@/utils/file-prefix";
 import type {PingDatabaseStorageChannels} from "./storage-channels.helpers";
 import {withUpdatedAt} from "@/db/utils";
@@ -15,12 +18,16 @@ import {dispatchStorage} from "@/features/storages/utils/storages.dispatch";
 import {isReplica} from "@/features/database/utils/backup-method";
 import {ancestorsOf, missingLinkOnChannel} from "@/features/database/utils/physical-chain";
 import {loadChain} from "@/features/database/services/physical-chain.service";
+import {recordSystemEvent} from "@/features/audit/system";
+import {restoreEncryptionRequired, selectionForRestoration} from "@/features/database/services/log-archive.service";
 
 const PHYSICAL_CHAIN_LINK_SECONDS = 86400;
+const LOG_ARCHIVE_LINK_SECONDS = 900;
 
 const log = logger.child({module: "api/agent/status/restoration"});
 
 export async function handleFailedRestoration(restorationId: string, databaseId: string, reason: string): Promise<void> {
+    await recordSystemEvent(6103, {outcome: "failure", target: {type: "restoration", id: restorationId}, data: {error: reason}});
     try {
         await dbClient
             .insert(drizzleDb.schemas.jobLog)
@@ -54,13 +61,13 @@ export async function handleFailedRestoration(restorationId: string, databaseId:
 export async function buildResticRestore(
     backupStorage: BackupStorage,
     agentVersion: string | undefined,
-    masterKey: Buffer | null,
+    agentKey: Buffer | null,
 ): Promise<{ payload: Record<string, unknown> } | { error: string }> {
     if (!agentSupportsRestic(agentVersion)) {
         return {error: `Agent too old for snapshot restore (needs ${MIN_RESTIC_AGENT_VERSION} or later)`};
     }
-    if (!masterKey) {
-        return {error: "Master key unavailable; cannot send the snapshot restore"};
+    if (!agentKey) {
+        return {error: "Agent key unavailable; cannot send the snapshot restore"};
     }
     try {
         const channel = await dbClient.query.storageChannel.findFirst({
@@ -79,7 +86,7 @@ export async function buildResticRestore(
             payload: {
                 engine: "restic",
                 snapshotId: backupStorage.path,
-                storageCiphertext: encryptStorages([storage], masterKey),
+                storageCiphertext: encryptStorages([storage], agentKey),
             },
         };
     } catch (err) {
@@ -90,10 +97,25 @@ export async function buildResticRestore(
 const missingBackupReason = (createdAt: Date) =>
     `The backup of ${createdAt.toISOString()} is missing on this storage; this restore cannot be rebuilt from it.`;
 
+export async function restoreKeyCiphertext(
+    row: {path: string | null; encryptionKey: string | null},
+    agent: Agent,
+    agentVersion: string | undefined,
+    agentKey: Buffer | null,
+): Promise<{ keyCiphertext?: string } | { error: string }> {
+    const decision = restoreKeyFor(row, {id: agent.id, keyGeneration: agent.keyGeneration, version: agentVersion});
+    if (decision.kind === "refuse") return {error: decision.reason};
+    if (decision.kind === "none") return {};
+    if (!agentKey) return {error: "Agent key unavailable; cannot send the decryption key"};
+    return {keyCiphertext: encryptJsonGcm((await resolveKeyRef(decision.ref)).toString("base64"), agentKey)};
+}
+
 export async function buildPhysicalRestore(
     databaseId: string,
     backupStorage: BackupStorage,
+    agent: Agent,
     agentVersion: string | undefined,
+    agentKey: Buffer | null,
 ): Promise<{ payload: Record<string, unknown> } | { error: string }> {
     if (!agentSupportsPhysical(agentVersion)) {
         return {error: `Agent too old for physical restore (needs ${MIN_PHYSICAL_AGENT_VERSION} or later)`};
@@ -114,7 +136,7 @@ export async function buildPhysicalRestore(
                 eq(drizzleDb.schemas.backupStorage.storageChannelId, channelId),
                 eq(drizzleDb.schemas.backupStorage.status, "success"),
             ));
-        const files: {url: string; size: number | null}[] = [];
+        const files: {url: string; size: number | null; keyCiphertext?: string}[] = [];
         for (const node of chain) {
             const chainRow = chainRows.find((row) => row.backupId === node.id && row.deletedAt === null && row.presence !== "missing" && row.path);
             if (!chainRow?.path) {
@@ -131,7 +153,11 @@ export async function buildPhysicalRestore(
             if (!signed.success || !signed.url) {
                 return {error: `Failed to get the download URL of the backup of ${node.createdAt.toISOString()}`};
             }
-            files.push({url: signed.url, size: chainRow.size});
+            const key = await restoreKeyCiphertext(chainRow, agent, agentVersion, agentKey);
+            if ("error" in key) {
+                return {error: key.error};
+            }
+            files.push({url: signed.url, size: chainRow.size, ...key});
         }
         return {payload: {engine: "physical", files}};
     } catch (err) {
@@ -141,13 +167,14 @@ export async function buildPhysicalRestore(
 
 export async function prepareRestoration(
     databaseId: string,
+    agent: Agent,
     agentVersion: string | undefined,
-    masterKey: Buffer | null,
+    agentKey: Buffer | null,
 ): Promise<{file: string | null; metaFile: string | null; size: number | null; enginePayload: Record<string, unknown> | null} | null> {
     const restoration = await dbClient.query.restoration.findFirst({
         where: and(eq(drizzleDb.schemas.restoration.databaseId, databaseId), eq(drizzleDb.schemas.restoration.status, "waiting")),
         with: {
-            backupStorage: true
+            backupStorage: true,
         }
     })
 
@@ -173,18 +200,47 @@ export async function prepareRestoration(
     }
 
     if (restoration.backupStorage.engine === "restic") {
-        const built = await buildResticRestore(restoration.backupStorage, agentVersion, masterKey);
+        const built = await buildResticRestore(restoration.backupStorage, agentVersion, agentKey);
         if ("error" in built) return fail(built.error);
         await setStatus("ongoing");
         return {file: null, metaFile: null, size: null, enginePayload: built.payload};
     }
 
     if (restoration.backupStorage.engine === "physical") {
-        const built = await buildPhysicalRestore(databaseId, restoration.backupStorage, agentVersion);
+        if (restoration.logReplay && !agentSupportsLogStream(agentVersion)) {
+            return fail(`Agent too old for point-in-time restore (needs ${MIN_LOG_STREAM_AGENT_VERSION} or later)`);
+        }
+        const built = await buildPhysicalRestore(databaseId, restoration.backupStorage, agent, agentVersion, agentKey);
         if ("error" in built) return fail(built.error);
-        await setStatus("ongoing");
-        return {file: null, metaFile: null, size: null, enginePayload: built.payload};
+        if (!restoration.logReplay) {
+            await setStatus("ongoing");
+            return {file: null, metaFile: null, size: null, enginePayload: built.payload};
+        }
+        const selection = await selectionForRestoration(
+            {...restoration, logEndPosition: null},
+            restoration.backupStorage.storageChannelId,
+        );
+        if (!selection) return fail("The archived logs needed for this point in time restore are no longer available.");
+        await dbClient
+            .update(drizzleDb.schemas.restoration)
+            .set(withUpdatedAt({logEndPosition: selection.endPosition.toString(), status: "ongoing"}))
+            .where(eq(drizzleDb.schemas.restoration.id, restoration.id));
+        const logs = {
+            restorationId: restoration.id,
+            count: selection.archives.length,
+            targetAt: selection.recoveryTargetAt?.toISOString() ?? null,
+            encryptionRequired: await restoreEncryptionRequired(databaseId),
+        };
+        return {file: null, metaFile: null, size: null, enginePayload: {...built.payload, logs}};
     }
+
+    const key = await restoreKeyCiphertext(
+        restoration.backupStorage,
+        agent,
+        agentVersion,
+        agentKey,
+    );
+    if ("error" in key) return fail(key.error);
 
     const input: StorageInput = {
         action: "get",
@@ -239,5 +295,58 @@ export async function prepareRestoration(
 
     await setStatus("ongoing");
 
-    return {file, metaFile, size: restoration.backupStorage.size, enginePayload: null};
+    return {file, metaFile, size: restoration.backupStorage.size, enginePayload: key.keyCiphertext ? {keyCiphertext: key.keyCiphertext} : null};
+}
+
+export type LogArchiveFile = {
+    url: string;
+    size: number | null;
+    keyCiphertext?: string;
+    startPosition: string;
+    endPosition: string;
+};
+
+export async function buildLogArchivePage(
+    restoration: typeof drizzleDb.schemas.restoration.$inferSelect & {backupStorage: BackupStorage | null},
+    agent: Agent,
+    agentKey: Buffer | null,
+    offset: number,
+    limit: number,
+): Promise<{files: LogArchiveFile[]} | {error: string}> {
+    await dbClient
+        .update(drizzleDb.schemas.restoration)
+        .set(withUpdatedAt({}))
+        .where(eq(drizzleDb.schemas.restoration.id, restoration.id));
+    if (!restoration.backupStorage) return {error: "The base backup of this restoration is gone"};
+    const channelId = restoration.backupStorage.storageChannelId;
+    const selection = await selectionForRestoration(restoration, channelId);
+    if (!selection) return {error: "The archived logs of this restoration are no longer available"};
+    const page = selection.archives.slice(offset, offset + limit);
+    if (page.length === 0) return {files: []};
+    const usableCopies = new Map(selection.copyRows
+        .filter((copy) => copy.storageChannelId === channelId && copy.status === "success" && copy.presence !== "missing" && copy.deletedAt === null)
+        .map((copy) => [copy.logArchiveId, copy]));
+    const agentVersion = agent.version ?? undefined;
+    const files: LogArchiveFile[] = [];
+    for (const archive of page) {
+        const copy = usableCopies.get(archive.id);
+        if (!copy?.path) return {error: "An archived log file is missing on this storage"};
+        const signed = await dispatchStorage({
+            action: "get",
+            data: {path: copy.path, signedUrl: true, expiresInSeconds: LOG_ARCHIVE_LINK_SECONDS},
+            metadata: {storageId: channelId, fileKind: "backups"},
+        }, undefined, channelId);
+        if (signed.file instanceof Readable) signed.file.destroy();
+        if (!signed.success || !signed.url) return {error: "Failed to get the download URL of an archived log file"};
+        const key = await restoreKeyCiphertext(copy, agent, agentVersion, agentKey);
+        if ("error" in key) return {error: key.error};
+        files.push({
+            url: signed.url,
+            size: copy.size,
+            ...key,
+            startPosition: archive.startPosition.toString(),
+            endPosition: archive.endPosition.toString(),
+        });
+    }
+    return {files};
 }

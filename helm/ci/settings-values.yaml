@@ -1,0 +1,36 @@
+project:
+  secret: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  name: Acme Backups
+api:
+  enabled: true
+  rateLimit: 500
+  mcpEnabled: true
+  openapiEnabled: true
+audit:
+  retentionDays: 730
+  notificationRetentionDays: 30
+  sealCron: "30 1 * * *"
+  stdout: true
+  otlp:
+    endpoint: https://otel.example.com
+    logsEndpoint: https://otel.example.com/v1/logs
+    serviceName: portabase
+    headers: "authorization=Bearer abc"
+    logsHeaders: "authorization=Bearer logs"
+trustedProxies: 10.0.0.0/8
+telemetry: true
+logLevel: debug
+skipOnboarding: true
+defaultUser:
+  email: admin@example.com
+  name: Admin
+  password: initial-password
+smtp:
+  allowSelfSigned: true
+uploads:
+  maxSize: 21474836480
+retention:
+  cron: "0 5 * * *"
+backups:
+  staleThresholdHours: 12
+  folderName: portabase

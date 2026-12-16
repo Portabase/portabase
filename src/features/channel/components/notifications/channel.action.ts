@@ -26,6 +26,7 @@ async function authorizeChannel(user: User, id: string) {
 }
 
 export const addNotificationChannelAction = userAction
+    .metadata({audit: {code: 8001, target: {type: "notification_channel", idFromResult: (data) => data?.value?.id, organizationId: (input) => input?.organizationId}}})
   .inputSchema(
     z.object({
       organizationId: z.string().optional(),
@@ -73,6 +74,7 @@ export const addNotificationChannelAction = userAction
   );
 
 export const removeNotificationChannelAction = userAction
+    .metadata({audit: {code: 8003, target: {type: "notification_channel", id: (input) => input?.notificationChannelId, organizationId: (input) => input?.organizationId}}})
   .inputSchema(
     z.object({
       organizationId: z.string().optional(),
@@ -131,6 +133,7 @@ export const removeNotificationChannelAction = userAction
   );
 
 export const updateNotificationChannelAction = userAction
+    .metadata({audit: {code: 8002, target: {type: "notification_channel", id: (input) => input?.id}}})
   .inputSchema(
     z.object({
       id: z.string(),

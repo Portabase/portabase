@@ -39,7 +39,7 @@ export const GET = withApiKey(
             { status: 500 }
         );
       }
-    }
+    }, false
 );
 
 const TriggerBackupSchema = z.object({
@@ -120,5 +120,5 @@ export const POST = withApiKey(
             { status: 500 }
         );
       }
-    }
+    }, {code: 6001, target: {type: "database"}}
 );

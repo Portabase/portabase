@@ -15,11 +15,21 @@ export function resolveAlertPolicies(db: DatabaseWith): AlertPolicy[] {
     return db.project?.alertPolicies ?? [];
 }
 
+export function inheritedChannelNames(
+    ownPolicies: { enabled: boolean }[],
+    projectPolicies: { channelId: string; enabled: boolean }[],
+    channels: { id: string; name: string }[],
+): string[] {
+    if (ownPolicies.length > 0) return [];
+    const inheritedIds = new Set(projectPolicies.filter((policy) => policy.enabled).map((policy) => policy.channelId));
+    return channels.filter((channel) => inheritedIds.has(channel.id)).map((channel) => channel.name);
+}
+
 export function resolveRetentionPolicy(db: DatabaseWith): RetentionPolicy | null {
     return db.retentionPolicy ?? db.project?.retentionPolicy ?? null;
 }
 
-export function resolveBackupCron(db: DatabaseWith): string | null {
+export function resolveBackupCron(db: { backupPolicy: string | null; project?: { backupPolicy: string | null } | null }): string | null {
     return db.backupPolicy ?? db.project?.backupPolicy ?? null;
 }
 

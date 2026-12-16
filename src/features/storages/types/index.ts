@@ -21,6 +21,7 @@ export type StorageAction =
 export type StorageFileKind =
     | 'backups'
     | 'images'
+    | 'audit'
 
 export type StorageMetaData = {
     storageId: string,

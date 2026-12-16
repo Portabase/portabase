@@ -17,6 +17,8 @@ const statement = {
 
 const ac = createAccessControl(statement);
 
+const withoutImpersonation = adminAc.statements.user.filter((permission) => permission !== "impersonate");
+
 const superadmin = ac.newRole({
   project: ["create", "list", "update", "delete"],
   database: ["create", "list", "update", "delete"],
@@ -25,6 +27,7 @@ const superadmin = ac.newRole({
   ...orgMemberAc.statements,
   ...orgAdminAc.statements,
   ...orgOwnerAc.statements,
+  user: withoutImpersonation,
 });
 
 const admin = ac.newRole({
@@ -34,6 +37,7 @@ const admin = ac.newRole({
   ...adminAc.statements,
   ...orgMemberAc.statements,
   ...orgAdminAc.statements,
+  user: withoutImpersonation,
 });
 
 const user = ac.newRole({

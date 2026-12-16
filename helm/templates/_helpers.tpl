@@ -59,3 +59,23 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- printf "%s_%s" $prefix (.name | upper) -}}
 {{- end -}}
 {{- end -}}
+
+{{/* Ingress annotations: ingress-nginx upload settings when enabled, overridden by user annotations. */}}
+{{- define "portabase.ingressAnnotations" -}}
+{{- $uploadAnnotations := eq .Values.ingress.className "nginx" -}}
+{{- if kindIs "bool" .Values.ingress.uploadAnnotations -}}
+{{- $uploadAnnotations = .Values.ingress.uploadAnnotations -}}
+{{- end -}}
+{{- $annotations := dict -}}
+{{- if $uploadAnnotations -}}
+{{- $_ := set $annotations "nginx.ingress.kubernetes.io/proxy-body-size" "20g" -}}
+{{- $_ := set $annotations "nginx.ingress.kubernetes.io/proxy-request-buffering" "off" -}}
+{{- $_ := set $annotations "nginx.ingress.kubernetes.io/proxy-buffering" "off" -}}
+{{- $_ := set $annotations "nginx.ingress.kubernetes.io/proxy-read-timeout" "3600" -}}
+{{- $_ := set $annotations "nginx.ingress.kubernetes.io/proxy-send-timeout" "3600" -}}
+{{- end -}}
+{{- $annotations = mergeOverwrite $annotations (deepCopy (.Values.ingress.annotations | default dict)) -}}
+{{- if $annotations -}}
+{{- toYaml $annotations -}}
+{{- end -}}
+{{- end -}}

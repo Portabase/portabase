@@ -10,7 +10,8 @@ import {withUpdatedAt} from "@/db/utils";
 import {RoleSchemaMember} from "@/features/organizations/schemas/member.schema";
 
 
-export const updateMemberRoleAdminAction = systemAdminAction.inputSchema(
+export const updateMemberRoleAdminAction = systemAdminAction
+    .metadata({audit: {code: 3012, input: (input) => ({role: input?.role}), target: {type: "member", id: (input) => input?.memberId, organizationId: (input) => input?.organizationId}}}).inputSchema(
     z.object({
         memberId: z.string(),
         organizationId: z.string(),

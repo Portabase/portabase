@@ -10,7 +10,7 @@ const TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
  * en-GB natively orders day before month, which matches the desired DD/MM/YYYY layout
  * regardless of the runtime environment (SSR vs client).
  */
-export function formatLocalizedDate(date: string | number | Date) {
+export function formatLocalizedDate(date: string | number | Date, options: { seconds?: boolean } = {}) {
     const d = new Date(date);
     return new Intl.DateTimeFormat("en-GB", {
         day: "2-digit",
@@ -18,6 +18,7 @@ export function formatLocalizedDate(date: string | number | Date) {
         year: "numeric",
         hour: "2-digit",
         minute: "2-digit",
+        ...(options.seconds && {second: "2-digit"}),
         hour12: false,
         timeZone: TIMEZONE,
     }).format(d);
@@ -55,4 +56,18 @@ export function getTodayISODate() {
     const day = String(today.getDate()).padStart(2, '0');
 
     return `${year}-${month}-${day}`;
+}
+
+export function localDay(date: Date): string {
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+export function localDayStart(day: string, daysLater = 0): Date {
+    const [year, month, dayOfMonth] = day.split("-").map(Number);
+    return new Date(year, month - 1, dayOfMonth + daysLater);
+}
+
+export function formatLocalDay(day: string): string {
+    const [year, month, dayOfMonth] = day.split("-");
+    return `${dayOfMonth}/${month}/${year}`;
 }

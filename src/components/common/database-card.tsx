@@ -6,11 +6,12 @@ import {ConnectionIndicator} from "@/components/common/connection-indicator";
 import {StatusBadge} from "@/components/common/status-badge";
 import {formatDateLastContact, formatLocalizedDate} from "@/utils/date-formatting";
 import {Backup, Database} from "@/db/schema/07_database";
-import {ChevronRight, Activity, Fingerprint, Copy, Check, DatabaseBackup} from "lucide-react";
+import {ChevronRight, Activity, Fingerprint, Copy, Check, DatabaseBackup, History} from "lucide-react";
 import {cn} from "@/lib/utils";
 
 export type DatabaseCardData = Database & {
     lastBackup?: Pick<Backup, "status" | "createdAt"> | null;
+    restorableUntil?: string | null;
 };
 
 export type DatabaseCardProps = {
@@ -126,6 +127,18 @@ export const DatabaseCard = (props: DatabaseCardProps) => {
                             ) : (
                                 <span className="text-[10px] font-bold uppercase tracking-tight">No backup yet</span>
                             )}
+                        </div>
+                    )}
+                    {database.restorableUntil && (
+                        <div
+                            title="Point-in-time recovery"
+                            className="text-muted-foreground group-hover:text-foreground flex items-center gap-2 transition-colors">
+                            <div className="bg-muted/50 rounded-lg p-1">
+                                <History className="h-3.5 w-3.5"/>
+                            </div>
+                            <span className="text-[10px] font-bold tracking-tight uppercase">
+                                Restorable until <time dateTime={database.restorableUntil} suppressHydrationWarning>{formatLocalizedDate(database.restorableUntil)}</time>
+                            </span>
                         </div>
                     )}
                 </div>

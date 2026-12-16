@@ -66,7 +66,7 @@ export const EmailForm = (props: EmailFormProps) => {
 
     const mutationSendEmailTest = useMutation({
         mutationFn: async () => {
-            if (!props.defaultValues?.smtpUser || !props.defaultValues?.smtpFrom) {
+            if (!props.defaultValues?.smtpHost || !props.defaultValues?.smtpPort || !props.defaultValues?.smtpFrom) {
                 toast.error("SMTP is not configured");
                 return;
             }
@@ -148,7 +148,7 @@ export const EmailForm = (props: EmailFormProps) => {
                                     <FormControl>
                                         <PasswordInput placeholder="Password" {...field} />
                                     </FormControl>
-                                    <FormDescription>{"Your email server password"}</FormDescription>
+                                    <FormDescription>{"Leave empty if the server does not require authentication"}</FormDescription>
 
                                     <FormMessage/>
                                 </FormItem>
@@ -160,11 +160,11 @@ export const EmailForm = (props: EmailFormProps) => {
                             defaultValue=""
                             render={({field}) => (
                                 <FormItem>
-                                    <FormLabel>User Email *</FormLabel>
+                                    <FormLabel>User Email</FormLabel>
                                     <FormControl>
                                         <Input placeholder={"example@portabase.com"} {...field} />
                                     </FormControl>
-                                    <FormDescription>{"The email server user"}</FormDescription>
+                                    <FormDescription>{"The email server user. Leave empty if the server does not require authentication; the test email then goes to the From address"}</FormDescription>
                                     <FormMessage/>
                                 </FormItem>
                             )}

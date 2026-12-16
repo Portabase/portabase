@@ -7,21 +7,23 @@ import {ServerActionResult} from "@/types/action-type";
 import * as drizzleDb from "@/db";
 import {Backup} from "@/db/schema/07_database";
 import {withUpdatedAt} from "@/db/utils";
-import {ActionError, userAction} from "@/lib/safe-actions/actions";
+import {userAction, ForbiddenError} from "@/lib/safe-actions/actions";
 import {assertCanOperateDatabase} from "@/features/database/utils/database-acl";
 
-export const backupButtonAction = userAction.inputSchema(z.string()).action(async ({parsedInput}): Promise<ServerActionResult<Backup>> =>
+export const backupButtonAction = userAction
+    .metadata({audit: {code: 6001, target: {type: "database", id: (input) => input}}}).inputSchema(z.string()).action(async ({parsedInput}): Promise<ServerActionResult<Backup>> =>
     createWaitingBackup(parsedInput, false));
 
 // Physical sources only: the dashboard offers no parent to this backup, so the agent takes a full.
-export const fullBackupButtonAction = userAction.inputSchema(z.string()).action(async ({parsedInput}): Promise<ServerActionResult<Backup>> =>
+export const fullBackupButtonAction = userAction
+    .metadata({audit: {code: 6001, input: () => ({full: true}), target: {type: "database", id: (input) => input}}}).inputSchema(z.string()).action(async ({parsedInput}): Promise<ServerActionResult<Backup>> =>
     createWaitingBackup(parsedInput, true));
 
 async function createWaitingBackup(parsedInput: string, fullRequested: boolean): Promise<ServerActionResult<Backup>> {
   try {
         await assertCanOperateDatabase(parsedInput);
   } catch {
-        throw new ActionError("Not authorized");
+        throw new ForbiddenError("Not authorized");
   }
 
   console.log("Creating backup for databaseId:", parsedInput);

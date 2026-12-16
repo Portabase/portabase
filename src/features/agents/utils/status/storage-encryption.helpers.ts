@@ -6,12 +6,12 @@ const log = logger.child({module: "api/agent/status/storage-encryption"});
 export function applyStorageEncryption(
     entry: Record<string, any>,
     version: string | undefined,
-    masterKey: Buffer | null,
+    agentKey: Buffer | null,
     agentId: string,
 ): void {
     if (!Array.isArray(entry.storages) || entry.storages.length === 0) return;
-    if (!masterKey) {
-        log.error({name: "applyStorageEncryption", agentId}, "Master key unavailable; storages withheld");
+    if (!agentKey) {
+        log.error({name: "applyStorageEncryption", agentId}, "Agent key unavailable; storages withheld");
         entry.storages = [];
         return;
     }
@@ -28,7 +28,7 @@ export function applyStorageEncryption(
     }
 
     try {
-        const ciphertext = encryptStorages(entry.storages, masterKey);
+        const ciphertext = encryptStorages(entry.storages, agentKey);
         entry.storages_ciphertext = ciphertext;
         entry.storages_encrypted = true;
         entry.storages = [];

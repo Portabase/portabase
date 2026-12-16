@@ -45,3 +45,7 @@ export const alertPolicyRelations = relations(alertPolicy, ({one}) => ({
 
 export const alertPolicySchema = createSelectSchema(alertPolicy);
 export type AlertPolicy = z.infer<typeof alertPolicySchema>;
+
+export const notificationChannelsToAlertPoliciesRelations = relations(notificationChannel, ({many}) => ({
+    alertPolicies: many(alertPolicy),
+}));

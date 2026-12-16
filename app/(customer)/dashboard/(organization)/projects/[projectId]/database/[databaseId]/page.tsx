@@ -8,10 +8,12 @@ import { getOrganizationProjectDatabases } from "@/db/services/project";
 import { getActiveMember, getOrganization } from "@/lib/auth/auth";
 import { BackupModalProvider } from "@/features/database/components/backup-modal-context";
 import { DatabaseContent } from "@/features/database/components/database-content";
-import { getHealthLast12hLogs } from "@/db/services/healthcheck";
 import { LogsModalProvider } from "@/features/logs/components/logs-modal-context";
 import { maskConfigForDashboard } from "@/features/database/utils/credential-fields";
+import { loadPitrStatus } from "@/features/database/services/log-archive.service";
+import { supportsPointInTime } from "@/features/database/utils/backup-method";
 import { resolveEncryptionSource } from "@/features/database/utils/policy-resolution";
+import { backupSuccessRate } from "@/features/database/utils/backup-stats";
 
 export default async function RoutePage(
   props: PageParams<{
@@ -40,7 +42,7 @@ export default async function RoutePage(
       eq(drizzleDb.schemas.database.projectId, projectId),
     ),
     with: {
-      project: { with: { organization: { columns: { encryption: true } } } },
+      project: { with: { organization: { columns: { encryption: true } }, storagePolicies: true, alertPolicies: true } },
       retentionPolicy: true,
       alertPolicies: true,
       storagePolicies: true,
@@ -93,12 +95,18 @@ export default async function RoutePage(
     )
     .then((rows) => rows.length > 0);
 
-  const databaseHealthLogs = dbItem
-    ? await getHealthLast12hLogs({ id: dbItem.id })
-    : [];
+  const runningBackups = await db
+    .select({ count: drizzleDb.schemas.backup.id })
+    .from(drizzleDb.schemas.backup)
+    .where(
+      and(
+        eq(drizzleDb.schemas.backup.databaseId, dbItem.id),
+        inArray(drizzleDb.schemas.backup.status, ["waiting", "ongoing"]),
+      ),
+    )
+    .then((rows) => rows.length);
 
-  const successRate =
-    totalBackups > 0 ? (successfulBackups / totalBackups) * 100 : null;
+  const successRate = backupSuccessRate(totalBackups, successfulBackups, runningBackups);
 
   const systemSettings = await db.query.setting.findFirst({
     where: eq(drizzleDb.schemas.setting.name, "system"),
@@ -110,6 +118,8 @@ export default async function RoutePage(
     project: dbItem.project?.encryption,
   });
 
+  const pitr = supportsPointInTime(dbItem) ? await loadPitrStatus(dbItem.id) : null;
+
   return (
     <Page>
       <LogsModalProvider>
@@ -117,7 +127,6 @@ export default async function RoutePage(
           <DatabaseContent
             activeMember={activeMember}
             database={dbItem}
-            databaseHealthLogs={databaseHealthLogs}
             isAlreadyRestore={isAlreadyRestore}
             totalBackups={totalBackups}
             availableBackups={availableBackups}
@@ -126,6 +135,7 @@ export default async function RoutePage(
             activeOrganizationChannels={[]}
             activeOrganizationStorageChannels={[]}
             encryptionEnforcedBy={encryptionEnforcedBy}
+            pitr={pitr}
           />
         </BackupModalProvider>
       </LogsModalProvider>

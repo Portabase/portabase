@@ -36,7 +36,7 @@ export const GET = withApiKey(async (_req: Request, ctx: ApiKeyContext) => {
     log.error({ error }, "Error in GET /api/v1/agents");
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
-});
+}, false);
 
 const CreateAgentSchema = z.object({
   name: z.string().min(1, "name is required"),
@@ -108,5 +108,5 @@ export const POST = withApiKey(
             { status: 500 }
         );
       }
-    }
+    }, {code: 7001, target: {type: "agent", idFromResponse: (body) => body?.data?.id}}
 );

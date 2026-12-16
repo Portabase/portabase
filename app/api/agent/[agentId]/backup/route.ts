@@ -1,5 +1,6 @@
 import {NextResponse} from "next/server";
-import {and, eq, isNull} from "drizzle-orm";
+import {z} from "zod";
+import {and, avg, eq, isNull} from "drizzle-orm";
 import * as drizzleDb from "@/db";
 import {db as dbClient, db} from "@/db";
 import {getDatabaseOrThrow, withAgentCheck} from "./helpers";
@@ -12,6 +13,8 @@ import {logger} from "@/lib/logger";
 import {JobLogEntry} from "@/features/logs/types";
 import {fullBackupReason, parentOffer} from "@/features/database/services/physical-chain.service";
 import {deleteBackupStorageObject} from "@/lib/tasks/database/utils/backup-delete.service";
+import {logBaseSchema} from "@/features/database/services/log-archive.service";
+import {isReplica} from "@/features/database/utils/backup-method";
 
 const log = logger.child({module: "api/agent/backup/route"});
 
@@ -29,6 +32,7 @@ export type BodyPatch = {
     durationMs: number
     parentBackupId?: string | null
     manifest?: string
+    logBase?: { lineage: string, startPosition: string, endPosition: string, consistentAt: string }
 }
 
 export const POST = withAgentCheck(async (request: Request, {params, agent}: {
@@ -90,6 +94,10 @@ export const POST = withAgentCheck(async (request: Request, {params, agent}: {
 
         let parent: Awaited<ReturnType<typeof parentOffer>> | undefined;
         if (database.backupEngine === "physical") {
+            const [stream] = await db
+                .select({epoch: drizzleDb.schemas.logStream.epoch})
+                .from(drizzleDb.schemas.logStream)
+                .where(eq(drizzleDb.schemas.logStream.databaseId, database.id));
             const fullReason = await fullBackupReason(database, backup);
             parent = fullReason ? null : await parentOffer(database);
             if (fullReason) {
@@ -108,7 +116,7 @@ export const POST = withAgentCheck(async (request: Request, {params, agent}: {
             }
             [backup] = await db
                 .update(drizzleDb.schemas.backup)
-                .set(withUpdatedAt({parentBackupId: parent?.backupId ?? null}))
+                .set(withUpdatedAt({parentBackupId: parent?.backupId ?? null, logEpoch: stream?.epoch ?? null}))
                 .where(eq(drizzleDb.schemas.backup.id, backup.id))
                 .returning();
         }
@@ -141,7 +149,6 @@ export const PATCH = withAgentCheck(async (request: Request, {params, agent}: {
 
         const status = body.status
         const backupId = body.backupId
-        const backupSize = body.size
 
         const database = await getDatabaseOrThrow(body.generatedId, agent.id);
 
@@ -163,6 +170,7 @@ export const PATCH = withAgentCheck(async (request: Request, {params, agent}: {
         let rejection: string | null = null;
         let physicalFields: {parentBackupId: string | null} | null = null;
         let acceptedManifest: string | null = null;
+        let acceptedLogBase: z.infer<typeof logBaseSchema> | null = null;
 
         if (database.backupEngine === "physical") {
             if (status === "success") {
@@ -184,29 +192,61 @@ export const PATCH = withAgentCheck(async (request: Request, {params, agent}: {
                 if (rejection === null) {
                     physicalFields = {parentBackupId: reportedParentId};
                     acceptedManifest = body.manifest ?? null;
+                    const parsedLogBase = logBaseSchema.safeParse(body.logBase);
+                    if (parsedLogBase.success) acceptedLogBase = parsedLogBase.data;
+                    else if (body.logBase != null) log.warn({backupId: backup.id}, "Ignoring an invalid logBase on a physical backup");
                 }
             }
             if (rejection !== null) finalStatus = "failed";
             physicalFields ??= {parentBackupId: null};
         }
 
-        const [backupUpdated] = await dbClient
-            .update(drizzleDb.schemas.backup)
-            .set(withUpdatedAt({
-                status: finalStatus,
-                fileSize: backupSize,
-                durationMs: body.durationMs,
-                ...physicalFields,
-            }))
-            .where(eq(drizzleDb.schemas.backup.id, backup.id))
-            .returning();
-
-        if (acceptedManifest !== null) {
-            await dbClient
-                .insert(drizzleDb.schemas.backupManifest)
-                .values({backupId: backup.id, manifest: acceptedManifest})
-                .onConflictDoUpdate({target: drizzleDb.schemas.backupManifest.backupId, set: {manifest: acceptedManifest}});
+        let backupSize: number | null = body.size;
+        if (database.backupEngine === "restic" || isReplica(database.backupEngine)) {
+            const {backupStorage} = drizzleDb.schemas;
+            const [writtenSize] = await db
+                .select({average: avg(backupStorage.size)})
+                .from(backupStorage)
+                .where(and(eq(backupStorage.backupId, backup.id), eq(backupStorage.status, "success")));
+            backupSize = writtenSize?.average == null ? null : Math.round(Number(writtenSize.average));
         }
+
+        const backupUpdated = await db.transaction(async (tx) => {
+            const [updated] = await tx
+                .update(drizzleDb.schemas.backup)
+                .set(withUpdatedAt({
+                    status: finalStatus,
+                    fileSize: backupSize,
+                    durationMs: body.durationMs,
+                    ...physicalFields,
+                }))
+                .where(eq(drizzleDb.schemas.backup.id, backup.id))
+                .returning();
+
+            if (acceptedManifest !== null) {
+                await tx
+                    .insert(drizzleDb.schemas.backupManifest)
+                    .values({backupId: backup.id, manifest: acceptedManifest})
+                    .onConflictDoUpdate({target: drizzleDb.schemas.backupManifest.backupId, set: {manifest: acceptedManifest}});
+                if (acceptedLogBase !== null) {
+                    const [stream] = await tx
+                        .select({epoch: drizzleDb.schemas.logStream.epoch})
+                        .from(drizzleDb.schemas.logStream)
+                        .where(eq(drizzleDb.schemas.logStream.databaseId, database.id));
+                    await tx
+                        .update(drizzleDb.schemas.backupManifest)
+                        .set({
+                            lineage: acceptedLogBase.lineage,
+                            logEpoch: stream && stream.epoch === backup.logEpoch ? stream.epoch : null,
+                            startPosition: acceptedLogBase.startPosition,
+                            endPosition: acceptedLogBase.endPosition,
+                            consistentAt: new Date(acceptedLogBase.consistentAt),
+                        })
+                        .where(eq(drizzleDb.schemas.backupManifest.backupId, backup.id));
+                }
+            }
+            return updated;
+        });
 
         if (rejection !== null || backup.deletedAt !== null) {
             const liveStorages = await db.query.backupStorage.findMany({

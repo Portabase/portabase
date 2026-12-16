@@ -69,3 +69,6 @@ sftpgo-cert:
 
 dev-ftps: sftpgo-cert
 	@RCLONE_CA_CERT=$$(pwd)/$(SFTPGO_CA) pnpm dev
+
+kill:
+	lsof -tiTCP:8887 -sTCP:LISTEN | xargs kill

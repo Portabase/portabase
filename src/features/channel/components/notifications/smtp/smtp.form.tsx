@@ -1,8 +1,9 @@
-import {FormControl, FormField, FormItem, FormLabel, FormMessage} from "@/components/ui/form";
+import {FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage} from "@/components/ui/form";
 import {Input} from "@/components/ui/input";
 import {UseFormReturn} from "react-hook-form";
 import {Separator} from "@/components/ui/separator";
 import {PasswordInput} from "@/components/ui/password-input";
+import {Switch} from "@/components/ui/switch";
 
 
 type NotifierSmtpFormProps = {
@@ -45,7 +46,7 @@ export const NotifierSmtpForm = ({form}: NotifierSmtpFormProps) => {
                 name="config.user"
                 render={({field}) => (
                     <FormItem>
-                        <FormLabel>Username *</FormLabel>
+                        <FormLabel>Username</FormLabel>
                         <FormControl>
                             <Input placeholder="e.g. noreply@example.com" {...field} value={field.value ?? ""}/>
                         </FormControl>
@@ -58,13 +59,31 @@ export const NotifierSmtpForm = ({form}: NotifierSmtpFormProps) => {
                 name="config.password"
                 render={({field}) => (
                     <FormItem>
-                        <FormLabel>Password *</FormLabel>
+                        <FormLabel>Password</FormLabel>
                         <FormControl>
                             <PasswordInput
                                 {...field}
                                 value={field.value ?? ""}
                             />
                         </FormControl>
+                        <FormDescription>Leave username and password empty if the server does not require authentication.</FormDescription>
+                        <FormMessage/>
+                    </FormItem>
+                )}
+            />
+
+            <FormField
+                control={form.control}
+                name="config.allowSelfSigned"
+                render={({field}) => (
+                    <FormItem>
+                        <div className="flex items-center gap-2">
+                            <FormLabel>Allow self-signed certificate</FormLabel>
+                            <FormControl>
+                                <Switch checked={field.value ?? false} onCheckedChange={field.onChange}/>
+                            </FormControl>
+                        </div>
+                        <FormDescription>Only for an internal relay you trust: the server certificate is not verified.</FormDescription>
                         <FormMessage/>
                     </FormItem>
                 )}

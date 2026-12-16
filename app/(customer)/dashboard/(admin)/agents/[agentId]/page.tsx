@@ -16,6 +16,9 @@ import {getServerUrl} from "@/utils/get-server-url";
 import {AgentContentPage} from "@/features/agents/components/agent-content";
 import {AgentDialog} from "@/features/agents/components/agent-dialog";
 import {maskDatabasesSecretsForClient} from "@/features/database/utils/credential-fields";
+import {canViewEdgeKey} from "@/features/agents/utils/edge-key-access";
+import {computeSystemPermissions} from "@/lib/acl/system-acl";
+import {currentUser} from "@/lib/auth/current-user";
 
 
 export default async function RoutePage(
@@ -53,7 +56,10 @@ export default async function RoutePage(
 
     const organizationIds = agent.organizations.map(org => org.organizationId)
 
-    const edgeKey = await generateEdgeKey(agent.overrideUrl ?? getServerUrl(), agent.id);
+    const permissions = computeSystemPermissions(await currentUser());
+    const edgeKey = canViewEdgeKey(permissions, agent, false)
+        ? await generateEdgeKey(agent.overrideUrl ?? getServerUrl(), agent)
+        : null;
 
     return (
         <Page>
@@ -85,7 +91,7 @@ export default async function RoutePage(
                 </PageDescription>
             )}
             <PageContent className="flex flex-col w-full h-full justify-between gap-6">
-                <AgentContentPage agent={agent} edgeKey={edgeKey} canDeleteDatabases={true}/>
+                <AgentContentPage agent={agent} edgeKey={edgeKey} canDeleteDatabases={true} canRegenerateKey={permissions.isSuperAdmin || permissions.isAdmin}/>
             </PageContent>
         </Page>
     );

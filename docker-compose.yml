@@ -24,6 +24,7 @@ services:
     command: >
       -upload-dir /data/uploads/tmp
       -hooks-http http://localhost:8887/api/tus/hooks
+      -hooks-enabled-events pre-finish
       -base-path /tus/files/
     extra_hosts:
       - "localhost:host-gateway"

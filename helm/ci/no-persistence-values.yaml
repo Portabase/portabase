@@ -1,0 +1,10 @@
+project:
+  secret: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+persistence:
+  enabled: false
+extraVolumes:
+  - name: scratch
+    emptyDir: {}
+extraVolumeMounts:
+  - name: scratch
+    mountPath: /scratch

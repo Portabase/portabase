@@ -5,7 +5,7 @@ import * as drizzleDb from "@/db";
 import {logger} from "@/lib/logger";
 import {Agent} from "@/db/schema/08_agent";
 import {isUUID} from "@/utils/text";
-import {getMasterServerKeyContent} from "@/features/agents/utils/keys.server";
+import {getAgentKey} from "@/features/agents/utils/keys.server";
 import {
     displayVersion,
     isAgentVersionAtLeast,
@@ -51,17 +51,17 @@ async function authenticateAgentRequest(request: Request, agentId: string, agent
     const signature = request.headers.get("x-agent-signature");
 
     if (signature) {
-        let masterKey: Buffer;
+        let agentKey: Buffer;
         try {
-            masterKey = await getMasterServerKeyContent();
+            agentKey = await getAgentKey(agent);
         } catch (err) {
-            log.error({error: err, agentId}, "Master key unavailable; cannot verify agent signature");
+            log.error({error: err, agentId}, "Agent key unavailable; cannot verify agent signature");
             return NextResponse.json({error: "Invalid agent signature"}, {status: 401});
         }
 
         const body = new Uint8Array(await request.clone().arrayBuffer());
         const result = verifyAgentSignature(
-            masterKey,
+            agentKey,
             agentId,
             request.method,
             new URL(request.url).pathname,
@@ -78,7 +78,7 @@ async function authenticateAgentRequest(request: Request, agentId: string, agent
         );
     }
 
-    if (isAgentVersionAtLeast(agent.version ?? undefined, MIN_AGENT_VERSION_SIGNED_REQUESTS)) {
+    if (agent.keyGeneration >= 1 || isAgentVersionAtLeast(agent.version ?? undefined, MIN_AGENT_VERSION_SIGNED_REQUESTS)) {
         log.warn({agentId}, "Unsigned request for an agent that signs its requests");
         return NextResponse.json({error: "Agent signature required"}, {status: 401});
     }

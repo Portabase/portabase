@@ -10,6 +10,7 @@ import {
     DialogTrigger
 } from "@/components/ui/dialog";
 import {Button} from "@/components/ui/button";
+import {Tooltip, TooltipContent, TooltipTrigger} from "@/components/ui/tooltip";
 import {DatabaseWith} from "@/db/schema/07_database";
 import {Separator} from "@/components/ui/separator";
 import {Import} from "lucide-react";
@@ -25,11 +26,16 @@ export const ImportModal = ({database}: ImportModalProps) => {
 
     return (
         <Dialog open={open} onOpenChange={(nextOpen) => { setOpen(nextOpen); if (!nextOpen) setHasFile(false); }}>
-            <DialogTrigger asChild>
-                <Button variant="outline" onClick={() => setOpen(true)}>
-                    <Import/>
-                </Button>
-            </DialogTrigger>
+            <Tooltip>
+                <TooltipTrigger asChild>
+                    <DialogTrigger asChild>
+                        <Button variant="outline" aria-label="Import backup" onClick={() => setOpen(true)}>
+                            <Import/>
+                        </Button>
+                    </DialogTrigger>
+                </TooltipTrigger>
+                <TooltipContent>Import backup</TooltipContent>
+            </Tooltip>
             <DialogContent preventOutsideClose={hasFile}>
                 <DialogHeader>
                     <DialogTitle>Import Backup</DialogTitle>

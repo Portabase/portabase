@@ -14,7 +14,7 @@ export interface EventPayload {
     message: string;
     level: 'critical' | 'warning' | 'info';
     timestamp?: Date;
-    event?: EventKind
+    event?: EventKind | "audit_alert"
     data?: Record<string, any>;
 }
 

@@ -1,10 +1,11 @@
 import "server-only";
 import {eq} from "drizzle-orm";
 import {dispatchViaProvider} from "@/features/channel/components/notifications";
-import type {EventPayload, DispatchResult, EventKind} from "@/features/notifications/types";
+import type {EventPayload, DispatchResult} from "@/features/notifications/types";
 import * as drizzleDb from "@/db";
 import {db} from "@/db";
-import {notificationLog} from "@/db/schema/11_notification-log";
+import {recordAudit} from "@/features/audit/record";
+import {SYSTEM_ACTOR} from "@/features/audit/system";
 import {NotificationChannel} from "@/db/schema/09_notification-channel";
 import {NotificationChannelFormType} from "@/features/channel/schemas/channel-form.schema";
 import {Json} from "drizzle-zod";
@@ -23,7 +24,9 @@ export async function dispatchNotification(
             const policyDb = await db.query.alertPolicy.findFirst({
                 where: eq(drizzleDb.schemas.alertPolicy.id, policyId),
                 with: {
-                    notificationChannel: true
+                    notificationChannel: true,
+                    project: {columns: {organizationId: true}},
+                    database: {columns: {}, with: {project: {columns: {organizationId: true}}}},
                 },
             });
 
@@ -49,6 +52,7 @@ export async function dispatchNotification(
                 ...policyDb.notificationChannel,
                 config: policyDb.notificationChannel.config as Json,
             };
+            organizationId ??= policyDb.project?.organizationId ?? policyDb.database?.project?.organizationId ?? undefined;
         }
 
         if (channelId) {
@@ -102,26 +106,28 @@ export async function dispatchNotification(
         );
 
         if (!channelData) {
-            await db
-                .insert(notificationLog)
-                .values({
-                    channelId: channel.id,
-                    policyId: policyId || null,
-                    organizationId: organizationId || null,
-
-                    provider: channel.provider,
-                    providerName: channel.name,
-                    event: payload.event as EventKind,
-
-                    title: payload.title,
-                    message: payload.message,
-                    level: payload.level,
-                    payload: payload.data || null,
-                    success: result.success,
-                    error: result.success ? null : result.error,
-                    providerResponse: result.response || null,
-                })
-                .returning({id: notificationLog.id});
+            await recordAudit({
+                code: result.success ? 8501 : 8502,
+                severity: payload.level,
+                outcome: result.success ? "success" : "failure",
+                actor: SYSTEM_ACTOR,
+                context: {source: "system"},
+                organizationId: organizationId ?? null,
+                target: {type: "notification_channel", id: channel.id, label: channel.name},
+                data: {
+                    notification: {
+                        event: payload.event ?? null,
+                        provider: channel.provider,
+                        providerName: channel.name,
+                        title: payload.title,
+                        message: payload.message,
+                        payload: payload.data ?? null,
+                        providerResponse: result.response ?? null,
+                        policyId: policyId ?? null,
+                    },
+                    ...(result.success ? {} : {error: result.error ?? null}),
+                },
+            });
         }
 
         return {...result, channelId: channel.id ?? ""};

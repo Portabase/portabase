@@ -40,12 +40,15 @@ import { passkey } from "@better-auth/passkey";
 import { verifyPasskeyContext } from "@/lib/auth/passkey-context";
 import { getOidcProviders } from "./oidc";
 import { APIError, createAuthMiddleware } from "better-auth/api";
+import { auditPlugin } from "@/features/audit/auth-audit";
 import { getOAuthProviders } from "./oauth";
 import { logger } from "@/lib/logger";
 import { apiKey } from "@better-auth/api-key";
 import { isSystemRole } from "@/lib/acl/role";
 import { hasUsers } from "@/db/services/user";
 import { randomUUID } from "crypto";
+import { DEFAULT_ORGANIZATION_SLUG, DEFAULT_ORGANIZATION_SLUG_LOCKED } from "@/features/organizations/constants";
+import { trustedProxies } from "@/features/audit/types";
 
 const log = logger.child({ module: "lib/auth" });
 
@@ -164,14 +167,21 @@ export const auth = betterAuth({
       allowDifferentEmails: true,
     },
   },
+  rateLimit: {
+    customRules: {
+      "/link-social": { window: 60, max: 10 },
+      "/unlink-account": { window: 60, max: 10 },
+    },
+  },
   hooks: {
     after: createAuthMiddleware(async (ctx) => {
       const created = ctx.context.returned as { id?: string; configId?: string } | undefined;
-      if (ctx.path !== "/api-key/create" || created?.configId !== "standard" || !created.id) return;
-      await db
-        .update(drizzleDb.schemas.apikey)
-        .set({ remaining: env.API_RATE_LIMIT, refillAmount: env.API_RATE_LIMIT, refillInterval: 1000 * 60 * 60 })
-        .where(and(eq(drizzleDb.schemas.apikey.id, created.id), isNull(drizzleDb.schemas.apikey.refillInterval)));
+      if (ctx.path === "/api-key/create" && created?.configId === "standard" && created.id) {
+        await db
+          .update(drizzleDb.schemas.apikey)
+          .set({ remaining: env.API_RATE_LIMIT, refillAmount: env.API_RATE_LIMIT, refillInterval: 1000 * 60 * 60 })
+          .where(and(eq(drizzleDb.schemas.apikey.id, created.id), isNull(drizzleDb.schemas.apikey.refillInterval)));
+      }
     }),
   },
   plugins: [
@@ -367,6 +377,19 @@ export const auth = betterAuth({
         admin: orgAdmin,
         member: orgMember,
       },
+      disableOrganizationDeletion: true,
+      organizationHooks: {
+        beforeUpdateOrganization: async ({ organization: data, member }) => {
+          if (data.slug === undefined || data.slug === DEFAULT_ORGANIZATION_SLUG) return;
+          const current = await db.query.organization.findFirst({
+            where: eq(drizzleDb.schemas.organization.id, member.organizationId),
+            columns: { slug: true },
+          });
+          if (current?.slug === DEFAULT_ORGANIZATION_SLUG) {
+            throw new APIError("BAD_REQUEST", { message: DEFAULT_ORGANIZATION_SLUG_LOCKED });
+          }
+        },
+      },
     }),
     adminPlugin({
       adminRoles: ["admin", "superadmin"],
@@ -379,11 +402,15 @@ export const auth = betterAuth({
         superadmin,
       },
     }),
+    auditPlugin(),
     nextCookies(),
   ],
   advanced: {
     database: {
       generateId: false,
+    },
+    ipAddress: {
+      trustedProxies: trustedProxies(),
     },
     cookies: {
       state: {
@@ -442,9 +469,18 @@ export const auth = betterAuth({
     },
     user: {
       update: {
-        async before(user) {
+        async before(user, context) {
           if ("role" in user && !isSystemRole(user.role)) {
             throw new APIError("BAD_REQUEST", { message: "Invalid role" });
+          }
+          if (
+            context &&
+            user.role === "superadmin" &&
+            context.context.session?.user.role !== "superadmin"
+          ) {
+            throw new APIError("FORBIDDEN", {
+              message: "You are not allowed to perform this action",
+            });
           }
           if (env.AUTH_EMAIL_PASSWORD_ENABLED !== "true") {
             if (user.password || user.lastChangedPasswordAt) {
@@ -496,7 +532,7 @@ export const auth = betterAuth({
           const userCount = (
             await db.select({ count: count() }).from(drizzleDb.schemas.user)
           )[0].count;
-          const role = userCount === 0 ? "owner" : "admin";
+          if (userCount !== 1) return;
 
           const defaultOrgSlug = "default";
           const defaultOrg = await db.query.organization.findFirst({
@@ -507,7 +543,7 @@ export const auth = betterAuth({
             await db.insert(drizzleDb.schemas.member).values({
               userId: user.id,
               organizationId: defaultOrg.id,
-              role: role,
+              role: "owner",
             });
           } else {
             console.warn(
@@ -660,53 +696,16 @@ export const createUser = async (
   });
 };
 
-export const getSessions = async () => {
-  try {
-    return await auth.api.listSessions({
-      headers: await headers(),
-    });
-  } catch (e) {
-    log.debug("listSessions skipped (session not fresh)");
-    return [];
-  }
-};
-
 export const getSession = async () => {
   return await auth.api.getSession({
     headers: await headers(),
   });
 };
 
-export const revokeSession = async (e: string) => {
-  try {
-    const { status } = await auth.api.revokeSession({
-      body: {
-        token: e,
-      },
-      headers: await headers(),
-    });
-    return status;
-  } catch (e) {}
-};
-
 export const getAccounts = async () => {
   return await auth.api.listUserAccounts({
     headers: await headers(),
   });
-};
-
-export const unlinkAccount = async (provider: string, account: string) => {
-  try {
-    const { status } = await auth.api.unlinkAccount({
-      body: {
-        providerId: provider,
-        accountId: account,
-      },
-      headers: await headers(),
-    });
-
-    return status;
-  } catch (e) {}
 };
 
 export const getOrganization = async ({
@@ -836,34 +835,6 @@ export const createOrganization = async (name: string, slug: string) => {
   }
 };
 
-export const deleteOrganization = async (organizationId: string) => {
-  try {
-    return await auth.api.deleteOrganization({
-      body: {
-        organizationId,
-      },
-      headers: await headers(),
-    });
-  } catch (e: any) {
-    const errorMessage =
-      e?.response?.data?.message || e?.message || "Unknown auth error";
-    const status = e?.response?.status || 500;
-
-    console.error("Auth API deleteOrganization error:", {
-      message: errorMessage,
-      status,
-      raw: e,
-    });
-
-    throw {
-      name: "AuthDeleteOrganizationError",
-      message: errorMessage,
-      status,
-      cause: e,
-    };
-  }
-};
-
 export const checkSlugOrganization = async (slug: string) => {
   try {
     const { status } = await auth.api.checkOrganizationSlug({
@@ -885,6 +856,7 @@ export const getActiveMember = async () => {
 
     return member as MemberWithUser;
   } catch (e) {
+    if (e instanceof APIError && e.body?.code === "NO_ACTIVE_ORGANIZATION") return;
     log.error({ error: e }, "Auth error");
   }
 };

@@ -26,5 +26,5 @@ export const DELETE = withApiKey(
       log.error({ error }, "Error in DELETE org agent");
       return NextResponse.json({ error: "Internal server error" }, { status: 500 });
     }
-  }
+  }, {code: 7005, target: {type: "agent", param: "agentId"}}
 );

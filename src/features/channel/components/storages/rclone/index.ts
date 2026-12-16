@@ -62,6 +62,7 @@ function run(configFile: string, args: string[], stdin?: Readable): Promise<RunR
         if (stdin) {
             stdin.pipe(child.stdin!);
             child.stdin!.on("error", () => {});
+            stdin.once("error", () => child.kill());
         }
     });
 }

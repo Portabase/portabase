@@ -7,8 +7,8 @@ import {
     Layers,
     ChartArea,
     ShieldHalf,
-    Building, UserRoundCog, Mail, PackageOpen, Logs, Megaphone, Blocks, Warehouse, BookOpen, Hammer,
-    ChevronsLeftRightEllipsis, Heart
+    Building, UserRoundCog, Mail, PackageOpen, Megaphone, Blocks, Warehouse, BookOpen, Hammer,
+    ChevronsLeftRightEllipsis, Heart, ScrollText
 } from "lucide-react";
 import {SidebarGroupItem, SidebarMenuCustomBase} from "@/features/layout/components/menu-sidebar";
 import {authClient} from "@/lib/auth/auth-client";
@@ -19,6 +19,7 @@ export const SidebarMenuCustomMain = () => {
     const BASE_URL = `/dashboard`;
 
     const {data: session, isPending, error} = authClient.useSession();
+    const {data: activeMember} = authClient.useActiveMember();
 
     if (isPending) return null;
 
@@ -34,6 +35,9 @@ export const SidebarMenuCustomMain = () => {
         {title: "Projects", url: "/projects", icon: Layers, details: true, type: "item"},
         {title: "Statistics", url: "/statistics", icon: ChartArea, type: "item"},
         {title: "Settings", url: "/settings", icon: Settings, details: true, type: "item"},
+        ...(activeMember?.role === "owner" || activeMember?.role === "admin"
+            ? [{title: "Audit logs", url: "/audit", icon: ScrollText, type: "item" as const}]
+            : []),
         {
             title: "Tools",
             url: "/tools",
@@ -53,12 +57,15 @@ export const SidebarMenuCustomMain = () => {
             type: "list",
             group_content: groupContentApplication,
         },
-        {
+    ];
+
+    if (session.session.activeOrganizationId) {
+        items.push({
             label: "Organization",
             type: "list",
             group_content: groupContent,
-        },
-    ];
+        });
+    }
 
 
     if (session?.user.role === "admin" || session?.user.role === "superadmin") {
@@ -81,7 +88,6 @@ export const SidebarMenuCustomMain = () => {
                     type: "collapse",
                     submenu: [
                         {title: "Channels", url: "/notifications/channels", icon: Blocks, type: "item"},
-                        {title: "Activity Logs", url: "/notifications/logs", icon: Logs, type: "item"},
                     ],
                 },
                 {
@@ -110,6 +116,12 @@ export const SidebarMenuCustomMain = () => {
                             details: true
                         },
                     ],
+                },
+                {
+                    title: "Audit logs",
+                    url: "/admin/audit",
+                    icon: ScrollText,
+                    type: "item",
                 },
                 {
                     title: "Settings",

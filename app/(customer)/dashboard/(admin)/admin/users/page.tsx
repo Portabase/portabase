@@ -19,7 +19,6 @@ export default async function RoutePage(props: PageParams<{}>) {
         getSettings(),
         db.query.user.findMany({
             where: (fields) => isNull(fields.deletedAt),
-            with: { accounts: true },
             orderBy: (fields) => desc(fields.createdAt),
         }),
     ]);

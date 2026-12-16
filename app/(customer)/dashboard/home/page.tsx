@@ -21,15 +21,30 @@ import { getOrganizationCount } from "@/features/stats/queries/organization.quer
 import {
   getAgentLinkAccess,
   getDashboardScope,
+  isEmptyScope,
 } from "@/features/stats/queries/scope.queries";
 import { getNotificationHistory } from "@/db/services/notification-log";
 import { Page, PageActions, PageContent, PageHeader, PageTitle } from "@/features/layout/components/page";
 import { refreshDashboardViews } from "@/features/stats/queries/views.queries";
+import { NoOrganizationPlaceholder } from "@/features/organizations/components/no-organization-placeholder";
 
 export const metadata: Metadata = { title: "Home" };
 
 export default async function RoutePage() {
   const scope = await getDashboardScope();
+
+  if (isEmptyScope(scope)) {
+    return (
+      <Page>
+        <PageHeader>
+          <PageTitle>Dashboard</PageTitle>
+        </PageHeader>
+        <PageContent>
+          <NoOrganizationPlaceholder />
+        </PageContent>
+      </Page>
+    );
+  }
 
   const [
     { total: alerts24h },

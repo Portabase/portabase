@@ -3,9 +3,10 @@ import { ServerActionResult } from "@/types/action-type";
 import { auth } from "@/lib/auth/auth";
 import { zPassword, zString } from "@/lib/zod";
 import z from "zod";
-import {action} from "@/lib/safe-actions/actions";
+import {publicAction} from "@/lib/safe-actions/actions";
 
-export const resetPasswordAction = action
+export const resetPasswordAction = publicAction
+    .metadata({audit: {code: 1012}})
     .inputSchema(
         z.object({
             schema: z.object({

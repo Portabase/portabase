@@ -1,5 +1,5 @@
 "use server"
-import {ActionError, userAction} from "@/lib/safe-actions/actions";
+import {userAction, ForbiddenError} from "@/lib/safe-actions/actions";
 import {assertCanOperateDatabase} from "@/features/database/utils/database-acl";
 import {ServerActionResult} from "@/types/action-type";
 import {db} from "@/db";
@@ -13,12 +13,13 @@ import {inspectUpload, InvalidUploadError, packToTarGz} from "@/features/databas
 
 
 export const uploadBackupAction = userAction
+    .metadata({audit: {code: 6004, target: {type: "database", id: (input) => input instanceof FormData ? String(input.get("databaseId") ?? "") : undefined}}})
     .inputSchema(z.instanceof(FormData))
     .action(async ({parsedInput: formData}): Promise<ServerActionResult<Backup>> => {
         const databaseId = formData.get("databaseId") as string;
         // An imported archive becomes a restorable backup of that database.
         await assertCanOperateDatabase(databaseId).catch(() => {
-            throw new ActionError("Not authorized");
+            throw new ForbiddenError("Not authorized");
         });
         try {
             const file = formData.get("file") as File;
@@ -63,7 +64,13 @@ export const uploadBackupAction = userAction
 
             let inspection;
             try {
-                inspection = await inspectUpload(buffer, database.dbms, file.name);
+                const agent = database.agentId
+                    ? await db.query.agent.findFirst({
+                        where: eq(drizzleDb.schemas.agent.id, database.agentId),
+                        columns: {id: true, keyGeneration: true, version: true},
+                    })
+                    : undefined;
+                inspection = await inspectUpload(buffer, database.dbms, file.name, agent ?? null, database.agentDatabaseId);
             } catch (error) {
                 if (error instanceof InvalidUploadError) {
                     return {
@@ -78,7 +85,7 @@ export const uploadBackupAction = userAction
                 throw error;
             }
 
-            let fileBuffer: Buffer = buffer;
+            let fileBuffer: Buffer = inspection.rewritten ?? buffer;
             if (inspection.kind === "wrap" && inspection.innerName) {
                 fileBuffer = await packToTarGz(buffer, inspection.innerName);
             }
@@ -96,7 +103,7 @@ export const uploadBackupAction = userAction
                 })
                 .returning();
 
-            await storeBackupFiles(backup, database, fileBuffer, fileName)
+            await storeBackupFiles(backup, database, fileBuffer, fileName, inspection.encryptionKey ?? null)
 
             return {
                 success: true,

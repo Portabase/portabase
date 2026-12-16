@@ -59,7 +59,7 @@ export const GET = withApiKey(
             { status: 500 }
         );
       }
-    }
+    }, false
 );
 
 export const DELETE = withApiKey(
@@ -94,5 +94,5 @@ export const DELETE = withApiKey(
         log.error({ error }, "Error in DELETE /api/v1/databases/[id]/backup/[backupId]");
         return NextResponse.json({ error: "Internal server error" }, { status: 500 });
       }
-    }
+    }, {code: 6002, target: {type: "backup", param: "backupId"}}
 );

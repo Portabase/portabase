@@ -37,5 +37,5 @@ export const POST = withApiKey(
             log.error({error}, "Error in POST restoration rerun");
             return NextResponse.json({error: "Internal server error"}, {status: 500});
         }
-    }
+    }, {code: 6104, target: {type: "restoration", param: "restorationId"}}
 );

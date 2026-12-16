@@ -52,7 +52,7 @@ export const StepAgentKey = () => {
       )}
 
       {selected?.edgeKey && (
-        <AgentCardKey edgeKey={selected.edgeKey} agentName={selected.name} />
+        <AgentCardKey edgeKey={selected.edgeKey} agentName={selected.name} agentId={selected.id} agentVersion={null} />
       )}
 
       <Button type="button" onClick={() => next()}>

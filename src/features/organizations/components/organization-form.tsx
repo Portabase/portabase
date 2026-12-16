@@ -27,6 +27,7 @@ import {toast} from "sonner";
 import {User} from "@/db/schema/02_user";
 import {authClient} from "@/lib/auth/auth-client";
 import {useReportFormDirty} from "@/hooks/use-report-form-dirty";
+import {DEFAULT_ORGANIZATION_SLUG} from "@/features/organizations/constants";
 
 export type organizationFormProps = {
     defaultValues?: OrganizationWithMembers;
@@ -42,6 +43,7 @@ export const OrganizationForm = (props: organizationFormProps) => {
 
     const router = useRouter();
     const isCreate = !Boolean(props.defaultValues);
+    const isDefault = props.defaultValues?.slug === DEFAULT_ORGANIZATION_SLUG;
 
     const formatUsersList = (users: User[]) => {
 
@@ -131,12 +133,16 @@ export const OrganizationForm = (props: organizationFormProps) => {
                             <Input
                                 placeholder="project-1"
                                 {...field}
+                                disabled={isDefault}
                                 onChange={(e) => {
                                     const value = e.target.value.replaceAll(" ", "-").toLowerCase();
                                     field.onChange(value);
                                 }}
                             />
                         </FormControl>
+                        {isDefault && (
+                            <FormDescription>The default organization keeps the slug "{DEFAULT_ORGANIZATION_SLUG}".</FormDescription>
+                        )}
                         <FormMessage/>
                     </FormItem>
                 )}

@@ -1,5 +1,5 @@
 "use server";
-import { ActionError, userAction } from "@/lib/safe-actions/actions";
+import {userAction, ForbiddenError} from "@/lib/safe-actions/actions";
 import { z } from "zod";
 import { db } from "@/db";
 import { eq } from "drizzle-orm";
@@ -8,6 +8,7 @@ import { JobLog } from "@/db/schema/17_job-log";
 import { assertCanReadDatabase } from "@/features/database/utils/database-acl";
 
 export const fetchJobLogsAction = userAction
+    .metadata({audit: false})
     .inputSchema(
         z.object({
             backupId: z.string().optional(),
@@ -39,7 +40,7 @@ export const fetchJobLogsAction = userAction
         try {
             await assertCanReadDatabase(databaseId);
         } catch {
-            throw new ActionError("Not authorized");
+            throw new ForbiddenError("Not authorized");
         }
 
         return (await db.query.jobLog.findMany({

@@ -17,5 +17,5 @@ export const GET = withApiKey(
             log.error({error}, "Error in GET backup logs");
             return NextResponse.json({error: "Internal server error"}, {status: 500});
         }
-    }
+    }, false
 );

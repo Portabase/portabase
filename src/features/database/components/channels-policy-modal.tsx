@@ -13,6 +13,7 @@ import {
     DialogTrigger,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import {Tooltip, TooltipContent, TooltipTrigger} from "@/components/ui/tooltip";
 import { Separator } from "@/components/ui/separator";
 import { CountBadge } from "@/components/common/count-badge";
 import Link from "next/link";
@@ -43,14 +44,16 @@ type ChannelPoliciesModalProps = {
     icon: ReactNode;
     queryKey: unknown[];
     isBackupOnly?: boolean;
+    inheritedChannelNames?: string[];
 };
 
-export const ChannelPoliciesModal = ({ icon, kind, scope, alertPolicies, storagePolicies, channels, organizationId, queryKey, isBackupOnly }: ChannelPoliciesModalProps) => {
+export const ChannelPoliciesModal = ({ icon, kind, scope, alertPolicies, storagePolicies, channels, organizationId, queryKey, isBackupOnly, inheritedChannelNames = [] }: ChannelPoliciesModalProps) => {
     const [open, setOpen] = useState(false);
     const [isDirty, setIsDirty] = useState(false);
     const queryClient = useQueryClient();
     const router = useRouter();
     const channelText = getChannelTextBasedOnKind(kind);
+    const triggerLabel = inheritedChannelNames.length > 0 ? `${channelText} policies · inherited from the project` : `${channelText} policies`;
 
     const channelsFiltered = channels.filter((c) => c.enabled);
     const channelIds = channelsFiltered.map((c) => c.id);
@@ -134,12 +137,17 @@ export const ChannelPoliciesModal = ({ icon, kind, scope, alertPolicies, storage
 
     return (
         <Dialog open={open} onOpenChange={setOpen}>
-            <DialogTrigger asChild>
-                <Button variant="outline" onClick={() => setOpen(true)} className="relative">
-                    {icon}
-                    <CountBadge count={activePolicies?.length ?? 0} />
-                </Button>
-            </DialogTrigger>
+            <Tooltip>
+                <TooltipTrigger asChild>
+                    <DialogTrigger asChild>
+                        <Button variant="outline" aria-label={triggerLabel} onClick={() => setOpen(true)} className="relative">
+                            {icon}
+                            <CountBadge count={activePolicies?.length ?? 0} />
+                        </Button>
+                    </DialogTrigger>
+                </TooltipTrigger>
+                <TooltipContent>{triggerLabel}</TooltipContent>
+            </Tooltip>
             <DialogContent preventOutsideClose={isDirty}>
                 <DialogHeader>
                     <DialogTitle>{channelText} policies</DialogTitle>
@@ -147,6 +155,11 @@ export const ChannelPoliciesModal = ({ icon, kind, scope, alertPolicies, storage
                         Add and manage your database {channelText.toLowerCase()} policies
                     </DialogDescription>
                     <Separator className="mt-3 mb-3" />
+                    {inheritedChannelNames.length > 0 && (
+                        <p className="text-sm text-muted-foreground">
+                            Inherited from the project: {inheritedChannelNames.join(", ")}. Add a policy here to override it.
+                        </p>
+                    )}
                     <ChannelPoliciesForm
                         onDirtyChange={setIsDirty}
                         channels={channelsFiltered.map((c) => ({ id: c.id, name: c.name, provider: c.provider }))}

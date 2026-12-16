@@ -19,7 +19,9 @@ type S3Config = {
     ssl?: boolean;
 };
 
-async function getS3Client(config: S3Config) {
+const STREAM_PART_SIZE = 64 * 1024 * 1024;
+
+async function getS3Client(config: S3Config, partSize?: number) {
     return new Minio.Client({
         endPoint: config.endPointUrl,
         region: config.region ?? "us-east-1",
@@ -27,6 +29,7 @@ async function getS3Client(config: S3Config) {
         secretKey: config.secretKey,
         port: config.port ? Number(config.port) : 443,
         useSSL: config.ssl ?? true,
+        ...(partSize ? {partSize} : {}),
     });
 }
 
@@ -43,7 +46,7 @@ export async function uploadS3(
     config: S3Config,
     input: { data: StorageUploadInput, metadata?: StorageMetaData }
 ): Promise<StorageResult> {
-    const client = await getS3Client(config);
+    const client = await getS3Client(config, input.data.size === undefined ? STREAM_PART_SIZE : undefined);
     await ensureBucket(config);
 
     const key = `${BASE_DIR}${input.data.path}`;
@@ -105,6 +108,7 @@ export async function deleteS3(config: S3Config, input: {
     const key = `${BASE_DIR}${input.data.path}`;
 
     try {
+        await client.removeIncompleteUpload(config.bucketName, key).catch(() => undefined);
         await client.removeObject(config.bucketName, key);
         return {success: true, provider: "s3"};
     } catch (err: any) {

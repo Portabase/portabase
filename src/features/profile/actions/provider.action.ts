@@ -8,6 +8,7 @@ import { zPassword } from "@/lib/zod";
 import {userAction} from "@/lib/safe-actions/actions";
 
 export const linkPasswordProfileProviderAction = userAction
+    .metadata({audit: {code: 1050, input: () => ({provider: "credential"})}})
     .inputSchema(
         z.object({
             password: zPassword(),

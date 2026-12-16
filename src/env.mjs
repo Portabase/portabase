@@ -39,6 +39,10 @@ export const env = createEnv({
             .enum(["true", "false"])
             .default("true")
             .transform((val) => val === "true"),
+        SMTP_ALLOW_SELF_SIGNED: z
+            .enum(["true", "false"])
+            .default("false")
+            .transform((val) => val === "true"),
 
         AUTH_GOOGLE_ID: z.string().optional(),
         AUTH_GOOGLE_SECRET: z.string().optional(),
@@ -157,12 +161,22 @@ export const env = createEnv({
             .enum(["true", "false"])
             .default("true")
             .transform((val) => val === "true"),
+
+        AUDIT_STDOUT: z
+            .enum(["true", "false"])
+            .default("true")
+            .transform((val) => val === "true"),
+        AUDIT_RETENTION_DAYS: z.coerce.number().int().positive().default(365),
+        AUDIT_NOTIFICATION_RETENTION_DAYS: z.coerce.number().int().positive().default(90),
+        AUDIT_SEAL_CRON: z.string().default("15 0 * * *"),
+        TRUSTED_PROXIES: z.string().optional(),
     },
     client: {
         NEXT_PUBLIC_PROJECT_VERSION: z.string().optional(),
     },
     runtimeEnv: {
         NEXT_PUBLIC_PROJECT_VERSION: version || "Unknown Version",
+        NODE_ENV: process.env.NODE_ENV,
         LOG_LEVEL: process.env.LOG_LEVEL,
 
         PROJECT_NAME: process.env.PROJECT_NAME,
@@ -180,8 +194,10 @@ export const env = createEnv({
         SMTP_PORT: process.env.SMTP_PORT,
         SMTP_USER: process.env.SMTP_USER,
         SMTP_SECURE: process.env.SMTP_SECURE,
+        SMTP_ALLOW_SELF_SIGNED: process.env.SMTP_ALLOW_SELF_SIGNED,
 
         RETENTION_CRON: process.env.RETENTION_CRON,
+        HEALTHCHECK_CRON: process.env.HEALTHCHECK_CRON,
         CLEANING_HEALTHCHECK_LOGS_CRON: process.env.CLEANING_HEALTHCHECK_LOGS_CRON,
         BACKUP_PRESENCE_CRON: process.env.BACKUP_PRESENCE_CRON,
         BACKUP_PRESENCE_STALE_HOURS: process.env.BACKUP_PRESENCE_STALE_HOURS,
@@ -197,6 +213,11 @@ export const env = createEnv({
         CLEANING_BACKUPS_CRON: process.env.CLEANING_BACKUPS_CRON,
         CLEANING_BACKUPS_RETENTION_DAYS: process.env.CLEANING_BACKUPS_RETENTION_DAYS,
         CLEANING_BACKUPS_BATCH_SIZE: process.env.CLEANING_BACKUPS_BATCH_SIZE,
+        AUDIT_STDOUT: process.env.AUDIT_STDOUT,
+        AUDIT_RETENTION_DAYS: process.env.AUDIT_RETENTION_DAYS,
+        AUDIT_NOTIFICATION_RETENTION_DAYS: process.env.AUDIT_NOTIFICATION_RETENTION_DAYS,
+        AUDIT_SEAL_CRON: process.env.AUDIT_SEAL_CRON,
+        TRUSTED_PROXIES: process.env.TRUSTED_PROXIES,
 
         BACKUP_FOLDER_NAME: process.env.BACKUP_FOLDER_NAME,
 
@@ -225,6 +246,7 @@ export const env = createEnv({
         AUTH_SOCIAL_ICON: process.env.AUTH_SOCIAL_ICON,
         AUTH_SOCIAL_CLIENT: process.env.AUTH_SOCIAL_CLIENT,
         AUTH_SOCIAL_SECRET: process.env.AUTH_SOCIAL_SECRET,
+        AUTH_SOCIAL_APPLE_APP_BUNDLE_IDENTIFIER: process.env.AUTH_SOCIAL_APPLE_APP_BUNDLE_IDENTIFIER,
 
         ALLOWED_GROUP: process.env.ALLOWED_GROUP,
 
@@ -247,6 +269,7 @@ export const env = createEnv({
         AUTH_DEFAULT_USER_NAME: process.env.AUTH_DEFAULT_USER_NAME,
         AUTH_DEFAULT_USER: process.env.AUTH_DEFAULT_USER,
         AUTH_DEFAULT_PASSWORD: process.env.AUTH_DEFAULT_PASSWORD,
+        AUTH_DEFAULT_ROLE: process.env.AUTH_DEFAULT_ROLE,
 
         OPENAPI_ENABLED: process.env.OPENAPI_ENABLED,
         API_ENABLED: process.env.API_ENABLED,

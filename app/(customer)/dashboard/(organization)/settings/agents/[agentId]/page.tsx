@@ -17,8 +17,10 @@ import {AgentContentPage} from "@/features/agents/components/agent-content";
 import {AgentDialog} from "@/features/agents/components/agent-dialog";
 import {maskDatabasesSecretsForClient} from "@/features/database/utils/credential-fields";
 import {getActiveMember, getOrganization} from "@/lib/auth/auth";
+import {canViewEdgeKey} from "@/features/agents/utils/edge-key-access";
 import {currentUser} from "@/lib/auth/current-user";
 import {computeOrganizationPermissions} from "@/lib/acl/organization-acl";
+import {computeSystemPermissions} from "@/lib/acl/system-acl";
 
 
 export default async function RoutePage(
@@ -64,7 +66,10 @@ export default async function RoutePage(
     }
 
     const isOwned = agent.organizationId
-    const edgeKey = await generateEdgeKey(agent.overrideUrl ?? getServerUrl(), agent.id);
+    const managesOwningOrganization = agent.organizationId === organization.id;
+    const edgeKey = canViewEdgeKey(computeSystemPermissions(user), agent, managesOwningOrganization)
+        ? await generateEdgeKey(agent.overrideUrl ?? getServerUrl(), agent)
+        : null;
 
     return (
         <Page>
@@ -96,7 +101,7 @@ export default async function RoutePage(
                 </PageDescription>
             )}
             <PageContent className="flex flex-col w-full h-full justify-between gap-6">
-                <AgentContentPage agent={agent} edgeKey={edgeKey} canDeleteDatabases={!!agent.organizationId}/>
+                <AgentContentPage agent={agent} edgeKey={edgeKey} canDeleteDatabases={!!agent.organizationId} canRegenerateKey={managesOwningOrganization}/>
             </PageContent>
         </Page>
     );

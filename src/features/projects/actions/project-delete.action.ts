@@ -59,7 +59,7 @@ export async function archiveProjectService(projectId: string): Promise<Archived
     return updatedProject;
 }
 
-export const deleteProjectAction = userAction.inputSchema(z.string()).action(async ({parsedInput, ctx}): Promise<ServerActionResult<ArchivedProject>> => {
+export const deleteProjectAction = userAction.metadata({audit: {code: 4003, target: {type: "project", id: (input) => input}}}).inputSchema(z.string()).action(async ({parsedInput, ctx}): Promise<ServerActionResult<ArchivedProject>> => {
     const project = await db.query.project.findFirst({
         columns: {organizationId: true},
         where: eq(drizzleDb.schemas.project.id, parsedInput),

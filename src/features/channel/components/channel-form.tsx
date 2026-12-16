@@ -6,6 +6,8 @@ import {useMutation} from "@tanstack/react-query";
 import {Form, FormControl, FormField, FormItem, FormLabel, FormMessage, useZodForm} from "@/components/ui/form";
 import {ButtonWithLoading} from "@/components/common/button-with-loading";
 import {Input} from "@/components/ui/input";
+import {Switch} from "@/components/ui/switch";
+import {ReadablePathsLabelContent} from "@/features/channel/components/readable-paths-label";
 
 import {
     addStorageChannelAction, updateStorageChannelAction
@@ -57,7 +59,7 @@ export const ChannelForm = ({onSuccessAction, onCancelAction, organization, defa
     const form = useZodForm({
         schema: channelFormSchema,
         // @ts-expect-error — defaultValues type is a union of notification/storage channel types
-        defaultValues: defaultValues ? {...defaultValues} : {enabled: true},
+        defaultValues: defaultValues ? {...defaultValues} : kind === "storage" ? {enabled: true, readablePaths: false} : {enabled: true},
     });
     useReportFormDirty(form, onDirtyChange, "provider");
 
@@ -233,6 +235,22 @@ export const ChannelForm = ({onSuccessAction, onCancelAction, organization, defa
             />
 
             {renderChannelForm(provider, form)}
+
+            {kind === "storage" && (
+                <FormField
+                    control={form.control}
+                    name="readablePaths"
+                    render={({field}) => (
+                        <FormItem>
+                            <FormLabel className="flex items-center gap-1.5"><ReadablePathsLabelContent/></FormLabel>
+                            <FormControl>
+                                <Switch checked={field.value ?? false} onCheckedChange={field.onChange}/>
+                            </FormControl>
+                            <FormMessage/>
+                        </FormItem>
+                    )}
+                />
+            )}
 
             <div className="flex justify-between mt-4">
                 <div>

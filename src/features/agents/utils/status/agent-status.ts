@@ -57,3 +57,11 @@ export function getLiveness(
   if (elapsed === null) return "never";
   return elapsed <= LIVE_THRESHOLDS.degraded ? "online" : "offline";
 }
+
+export function isReportedInLastPing(
+  databaseUpdatedAt: Date | string | null | undefined,
+  agentLastContact: Date | string | null | undefined,
+): boolean {
+  if (!databaseUpdatedAt || !agentLastContact) return true;
+  return new Date(databaseUpdatedAt).getTime() >= new Date(agentLastContact).getTime();
+}

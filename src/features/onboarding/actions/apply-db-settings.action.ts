@@ -7,6 +7,7 @@ import {systemAdminAction} from "@/lib/safe-actions/actions";
 import { ApplyDbSettingsSchema } from "@/features/onboarding/schemas/db-settings.schema";
 
 export const applyOnboardingDbSettingsAction = systemAdminAction
+    .metadata({audit: {code: 9012}})
   .inputSchema(ApplyDbSettingsSchema)
   .action(async ({ parsedInput }) => {
     const {

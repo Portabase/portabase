@@ -2,6 +2,7 @@ import { z } from "zod";
 import { EDbmsSchema } from "@/db/schema/types";
 import { canonicalize } from "@/lib/utils";
 import { METHOD_LABELS } from "@/features/database/utils/backup-method";
+import { MIN_LOG_STREAM_AGENT_VERSION, MIN_POSTGRES_TLS_AGENT_VERSION } from "@/features/agents/utils/version";
 
 const req = (label: string) =>
   z.string({ error: `${label} is required` }).min(1, `${label} is required`);
@@ -31,26 +32,47 @@ const PostgresOptionsBase = z.object({
   clean_mode: z
     .enum(["none", "clean", "drop_schemas", "drop_database"])
     .nullish(),
+  ssl_mode: z.enum(["disable", "prefer", "require", "verify-ca", "verify-full"]).nullish(),
+  ssl_root_cert: z.string().optional(),
+  ssl_cert: z.string().optional(),
+  ssl_key: z.string().optional(),
 });
 
 export const PostgresqlConfigSchema = z.object({
-  host, port, username, password, database: databaseName,
+  host, port, username, password: z.string().optional(), database: databaseName,
   options: PostgresOptionsBase.extend({
     exclude_tables: z.array(z.string()).optional(),
     exclude_schemas: z.array(z.string()).optional(),
   }).optional(),
 });
+const ChainOptions = {
+  method: z.enum(["archive", "physical"]).optional(),
+  full_every_days: z.preprocess(
+    blankToUndefined,
+    z.coerce.number().int("Must be a whole number").min(1, "Must be >= 1").optional(),
+  ),
+};
+
+const PitrOptions = {
+  pitr: z.boolean().optional(),
+  log_ship_seconds: z.preprocess(
+    blankToUndefined,
+    z.coerce.number().int("Must be a whole number").min(10, "Must be between 10 and 3600").max(3600, "Must be between 10 and 3600").optional(),
+  ),
+};
+
 export const PostgresqlClusterConfigSchema = z.object({
-  host, port, username, password,
+  host, port, username, password: z.string().optional(),
   database: z.string().optional().default("postgres"),
-  options: PostgresOptionsBase.extend({
-    method: z.enum(["archive", "physical"]).optional(),
-    full_every_days: z.preprocess(
-      blankToUndefined,
-      z.coerce.number().int("Must be a whole number").min(1, "Must be >= 1").optional(),
-    ),
-  }).optional(),
+  options: PostgresOptionsBase.extend(ChainOptions).extend(PitrOptions)
+    .superRefine((options, ctx) => {
+      if (options.pitr && options.method !== "physical") {
+        ctx.addIssue({ code: "custom", path: ["pitr"], message: "Point-in-time recovery needs the physical method" });
+      }
+    })
+    .optional(),
 });
+export type PostgresqlClusterOptions = NonNullable<z.infer<typeof PostgresqlClusterConfigSchema>["options"]>;
 export const MysqlConfigSchema = z.object({
   host, port, username, password, database: databaseName,
   max_packet_size: z.string().optional().default("512M"),
@@ -78,6 +100,52 @@ const MssqlOptionsSchema = z
 
 export const MssqlConfigSchema = z.object({
   host, port, username, password, database: databaseName, options: MssqlOptionsSchema,
+});
+export const Db2ConfigSchema = z
+  .object({
+    database: databaseName,
+    host: z.string().optional(),
+    port: portOptional,
+    username: z.string().optional(),
+    password: z.string().optional(),
+    options: z
+      .object({
+        instance: z.string().optional(),
+        bak_server_path: z.string().optional(),
+        bak_agent_path: z.string().optional(),
+        ...ChainOptions,
+      })
+      .optional(),
+  })
+  .superRefine((config, ctx) => {
+    if (!config.host?.trim()) return;
+    const required = [
+      [["username"], config.username, "Username"],
+      [["password"], config.password, "Password"],
+      [["options", "bak_server_path"], config.options?.bak_server_path, "Folder on the Db2 server"],
+      [["options", "bak_agent_path"], config.options?.bak_agent_path, "Folder on the agent"],
+    ] as const;
+    for (const [path, value, label] of required) {
+      if (!value?.trim()) {
+        ctx.addIssue({ code: "custom", path: [...path], message: `${label} is required for a remote Db2 server` });
+      }
+    }
+    const allowed = [
+      [["host"], config.host, /^[A-Za-z0-9._:-]+$/, "letters, digits and . _ : -"],
+      [["username"], config.username, /^[A-Za-z0-9_]+$/, "letters, digits and _"],
+      [["options", "bak_server_path"], config.options?.bak_server_path, /^[A-Za-z0-9_./\\:-]+$/, "letters, digits and _ . / \\ : -"],
+      [["options", "bak_agent_path"], config.options?.bak_agent_path, /^[A-Za-z0-9_./\\:-]+$/, "letters, digits and _ . / \\ : -"],
+    ] as const;
+    for (const [path, value, pattern, characters] of allowed) {
+      const trimmed = value?.trim();
+      if (trimmed && !pattern.test(trimmed)) {
+        ctx.addIssue({ code: "custom", path: [...path], message: `Only ${characters} are allowed` });
+      }
+    }
+  });
+export const SupabaseConfigSchema = z.object({
+  host, port, username, password,
+  database: z.string().optional().default("postgres"),
 });
 const MongoOptionsSchema = z
   .object({
@@ -144,6 +212,8 @@ export const DatabaseConfigFormSchema = z.discriminatedUnion("dbms", [
   BaseDb.extend({ dbms: z.literal("mysql"), config: MysqlConfigSchema }),
   BaseDb.extend({ dbms: z.literal("mariadb"), config: MariadbConfigSchema }),
   BaseDb.extend({ dbms: z.literal("mssql"), config: MssqlConfigSchema }),
+  BaseDb.extend({ dbms: z.literal("db2"), config: Db2ConfigSchema }),
+  BaseDb.extend({ dbms: z.literal("supabase"), config: SupabaseConfigSchema }),
   BaseDb.extend({ dbms: z.literal("mongodb"), config: MongodbConfigSchema }),
   BaseDb.extend({ dbms: z.literal("redis"), config: RedisConfigSchema }),
   BaseDb.extend({ dbms: z.literal("valkey"), config: ValkeyConfigSchema }),
@@ -165,7 +235,8 @@ export type FieldDef = {
   description?: string;
   docsHref?: string;
   lockedOnEdit?: boolean;
-  visibleWhen?: (values: { config?: { options?: Record<string, unknown> } }) => boolean;
+  minAgentVersion?: string;
+  visibleWhen?: (values: { config?: { host?: unknown; options?: Record<string, unknown> } }) => boolean;
 };
 
 const f = (name: string, label: string, widget: FieldDef["widget"], placeholder?: string, options?: FieldDef["options"]): FieldDef =>
@@ -180,7 +251,12 @@ const PASS = f("password", "Password *", "password", "••••••••")
 const PASS_OPT = f("password", "Password", "password", "optional");
 const DB = f("database", "Database *", "text", "e.g. app_db");
 const DB_OPT = f("database", "Database", "text", "optional");
-const KEEP_OWNERSHIP = f("options.keep_ownership", "Keep ownership", "switch");
+const KEEP_OWNERSHIP: FieldDef = {
+  ...f("options.keep_ownership", "Keep ownership", "switch"),
+  description:
+    "Applies to restores. Off: restored objects belong to the username above, so use the role your application connects with. On: owners and grants come back as in the backup, restore as a superuser.",
+  docsHref: "https://portabase.io/docs/agent/db/postgresql/options#who-owns-the-restored-objects",
+};
 const CLEAN_MODE: FieldDef = {
   ...f("options.clean_mode", "Clean mode", "select", undefined, [
     { value: "none", label: "none" },
@@ -189,6 +265,9 @@ const CLEAN_MODE: FieldDef = {
     { value: "drop_database", label: "drop_database" },
   ]),
   clearable: true,
+  description:
+    "How the target is cleaned before a restore. drop_schemas needs the username to own every schema and hold CREATE on the database.",
+  docsHref: "https://portabase.io/docs/agent/db/postgresql/options#clean-mode",
 };
 const EXCLUDE_TABLES: FieldDef = {
   ...f("options.exclude_tables", "Exclude tables", "lines", "public.search_index__*"),
@@ -200,9 +279,61 @@ const EXCLUDE_SCHEMAS: FieldDef = {
   description:
     "One pg_dump pattern per line (--exclude-schema). Excluded schemas are dropped on restore with drop_schemas or drop_database.",
 };
+export const postgresTlsOn = (config: unknown) => {
+  const mode = (config as { options?: { ssl_mode?: unknown } } | null)?.options?.ssl_mode;
+  return Boolean(mode) && mode !== "disable";
+};
+const tlsEnabled: FieldDef["visibleWhen"] = (values) => postgresTlsOn(values.config);
+const SSL_MODE: FieldDef = {
+  ...f("options.ssl_mode", "TLS mode", "select", undefined, [
+    { value: "disable", label: "disable (agent default)" },
+    { value: "prefer", label: "prefer" },
+    { value: "require", label: "require" },
+    { value: "verify-ca", label: "verify-ca" },
+    { value: "verify-full", label: "verify-full" },
+  ]),
+  clearable: true,
+  minAgentVersion: MIN_POSTGRES_TLS_AGENT_VERSION,
+  description:
+    "Same meaning as libpq sslmode. require encrypts without checking the server; verify-ca checks its certificate, verify-full also checks the host name.",
+  docsHref: "https://portabase.io/docs/agent/db/postgresql#tls",
+};
+const SSL_ROOT_CERT: FieldDef = {
+  ...f("options.ssl_root_cert", "Root certificate", "text", "/certs/ca.crt"),
+  visibleWhen: tlsEnabled,
+  description: "Path on the agent, or system for its trust store. Required for verify-ca and verify-full.",
+};
+const SSL_CERT: FieldDef = {
+  ...f("options.ssl_cert", "Client certificate", "text", "/certs/client.crt"),
+  visibleWhen: tlsEnabled,
+  description: "Path on the agent, set with the client key for certificate authentication.",
+};
+const SSL_KEY: FieldDef = {
+  ...f("options.ssl_key", "Client key", "text", "/certs/client.key"),
+  visibleWhen: tlsEnabled,
+};
 const syncOnly: FieldDef["visibleWhen"] = (values) => values.config?.options?.method === "sync";
 const physicalOnly: FieldDef["visibleWhen"] = (values) => values.config?.options?.method === "physical";
 const notPhysical: FieldDef["visibleWhen"] = (values) => values.config?.options?.method !== "physical";
+const FULL_EVERY_DAYS: FieldDef = {
+  ...f("options.full_every_days", "Start a new full backup every N days", "number", "7"),
+  visibleWhen: physicalOnly,
+  description: "A new full backup starts the next chain once the current one is this many days old. Defaults to 7.",
+};
+const pitrOn: FieldDef["visibleWhen"] = (values) =>
+  values.config?.options?.method === "physical" && values.config?.options?.pitr === true;
+const PITR: FieldDef = {
+  ...f("options.pitr", "Point-in-time recovery", "switch"),
+  visibleWhen: physicalOnly,
+  minAgentVersion: MIN_LOG_STREAM_AGENT_VERSION,
+  description:
+    "Archives the WAL continuously so the cluster can be restored to any moment. Needs max_slot_wal_keep_size set and GRANT EXECUTE ON FUNCTION pg_switch_wal() to the role.",
+  docsHref: "https://portabase.io/docs/agent/db/postgresql#point-in-time-recovery",
+};
+const LOG_SHIP_SECONDS: FieldDef = {
+  ...f("options.log_ship_seconds", "Ship WAL every N seconds", "number", "60"),
+  visibleWhen: pitrOn,
+};
 const BACKUP_FORMAT: FieldDef = {
   ...f("options.backup_format", "Backup format", "select", undefined, [
     { value: "dacpac", label: "dacpac (agent default)" },
@@ -213,6 +344,7 @@ const BACKUP_FORMAT: FieldDef = {
   description:
     "bak suits applications that reference other databases, and is the only format consistent while the database is being written to. It needs a folder shared between SQL Server and the agent, and does not work on Azure SQL Database.",
 };
+const db2Remote: FieldDef["visibleWhen"] = (values) => Boolean(String(values.config?.host ?? "").trim());
 const bakOnly: FieldDef["visibleWhen"] = (values) => values.config?.options?.backup_format === "bak";
 const BAK_SERVER_PATH: FieldDef = {
   ...f("options.bak_server_path", "Folder on SQL Server *", "text", "D:\\PortabaseBackups"),
@@ -231,9 +363,9 @@ const BAK_VERIFY: FieldDef = {
 };
 
 export const databaseFieldDefs: Record<EDbmsSchema, FieldDef[]> = {
-  postgresql: [HOST, PORT, USER, PASS, DB, KEEP_OWNERSHIP, CLEAN_MODE, EXCLUDE_TABLES, EXCLUDE_SCHEMAS],
+  postgresql: [HOST, PORT, USER, PASS_OPT, DB, SSL_MODE, SSL_ROOT_CERT, SSL_CERT, SSL_KEY, KEEP_OWNERSHIP, CLEAN_MODE, EXCLUDE_TABLES, EXCLUDE_SCHEMAS],
   "postgresql-cluster": [
-    HOST, PORT, USER, PASS,
+    HOST, PORT, USER, PASS_OPT, SSL_MODE, SSL_ROOT_CERT, SSL_CERT, SSL_KEY,
     {
       ...f("options.method", "Method *", "select", undefined, [
         { value: "archive", label: METHOD_LABELS.archive },
@@ -243,18 +375,67 @@ export const databaseFieldDefs: Record<EDbmsSchema, FieldDef[]> = {
       description: "Archive: pg_dumpall. Physical: a full backup then incrementals (PostgreSQL 17+). Cannot be changed later.",
       docsHref: "https://portabase.io/docs/agent/db/postgresql#physical-incremental-backups",
     },
-    {
-      ...f("options.full_every_days", "Start a new full backup every N days", "number", "7"),
-      visibleWhen: physicalOnly,
-      description: "A new full backup starts the next chain once the current one is this many days old. Defaults to 7.",
-    },
+    FULL_EVERY_DAYS,
+    PITR,
+    LOG_SHIP_SECONDS,
     { ...f("database", "Database", "text", "defaults to postgres"), visibleWhen: notPhysical },
-    { ...KEEP_OWNERSHIP, visibleWhen: notPhysical },
-    { ...CLEAN_MODE, visibleWhen: notPhysical },
   ],
   mysql: [HOST, PORT, USER, PASS, DB, f("max_packet_size", "Max packet size", "text", "512M")],
   mariadb: [HOST, PORT, USER, PASS, DB, f("max_packet_size", "Max packet size", "text", "512M")],
   mssql: [HOST, PORT, USER, PASS, DB, BACKUP_FORMAT, BAK_SERVER_PATH, BAK_AGENT_PATH, BAK_VERIFY],
+  db2: [
+    {
+      ...f("database", "Database *", "text", "e.g. TESTDB"),
+      description: "Database name on the Db2 server.",
+      docsHref: "https://portabase.io/docs/agent/db/db2",
+    },
+    {
+      ...f("host", "Host", "text", "optional"),
+      description: "Leave empty when the agent runs on the Db2 server. Set it to reach a remote server: the agent then needs IBM's Db2 client (see docs).",
+      docsHref: "https://portabase.io/docs/agent/db/db2#remote-mode",
+    },
+    { ...f("port", "Port", "number", "50000"), visibleWhen: db2Remote },
+    { ...USER_OPT, description: "Required when Host is set. Otherwise optional: leave empty to use the instance owner's operating system authentication." },
+    { ...PASS_OPT, description: "Required when Host is set." },
+    {
+      ...f("options.bak_server_path", "Folder on the Db2 server *", "text", "/database/portabase"),
+      visibleWhen: db2Remote,
+      description: "The shared folder as the Db2 server sees it. The instance owner must be able to write there.",
+    },
+    {
+      ...f("options.bak_agent_path", "Folder on the agent *", "text", "/mnt/db2-backups"),
+      visibleWhen: db2Remote,
+      description: "The same folder as the agent sees it, mounted into its container.",
+    },
+    {
+      ...f("options.instance", "Instance owner", "text", "db2inst1"),
+      description: "OS user owning the local Db2 instance (the client instance in remote mode). Defaults to db2inst1.",
+    },
+    {
+      ...f("options.method", "Method *", "select", undefined, [
+        { value: "archive", label: "Full backups" },
+        { value: "physical", label: "Incremental (full + deltas)" },
+      ]),
+      lockedOnEdit: true,
+      description: "Incremental: a full backup, then Db2 incremental delta backups. Needs TRACKMOD YES on the database. Cannot be changed later.",
+      docsHref: "https://portabase.io/docs/agent/db/db2#incremental-backups",
+    },
+    FULL_EVERY_DAYS,
+  ],
+  supabase: [
+    {
+      ...f("host", "Host *", "text", "aws-0-<region>.pooler.supabase.com"),
+      description: "Session pooler (IPv4) or direct connection db.<project-ref>.supabase.co. Not the transaction pooler (port 6543).",
+      docsHref: "https://portabase.io/docs/agent/db/supabase",
+    },
+    f("port", "Port *", "number", "5432"),
+    f("username", "Username *", "text", "postgres.<project-ref>"),
+    PASS,
+    {
+      ...f("database", "Database", "text", "defaults to postgres"),
+      description: "Backups use the Supabase CLI (roles, schema, data). A restore only succeeds on a new, empty Supabase project.",
+    },
+  ],
   mongodb: [
     {
       ...HOST,
@@ -325,6 +506,8 @@ export const databaseTypeOptions: { value: EDbmsSchema; label: string }[] = [
   { value: "mysql", label: "MySQL" },
   { value: "mariadb", label: "MariaDB" },
   { value: "mssql", label: "MSSQL" },
+  { value: "db2", label: "IBM Db2" },
+  { value: "supabase", label: "Supabase" },
   { value: "mongodb", label: "MongoDB" },
   { value: "redis", label: "Redis" },
   { value: "valkey", label: "Valkey" },

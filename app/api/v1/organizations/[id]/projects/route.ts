@@ -26,7 +26,7 @@ export const GET = withApiKey(
       log.error({ error }, "Error in GET org projects");
       return NextResponse.json({ error: "Internal server error" }, { status: 500 });
     }
-  }
+  }, false
 );
 
 const CreateProjectSchema = z.object({
@@ -59,5 +59,5 @@ export const POST = withApiKey(
       log.error({ error }, "Error in POST org projects");
       return NextResponse.json({ error: "Internal server error" }, { status: 500 });
     }
-  }
+  }, {code: 4001, target: {type: "project", idFromResponse: (body) => body?.data?.id}}
 );

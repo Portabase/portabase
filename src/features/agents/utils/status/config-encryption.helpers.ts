@@ -1,28 +1,29 @@
 import {logger} from "@/lib/logger";
 import {encryptJsonGcm, isAgentVersionAtLeast, MIN_AGENT_VERSION_DB_CONFIG} from "@/utils/status-crypto";
-import {decryptConfigSecretsInPlace} from "@/features/database/utils/credential-crypto";
+import {type CredentialKeyring, decryptConfigSecretsInPlace} from "@/features/database/utils/credential-crypto";
 
 const log = logger.child({module: "api/agent/status/config-encryption"});
 
 export function applyConfigEncryption(
     entry: Record<string, any>,
     version: string | undefined,
-    masterKey: Buffer | null,
+    keyring: CredentialKeyring | null,
+    agentKey: Buffer | null,
     agentId: string,
 ): void {
     if (entry.config == null) return;
 
-    if (!masterKey || !isAgentVersionAtLeast(version, MIN_AGENT_VERSION_DB_CONFIG)) {
-        if (!masterKey) {
-            log.error({name: "applyConfigEncryption", agentId}, "Master key unavailable; config withheld");
+    if (!keyring || !agentKey || !isAgentVersionAtLeast(version, MIN_AGENT_VERSION_DB_CONFIG)) {
+        if (!keyring || !agentKey) {
+            log.error({name: "applyConfigEncryption", agentId}, "Key unavailable; config withheld");
         }
         delete entry.config;
         return;
     }
 
     try {
-        decryptConfigSecretsInPlace(entry.config, masterKey);
-        entry.config_ciphertext = encryptJsonGcm(entry.config, masterKey);
+        decryptConfigSecretsInPlace(entry.config, keyring);
+        entry.config_ciphertext = encryptJsonGcm(entry.config, agentKey);
         entry.config_encrypted = true;
         delete entry.config;
     } catch (err) {

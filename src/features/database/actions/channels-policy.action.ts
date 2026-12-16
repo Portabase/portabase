@@ -1,5 +1,5 @@
 "use server"
-import {ActionError, userAction} from "@/lib/safe-actions/actions";
+import {userAction, ForbiddenError} from "@/lib/safe-actions/actions";
 import {z} from "zod";
 import {ServerActionResult} from "@/types/action-type";
 import {db} from "@/db";
@@ -28,7 +28,7 @@ async function authorize(scope: PolicyScope, channels?: { kind: "notification" |
         const usableIds = new Set(usable.map((channel) => channel.id));
         if (!channels.ids.every((id) => usableIds.has(id))) throw new Error("Channel not available");
     } catch {
-        throw new ActionError("Not authorized");
+        throw new ForbiddenError("Not authorized");
     }
 }
 
@@ -44,6 +44,7 @@ const storageOwnerWhere = (scope: PolicyScope) =>
 
 
 export const createAlertPoliciesAction = userAction
+    .metadata({audit: {code: 5015, input: (input) => ({policies: input?.alertPolicies}), target: {type: (input) => input?.scope?.type, id: (input) => input?.scope?.id}}})
     .inputSchema(
         z.object({
             scope: PolicyScopeSchema,
@@ -89,6 +90,7 @@ export const createAlertPoliciesAction = userAction
 
 
 export const updateAlertPoliciesAction = userAction
+    .metadata({audit: {code: 5016, input: (input) => ({policies: input?.alertPolicies}), target: {type: (input) => input?.scope?.type, id: (input) => input?.scope?.id}}})
     .inputSchema(
         z.object({
             scope: PolicyScopeSchema,
@@ -156,6 +158,7 @@ export const updateAlertPoliciesAction = userAction
 
 
 export const deleteAlertPoliciesAction = userAction
+    .metadata({audit: {code: 5017, input: (input) => ({policies: input?.alertPolicies}), target: {type: (input) => input?.scope?.type, id: (input) => input?.scope?.id}}})
     .inputSchema(
         z.object({
             scope: PolicyScopeSchema,
@@ -218,6 +221,7 @@ export const deleteAlertPoliciesAction = userAction
 
 
 export const createStoragePoliciesAction = userAction
+    .metadata({audit: {code: 5012, input: (input) => ({policies: input?.storagePolicies}), target: {type: (input) => input?.scope?.type, id: (input) => input?.scope?.id}}})
     .inputSchema(
         z.object({
             scope: PolicyScopeSchema,
@@ -263,6 +267,7 @@ export const createStoragePoliciesAction = userAction
 
 
 export const updateStoragePoliciesAction = userAction
+    .metadata({audit: {code: 5013, input: (input) => ({policies: input?.storagePolicies}), target: {type: (input) => input?.scope?.type, id: (input) => input?.scope?.id}}})
     .inputSchema(
         z.object({
             scope: PolicyScopeSchema,
@@ -330,6 +335,7 @@ export const updateStoragePoliciesAction = userAction
 
 
 export const deleteStoragePoliciesAction = userAction
+    .metadata({audit: {code: 5014, input: (input) => ({policies: input?.storagePolicies}), target: {type: (input) => input?.scope?.type, id: (input) => input?.scope?.id}}})
     .inputSchema(
         z.object({
             scope: PolicyScopeSchema,

@@ -3,11 +3,14 @@
 import { ServerActionResult } from "@/types/action-type";
 import { z } from "zod";
 import { headers } from "next/headers";
+import { and, eq } from "drizzle-orm";
+import { db } from "@/db";
+import { session } from "@/db/schema/02_user";
 import { auth, getPasskeys, revokePasskey } from "@/lib/auth/auth";
 import { userAction } from "@/lib/safe-actions/actions";
 
 const RevokeSessionSchema = z.object({
-    token: z.string(),
+    id: z.uuid(),
 });
 
 const RevokePasskeySchema = z.object({
@@ -15,25 +18,26 @@ const RevokePasskeySchema = z.object({
 });
 
 
-export const revokeSessionAction = userAction.inputSchema(RevokeSessionSchema).action(async ({ parsedInput }): Promise<ServerActionResult<{}>> => {
+export const revokeSessionAction = userAction
+    .metadata({audit: {code: 1040, input: (input) => ({sessionId: input?.id}), target: {type: "user"}}}).inputSchema(RevokeSessionSchema).action(async ({ parsedInput, ctx }): Promise<ServerActionResult<{}>> => {
     try {
-        const session = await auth.api.getSession({
-            headers: await headers(),
+        const ownSession = await db.query.session.findFirst({
+            columns: { token: true },
+            where: and(eq(session.id, parsedInput.id), eq(session.userId, ctx.user.id)),
         });
 
-        if (!session) {
+        if (!ownSession) {
             return {
                 success: false,
                 actionError: {
-                    message: "unauthorized",
-                    cause: "User not authenticated",
+                    message: "session_not_found",
                 },
             };
         }
 
         await auth.api.revokeSession({
             body: {
-                token: parsedInput.token,
+                token: ownSession.token,
             },
             headers: await headers(),
         });
@@ -56,36 +60,12 @@ export const revokeSessionAction = userAction.inputSchema(RevokeSessionSchema).a
     }
 });
 
-export const revokeAllSessionsAction = userAction.action(async (): Promise<ServerActionResult<{}>> => {
+export const revokeAllSessionsAction = userAction
+    .metadata({audit: {code: 1041, target: {type: "user"}}}).action(async (): Promise<ServerActionResult<{}>> => {
     try {
-        const session = await auth.api.getSession({
+        await auth.api.revokeOtherSessions({
             headers: await headers(),
         });
-
-        if (!session) {
-            return {
-                success: false,
-                actionError: {
-                    message: "unauthorized",
-                    cause: "User not authenticated",
-                },
-            };
-        }
-
-        const sessions = await auth.api.listSessions({
-            headers: await headers(),
-        });
-
-        const otherSessions = sessions.filter((s) => s.token !== session.session.token);
-
-        for (const s of otherSessions) {
-            await auth.api.revokeSession({
-                body: {
-                    token: s.token,
-                },
-                headers: await headers(),
-            });
-        }
 
         return {
             success: true,
@@ -106,7 +86,8 @@ export const revokeAllSessionsAction = userAction.action(async (): Promise<Serve
 });
 
 
-export const getPasskeysAction = userAction.action(async (): Promise<ServerActionResult<any[]>> => {
+export const getPasskeysAction = userAction
+    .metadata({audit: false}).action(async (): Promise<ServerActionResult<any[]>> => {
     try {
         const passkeys = await getPasskeys();
         return {
@@ -127,7 +108,8 @@ export const getPasskeysAction = userAction.action(async (): Promise<ServerActio
     }
 });
 
-export const revokePasskeyAction = userAction.inputSchema(RevokePasskeySchema).action(async ({ parsedInput }): Promise<ServerActionResult<{}>> => {
+export const revokePasskeyAction = userAction
+    .metadata({audit: {code: 1031, input: (input) => ({passkeyId: input?.id}), target: {type: "user"}}}).inputSchema(RevokePasskeySchema).action(async ({ parsedInput }): Promise<ServerActionResult<{}>> => {
     try {
         await revokePasskey(parsedInput.id);
         return {

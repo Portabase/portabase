@@ -51,7 +51,7 @@ export const GET = withApiKey(
             { status: 500 }
         );
       }
-    }
+    }, false
 );
 
 
@@ -100,5 +100,5 @@ export const PATCH = withApiKey(
         log.error({ error }, "Error in PATCH /api/v1/databases/[id]");
         return NextResponse.json({ error: "Internal server error" }, { status: 500 });
       }
-    }
+    }, {code: 5002, target: {type: "database"}}
 );

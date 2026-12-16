@@ -1,8 +1,9 @@
 import "server-only";
 
 import { db } from "@/db";
-import * as drizzleDb from "@/db";
 import { and, count, gte, inArray } from "drizzle-orm";
+import { auditEvent } from "@/db/schema/18_audit-event";
+import { deliveriesOnly, notificationField } from "@/db/services/notification-log";
 import {
   type DashboardScope,
   isEmptyScope,
@@ -24,14 +25,13 @@ export async function getCriticalAlerts24h(
   const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
   const [result] = await db
     .select({ total: count() })
-    .from(drizzleDb.schemas.notificationLog)
+    .from(auditEvent)
     .where(
       and(
-        gte(drizzleDb.schemas.notificationLog.sentAt, since),
-        inArray(drizzleDb.schemas.notificationLog.event, CRITICAL_EVENTS),
-        scope
-          ? inArray(drizzleDb.schemas.notificationLog.organizationId, scope)
-          : undefined,
+        deliveriesOnly,
+        gte(auditEvent.occurredAt, since),
+        inArray(notificationField("event"), CRITICAL_EVENTS),
+        scope ? inArray(auditEvent.organizationId, scope) : undefined,
       )
     );
   return { total: result.total };
@@ -45,13 +45,12 @@ export async function getTotalNotifications24h(
   const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
   const [result] = await db
     .select({ total: count() })
-    .from(drizzleDb.schemas.notificationLog)
+    .from(auditEvent)
     .where(
       and(
-        gte(drizzleDb.schemas.notificationLog.sentAt, since),
-        scope
-          ? inArray(drizzleDb.schemas.notificationLog.organizationId, scope)
-          : undefined,
+        deliveriesOnly,
+        gte(auditEvent.occurredAt, since),
+        scope ? inArray(auditEvent.organizationId, scope) : undefined,
       )
     );
   return { total: result.total };

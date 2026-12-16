@@ -1,6 +1,6 @@
 "use client";
 
-import {type FC, useRef, useState} from "react";
+import {type FC, type ReactNode, useRef, useState} from "react";
 import {ListFilter} from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList} from "@/components/ui/command";
@@ -17,9 +17,10 @@ export type FiltersWrapperProps = {
     search: string;
     setSearch: (search: string) => void;
     searchPlaceholder?: string;
+    children?: ReactNode;
 };
 
-export const FiltersWrapper: FC<FiltersWrapperProps> = ({availableFilters, filters, setFilters, search, setSearch, searchPlaceholder}) => {
+export const FiltersWrapper: FC<FiltersWrapperProps> = ({availableFilters, filters, setFilters, search, setSearch, searchPlaceholder, children}) => {
     const [open, setOpen] = useState(false);
     const [selectedView, setSelectedView] = useState<GenericFilterConfig | null>(null);
     const [commandInput, setCommandInput] = useState("");
@@ -126,6 +127,8 @@ export const FiltersWrapper: FC<FiltersWrapperProps> = ({availableFilters, filte
                     </PopoverContent>
                 </Popover>
             )}
+
+            {children}
 
             {filters.map((filter) => {
                 const config = availableFilters.find((availableFilter) => availableFilter.type === filter.type);

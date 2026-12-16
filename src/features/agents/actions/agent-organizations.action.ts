@@ -122,6 +122,7 @@ export async function updateAgentOrganizationsService(
 
 // Sharing an agent with organizations is only offered on the (admin) agent page.
 export const updateAgentOrganizationsAction = systemAdminAction
+    .metadata({audit: {code: 7005, input: (input) => ({organizationIds: input?.data}), target: {type: "agent", id: (input) => input?.id}}})
     .inputSchema(
         z.object({
             data: z.array(z.string()),

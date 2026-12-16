@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import * as drizzleDb from "@/db";
 import { createTransporter, isSmtpConfigured } from "@/lib/email/helpers";
 import { Payload } from "@/lib/email/types";
+import { env } from "@/env.mjs";
 
 export const sendEmail = async (data: Payload) => {
   const settings = await db
@@ -30,6 +31,7 @@ export const sendEmail = async (data: Payload) => {
     pass: settings.smtpPassword,
     from: settings.smtpFrom,
     secure: settings.smtpSecure ?? false,
+    allowSelfSigned: env.SMTP_ALLOW_SELF_SIGNED,
   });
   await transporter.verify();
 

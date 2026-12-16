@@ -87,27 +87,88 @@ async function applyPresence(
     now,
     errorMessage,
   );
-  await db
+  const updated = await db
     .update(drizzleDb.schemas.backupStorage)
     .set(update)
-    .where(eq(drizzleDb.schemas.backupStorage.id, row.id));
-  return { row, flip };
+    .where(
+      and(
+        eq(drizzleDb.schemas.backupStorage.id, row.id),
+        isNull(drizzleDb.schemas.backupStorage.deletedAt),
+        eligibleForPresenceCheck,
+      ),
+    )
+    .returning({ id: drizzleDb.schemas.backupStorage.id });
+  return { row, flip: updated.length > 0 ? flip : null };
 }
 
-async function checkOnePresence(row: DueRow, now: Date) {
-  if (!row.storageChannel) {
-    return applyPresence(row, "error", now, "Storage channel missing");
-  }
-  if (!row.path) {
-    return applyPresence(row, "error", now, "No path recorded for backup file");
-  }
+async function probePresence(row: { storageChannel: { provider: string; config: unknown } | null; path: string | null }) {
+  if (!row.storageChannel) return { outcome: "error" as const, error: "Storage channel missing" };
+  if (!row.path) return { outcome: "error" as const, error: "No path recorded for backup file" };
   const result = await dispatchViaProvider(
     row.storageChannel.provider as StorageProviderKind,
     row.storageChannel.config,
     { action: "check", data: { path: row.path } },
   );
-  const outcome = classifyCheckResult(result);
-  return applyPresence(row, outcome, now, result.error);
+  return { outcome: classifyCheckResult(result), error: result.error };
+}
+
+async function checkOnePresence(row: DueRow, now: Date) {
+  const { outcome, error } = await probePresence(row);
+  return applyPresence(row, outcome, now, error);
+}
+
+const { logArchive, logArchiveStorage } = drizzleDb.schemas;
+
+const eligibleLogCopy = inArray(
+  logArchiveStorage.logArchiveId,
+  db
+    .select({ id: logArchive.id })
+    .from(logArchive)
+    .innerJoin(drizzleDb.schemas.database, eq(drizzleDb.schemas.database.id, logArchive.databaseId))
+    .where(
+      and(
+        isNotNull(drizzleDb.schemas.database.projectId),
+        isNull(logArchive.deletedAt),
+        isNull(drizzleDb.schemas.database.deletedAt),
+      ),
+    ),
+);
+
+async function getDueLogCopies(limit: number, staleHours: number) {
+  const threshold = new Date(Date.now() - staleHours * 60 * 60 * 1000);
+  const live = and(isNull(logArchiveStorage.deletedAt), eq(logArchiveStorage.status, "success"), eligibleLogCopy);
+  const orderBy = sql`${logArchiveStorage.lastCheckedAt} asc nulls first`;
+  const missing = await db.query.logArchiveStorage.findMany({
+    where: and(live, eq(logArchiveStorage.presence, "missing")),
+    with: { storageChannel: true },
+    orderBy,
+  });
+  const stale = await db.query.logArchiveStorage.findMany({
+    where: and(
+      live,
+      ne(logArchiveStorage.presence, "missing"),
+      or(isNull(logArchiveStorage.lastCheckedAt), lt(logArchiveStorage.lastCheckedAt, threshold)),
+    ),
+    with: { storageChannel: true },
+    orderBy,
+    limit,
+  });
+  return [...missing, ...stale];
+}
+
+async function checkLogCopyPresence(copy: Awaited<ReturnType<typeof getDueLogCopies>>[number], now: Date) {
+  const { outcome, error } = await probePresence(copy);
+  const { update, flip } = foldPresence({ presence: copy.presence }, outcome, now, error);
+  await db
+    .update(logArchiveStorage)
+    .set(update)
+    .where(and(eq(logArchiveStorage.id, copy.id), isNull(logArchiveStorage.deletedAt)));
+  if (flip) {
+    log.warn(
+      { logArchiveStorageId: copy.id, storageChannelId: copy.storageChannelId, path: copy.path, flip },
+      "Archived WAL copy presence changed",
+    );
+  }
 }
 
 async function notifyPresenceFlip(row: DueRow, flip: "to_missing" | "to_present") {
@@ -205,8 +266,6 @@ export async function checkBackupPresenceTask(opts: {
   concurrency: number;
 }) {
   const rows = await getDuePresenceRows(opts.batchSize, opts.staleHours);
-  if (rows.length === 0) return { checked: 0, flips: 0 };
-
   const now = new Date();
   const limit = pLimit(opts.concurrency);
   const results = await Promise.all(
@@ -227,9 +286,22 @@ export async function checkBackupPresenceTask(opts: {
     await notifyPresenceFlip(row, flip!);
   }
 
+  const logCopies = await getDueLogCopies(opts.batchSize, opts.staleHours);
+  await Promise.all(
+    logCopies.map((copy) =>
+      limit(async () => {
+        try {
+          await checkLogCopyPresence(copy, now);
+        } catch (err) {
+          log.error({ err, logArchiveStorageId: copy.id }, "log copy presence check failed");
+        }
+      }),
+    ),
+  );
+
   log.info(
-    { checked: rows.length, flips: flipped.length },
+    { checked: rows.length, flips: flipped.length, logCopiesChecked: logCopies.length },
     "Backup presence check done",
   );
-  return { checked: rows.length, flips: flipped.length };
+  return { checked: rows.length, flips: flipped.length, logCopiesChecked: logCopies.length };
 }

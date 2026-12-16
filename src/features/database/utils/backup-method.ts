@@ -16,16 +16,16 @@ export const METHOD_DESCRIPTIONS: Record<BackupEngine, string> = {
     archive: "Each run uploads a full tar(.gz) archive of the directory. Size is the archive size.",
     restic:
         "Each run adds an incremental, deduplicated restic snapshot: only new and changed data is uploaded. " +
-        "Size is the size of the files scanned; the repository grows by the new data plus restic metadata. " +
+        "Size is the new data the snapshot uploaded; the repository grows by it plus restic metadata. " +
         "The repository is always encrypted by restic.",
     sync:
         "Each run mirrors the directory onto each storage: new and changed files are uploaded, files removed " +
         "from the source are deleted from the replica. Only the latest state is kept and it cannot be restored " +
-        "from Portabase. Size is the replica size after the run. Files are stored unencrypted.",
+        "from Portabase. Size is the data the run transferred. Files are stored unencrypted.",
     copy:
         "Each run copies new and changed files onto each storage. Files removed from the source stay on the replica, " +
         "which only grows; a changed file is overwritten, there is no history. It cannot be restored from Portabase. " +
-        "Size is the replica size after the run. Files are stored unencrypted.",
+        "Size is the data the run transferred. Files are stored unencrypted.",
     physical:
         "Each run takes a native PostgreSQL physical backup of the whole cluster: a full backup, then incrementals holding only the blocks changed since the previous backup, until a new full starts the next chain. Needs PostgreSQL 17 or later, a role with REPLICATION and summarize_wal = on. Restoring rebuilds a ready-to-start data directory in the agent's RESTORE_PATH folder; the running server is never touched.",
 };
@@ -35,6 +35,12 @@ export const REPLICA_ENGINES = ["sync", "copy"] as const;
 export const isReplica = (engine: BackupEngine) => engine === "sync" || engine === "copy";
 
 export const isDownloadable = (engine: BackupEngine) => engine === "archive" || engine === "physical";
+
+export const canDownloadBackup = (backup: {parentBackupId: string | null; storages?: {engine: BackupEngine; deletedAt: Date | null}[] | null}) => {
+    if (backup.parentBackupId) return false;
+    const liveStorages = backup.storages?.filter((storage) => storage.deletedAt === null) ?? [];
+    return liveStorages.length === 0 || liveStorages.some((storage) => isDownloadable(storage.engine));
+};
 
 /** Only these engines read the encryption setting: restic always encrypts, sync and copy never do. */
 export const isEncryptable = (engine: BackupEngine) => engine === "archive" || engine === "physical";
@@ -49,11 +55,8 @@ export function describeRun(storage: Pick<BackupStorage, "status" | "size" | "st
         return `${stats.filesNew} new, ${stats.filesChanged} changed, ${stats.filesUnmodified} unmodified${removed} file(s) · ${signedBytes(storage.size ?? 0)} new data`;
     }
     const delta =
-        stats.sizeDelta == null
-            ? ""
-            : stats.sizeDelta === 0
-              ? " · replica size unchanged"
-              : ` · replica size ${signedBytes(stats.sizeDelta)}`;
+        (stats.replicaBytes == null ? "" : ` · replica ${formatBytes(stats.replicaBytes)}`) +
+        (stats.sizeDelta ? ` (${signedBytes(stats.sizeDelta)})` : "");
     if (storage.engine === "copy") {
         return stats.filesTransferred === 0
             ? `Nothing new to copy${delta}`
@@ -64,6 +67,11 @@ export function describeRun(storage: Pick<BackupStorage, "status" | "size" | "st
     }
     return `${stats.filesTransferred} file(s) transferred (${formatBytes(storage.size ?? 0)}), ${stats.filesDeleted} deleted${delta}`;
 }
+
+export const hasBackupMethod = (dbms: string) => dbms === "files" || dbms === "postgresql-cluster" || dbms === "db2";
+
+export const supportsPointInTime = (source: { dbms: string; backupEngine: string }) =>
+    source.dbms === "postgresql-cluster" && source.backupEngine === "physical";
 
 export function engineFromWire(method: unknown): BackupEngine | undefined {
     switch (method) {

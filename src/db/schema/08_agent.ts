@@ -16,6 +16,7 @@ export const agent = pgTable("agents", {
     overrideUrl: text("override_url"),
     isArchived: boolean("is_archived").default(false),
     lastContact: timestamp("last_contact"),
+    keyGeneration: integer("key_generation").notNull().default(0),
     organizationId: uuid("organization_id").references(() => organization.id, {onDelete: "cascade"}),
     ...timestamps
 }, (table) => [

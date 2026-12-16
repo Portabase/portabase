@@ -30,11 +30,34 @@ import {formatDuration} from "@/utils/text";
 export function restoreColumns(
   isAlreadyRestore: boolean,
   activeMember: MemberWithUser,
+  physical: boolean,
 ): ColumnDef<RestorationWith>[] {
   return [
     {
       accessorKey: "id",
       header: "Reference",
+      cell: ({ row }) => {
+        const storageName = row.original.backupStorage?.storageChannel?.name;
+        return (
+        <div className="flex flex-col">
+          <span>{row.original.id}</span>
+          {(row.original.logReplay || storageName) && (
+            <span className="text-xs text-muted-foreground">
+              {[
+                row.original.logReplay && (row.original.logTargetAt ? `to ${formatLocalizedDate(row.original.logTargetAt, { seconds: true })}` : "to the latest moment"),
+                storageName && `from ${storageName}`,
+              ].filter(Boolean).join(" · ")}
+            </span>
+          )}
+          {physical && row.original.status === "success" && (
+            <span className="text-muted-foreground flex flex-wrap items-center gap-1 text-xs">
+              Data directory ready: Postgres replays the WAL at first start.
+              <LogsModalTrigger restorationId={row.original.id} hasLogs={row.original.hasLogs} label="How to start"/>
+            </span>
+          )}
+        </div>
+        );
+      },
     },
     {
       accessorKey: "createdAt",

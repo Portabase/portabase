@@ -17,7 +17,7 @@ import {getServerUrl} from "@/utils/get-server-url";
 import {signBackupToken} from "@/features/storages/utils/backup-url";
 import {env} from "@/env.mjs";
 import path from "path";
-import {getBackupFolderName} from "@/utils/file-prefix";
+import {getBackupFolderName, projectBackupFolder} from "@/utils/file-prefix";
 import {resolveStoragePolicies} from "@/features/database/utils/policy-resolution";
 
 function computeChecksum(buffer: Buffer): string {
@@ -28,7 +28,8 @@ export async function storeBackupFiles(
     backup: Backup,
     database: DatabaseWith,
     file: Buffer,
-    fileName: string
+    fileName: string,
+    encryptionKey: string | null = null,
 ): Promise<StorageResult[]> {
 
     const settings = await db.query.setting.findFirst({
@@ -62,7 +63,7 @@ export async function storeBackupFiles(
 
     // `<folder>/restic` and `<folder>/sync` are served to agents (spec B): keep imports out of them.
     const slug = database.project?.slug;
-    const projectDir = slug === "sync" || slug === "restic" ? `project-${slug}` : slug;
+    const projectDir = slug && projectBackupFolder(slug);
     const path = `${getBackupFolderName()}/${projectDir}/${fileName}`;
     const size = file.length;
     const checksum = computeChecksum(file);
@@ -78,6 +79,7 @@ export async function storeBackupFiles(
                     path,
                     size,
                     checksum,
+                    encryptionKey,
                 })
                 .returning();
 

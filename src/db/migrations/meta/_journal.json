@@ -715,6 +715,111 @@
       "when": 1795636719689,
       "tag": "0101_granular_encryption",
       "breakpoints": true
+    },
+    {
+      "idx": 102,
+      "version": "7",
+      "when": 1796236704101,
+      "tag": "0102_db2_support",
+      "breakpoints": true
+    },
+    {
+      "idx": 103,
+      "version": "7",
+      "when": 1796399669440,
+      "tag": "0103_supabase_datasource",
+      "breakpoints": true
+    },
+    {
+      "idx": 104,
+      "version": "7",
+      "when": 1796577450740,
+      "tag": "0104_edge_key_isolation",
+      "breakpoints": true
+    },
+    {
+      "idx": 105,
+      "version": "7",
+      "when": 1796922586773,
+      "tag": "0105_audit_events",
+      "breakpoints": true
+    },
+    {
+      "idx": 106,
+      "version": "7",
+      "when": 1796924685759,
+      "tag": "0106_merge_notification_log",
+      "breakpoints": true
+    },
+    {
+      "idx": 107,
+      "version": "7",
+      "when": 1797040978439,
+      "tag": "0107_pitr_log_archives",
+      "breakpoints": true
+    },
+    {
+      "idx": 108,
+      "version": "7",
+      "when": 1797054499555,
+      "tag": "0108_log_stream_reported_lineage",
+      "breakpoints": true
+    },
+    {
+      "idx": 109,
+      "version": "7",
+      "when": 1797109330334,
+      "tag": "0109_log_archive_presence",
+      "breakpoints": true
+    },
+    {
+      "idx": 110,
+      "version": "7",
+      "when": 1797152532738,
+      "tag": "0110_log_stream_epochs",
+      "breakpoints": true
+    },
+    {
+      "idx": 111,
+      "version": "7",
+      "when": 1797153661740,
+      "tag": "0111_backup_log_epoch",
+      "breakpoints": true
+    },
+    {
+      "idx": 112,
+      "version": "7",
+      "when": 1797231522669,
+      "tag": "0112_files_backup_written_size",
+      "breakpoints": true
+    },
+    {
+      "idx": 113,
+      "version": "7",
+      "when": 1797235142867,
+      "tag": "0113_files_footprint_kpi",
+      "breakpoints": true
+    },
+    {
+      "idx": 114,
+      "version": "7",
+      "when": 1797271885322,
+      "tag": "0114_pitr_wal_footprint",
+      "breakpoints": true
+    },
+    {
+      "idx": 115,
+      "version": "7",
+      "when": 1797272219891,
+      "tag": "0115_log_stream_health",
+      "breakpoints": true
+    },
+    {
+      "idx": 116,
+      "version": "7",
+      "when": 1797432535693,
+      "tag": "0116_storage_channel_readable_paths",
+      "breakpoints": true
     }
   ]
 }

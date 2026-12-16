@@ -68,13 +68,7 @@ export function BreadCrumbs({}: BreadCrumbsProps) {
                                     ) : (
                                         <> {isForbidden ?
                                             <BreadcrumbLink asChild>
-                                                <Link
-                                                    href={crumb.path}
-                                                    onClick={(e) => e.preventDefault()}
-                                                    className="cursor-not-allowed "
-                                                >
-                                                    {capitalizeFirstLetter(label)}
-                                                </Link>
+                                                <span className="cursor-not-allowed">{capitalizeFirstLetter(label)}</span>
                                             </BreadcrumbLink>
                                             :
                                             <BreadcrumbLink asChild>

@@ -15,18 +15,46 @@ import {
     getBackupActionTextBasedOnActionKind,
     useBackupModal
 } from "@/features/database/components/backup-modal-context";
-import {useState} from "react";
+import {PitrRestoreForm} from "@/features/database/components/pitr-restore-form";
+import {PITR_RESTORE_DESCRIPTION} from "@/features/database/components/pitr-restore-dialog";
+import type {PitrStatus} from "@/features/database/services/log-archive.service";
+import {useEffect, useState} from "react";
 
 
-type DatabaseActionsModalProps = { dbms?: EDbmsSchema }
+type DatabaseActionsModalProps = { dbms?: EDbmsSchema; pitr?: PitrStatus | null }
 
 
-export const DatabaseBackupActionsModal = ({dbms}: DatabaseActionsModalProps) => {
+export const DatabaseBackupActionsModal = ({dbms, pitr}: DatabaseActionsModalProps) => {
     const [isDirty, setIsDirty] = useState(false);
+    const [backupOnly, setBackupOnly] = useState(false);
     const {open, action, backup, closeModal} = useBackupModal();
+    useEffect(() => {
+        if (!open) setBackupOnly(false);
+    }, [open]);
     if (!backup || !action) return null;
     const text = getBackupActionTextBasedOnActionKind(action);
     const isPresence = action === "presence";
+    const pitrBase = action === "restore" && !backupOnly ? pitr?.bases.find((base) => base.backupId === backup.id) : undefined;
+
+    if (pitr && pitrBase) {
+        return (
+            <Dialog open={open} onOpenChange={closeModal}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Restore to a point in time</DialogTitle>
+                        <DialogDescription>{PITR_RESTORE_DESCRIPTION}</DialogDescription>
+                    </DialogHeader>
+                    <PitrRestoreForm
+                        databaseId={backup.databaseId}
+                        channels={pitr.channels}
+                        initialTargetAt={pitrBase.consistentAt}
+                        onDone={closeModal}
+                        onBackupOnly={() => setBackupOnly(true)}
+                    />
+                </DialogContent>
+            </Dialog>
+        );
+    }
 
 
     return (
@@ -50,7 +78,7 @@ export const DatabaseBackupActionsModal = ({dbms}: DatabaseActionsModalProps) =>
                 )}
                 {isPresence
                     ? <BackupPresenceDetails backup={backup}/>
-                    : <BackupActionsForm backup={backup} action={action} onDirtyChange={setIsDirty}/>}
+                    : <BackupActionsForm backup={backup} action={action} dbms={dbms} onDirtyChange={setIsDirty}/>}
             </DialogContent>
         </Dialog>
     )

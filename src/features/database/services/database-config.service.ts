@@ -3,18 +3,21 @@ import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import * as drizzleDb from "@/db";
 import { withUpdatedAt } from "@/db/utils";
-import { type DatabaseConfigFormType, pruneAgentConfig } from "@/features/database/schemas/database-config.schema";
-import { getMasterServerKeyContent } from "@/features/agents/utils/keys.server";
+import { type DatabaseConfigFormType, databaseTypeOptions, postgresTlsOn, pruneAgentConfig } from "@/features/database/schemas/database-config.schema";
+import { getCredentialKeyring } from "@/features/agents/utils/keys.server";
+import type { CredentialKeyring } from "@/features/database/utils/credential-cipher";
 import { encryptConfigSecrets } from "@/features/database/utils/credential-crypto";
 import { unsupportedSnapshotPattern } from "@/features/database/utils/backup-engine";
-import { engineFromWire, splitMethod } from "@/features/database/utils/backup-method";
+import { engineFromWire, hasBackupMethod, splitMethod } from "@/features/database/utils/backup-method";
 import {
   agentSupportsDatabaseConfig,
-  agentSupportsFiles,
+  agentSupportsDbms,
   agentSupportsPhysical,
+  agentSupportsPostgresTls,
   MIN_DATABASE_CONFIG_AGENT_VERSION,
-  MIN_FILES_AGENT_VERSION,
+  MIN_DBMS_AGENT_VERSION,
   MIN_PHYSICAL_AGENT_VERSION,
+  MIN_POSTGRES_TLS_AGENT_VERSION,
 } from "@/features/agents/utils/version";
 
 export class DatabaseConfigError extends Error {
@@ -22,6 +25,9 @@ export class DatabaseConfigError extends Error {
     super(message);
   }
 }
+
+const pitrOn = (config: unknown) => (config as { options?: { pitr?: unknown } } | null)?.options?.pitr === true;
+const TLS_TOO_OLD = `Postgres TLS requires agent ${MIN_POSTGRES_TLS_AGENT_VERSION} or later`;
 
 export async function upsertDatabaseConfig({
   agentId,
@@ -34,15 +40,15 @@ export async function upsertDatabaseConfig({
   agentDatabaseId?: string;
   data: DatabaseConfigFormType;
 }) {
-  let masterKey: Buffer;
+  let keyring: CredentialKeyring;
   try {
-    masterKey = await getMasterServerKeyContent();
+    keyring = await getCredentialKeyring();
   } catch {
     throw new DatabaseConfigError("Encryption key unavailable; cannot store credentials", 500);
   }
 
   const { config: nextConfig, method } = splitMethod(pruneAgentConfig(data.config as Record<string, unknown>));
-  const hasMethod = data.dbms === "files" || data.dbms === "postgresql-cluster";
+  const hasMethod = hasBackupMethod(data.dbms);
 
   if (databaseId) {
     const existing = await db.query.database.findFirst({
@@ -62,12 +68,29 @@ export async function upsertDatabaseConfig({
     if (badPattern) {
       throw new DatabaseConfigError(`Exclude pattern "${badPattern}": brace patterns {a,b} are not supported in Snapshots mode.`);
     }
+    if (engine === "physical" && existing.config != null && pitrOn(nextConfig) && !pitrOn(existing.config)) {
+      const [stopping] = await db
+        .select({ databaseId: drizzleDb.schemas.logStream.databaseId })
+        .from(drizzleDb.schemas.logStream)
+        .where(eq(drizzleDb.schemas.logStream.databaseId, databaseId));
+      if (stopping) {
+        throw new DatabaseConfigError("Point-in-time recovery is still stopping on the agent. Wait until the stream is stopped, then turn it on again.");
+      }
+    }
+
+    if (postgresTlsOn(nextConfig) && !postgresTlsOn(existing.config)) {
+      const agent = await db.query.agent.findFirst({
+        where: eq(drizzleDb.schemas.agent.id, agentId),
+        columns: { version: true },
+      });
+      if (!agentSupportsPostgresTls(agent?.version)) throw new DatabaseConfigError(TLS_TOO_OLD);
+    }
 
     const config = encryptConfigSecrets(
       data.dbms,
       nextConfig,
       existing.config as Record<string, unknown> | null,
-      masterKey,
+      keyring,
     );
 
     const [updated] = await db
@@ -91,8 +114,12 @@ export async function upsertDatabaseConfig({
   if (!agentSupportsDatabaseConfig(agent.version)) {
     throw new DatabaseConfigError(`Declaring databases from the dashboard requires agent ${MIN_DATABASE_CONFIG_AGENT_VERSION} or later`);
   }
-  if (data.dbms === "files" && !agentSupportsFiles(agent.version)) {
-    throw new DatabaseConfigError(`Files sources require agent ${MIN_FILES_AGENT_VERSION} or later`);
+  if (!agentSupportsDbms(agent.version, data.dbms)) {
+    const label = databaseTypeOptions.find((option) => option.value === data.dbms)?.label ?? data.dbms;
+    throw new DatabaseConfigError(`${label} sources require agent ${MIN_DBMS_AGENT_VERSION[data.dbms]} or later`);
+  }
+  if (postgresTlsOn(nextConfig) && !agentSupportsPostgresTls(agent.version)) {
+    throw new DatabaseConfigError(TLS_TOO_OLD);
   }
   if (engine === "physical" && !agentSupportsPhysical(agent.version)) {
     throw new DatabaseConfigError(`Physical backups require agent ${MIN_PHYSICAL_AGENT_VERSION} or later`);
@@ -102,7 +129,7 @@ export async function upsertDatabaseConfig({
     throw new DatabaseConfigError(`Exclude pattern "${badPattern}": brace patterns {a,b} are not supported in Snapshots mode.`);
   }
 
-  const config = encryptConfigSecrets(data.dbms, nextConfig, undefined, masterKey);
+  const config = encryptConfigSecrets(data.dbms, nextConfig, undefined, keyring);
 
   const [created] = await db
     .insert(drizzleDb.schemas.database)

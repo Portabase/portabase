@@ -4,10 +4,11 @@ import { auth } from "@/lib/auth/auth";
 import { zString } from "@/lib/zod";
 import z from "zod";
 import { db } from "@/db";
-import {action} from "@/lib/safe-actions/actions";
+import {publicAction} from "@/lib/safe-actions/actions";
 
 //TODO: to be continued...
-export const forgotPasswordAction = action
+export const forgotPasswordAction = publicAction
+    .metadata({audit: {code: 1011, input: (input) => ({email: input?.schema?.email})}})
     .inputSchema(
         z.object({
             schema: z.object({

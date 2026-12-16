@@ -4,7 +4,11 @@ import { createGunzip, createGzip } from "node:zlib";
 import * as tar from "tar-stream";
 import { getArchiveEntryMatcher, getFileExtension } from "@/utils/common";
 import { logger } from "@/lib/logger";
-import { getMasterServerKeyContent } from "@/features/agents/utils/keys.server";
+import { resolveKeyRef } from "@/features/agents/utils/keys.server";
+import { backupKeyFor } from "@/features/agents/utils/restore-key";
+import { formatEncryptionKey, importKeyCandidates } from "@/utils/status-crypto";
+import { headerKid, reencryptBuffer } from "@/lib/backup-crypto/stream";
+import type { Agent } from "@/db/schema/08_agent";
 
 const log = logger.child({ module: "features/database/archive-inspect" });
 
@@ -14,6 +18,8 @@ export type InspectResult = {
   kind: UploadKind;
   storeExtension: string;
   innerName?: string;
+  encryptionKey?: string | null;
+  rewritten?: Buffer;
 };
 
 export class InvalidUploadError extends Error {
@@ -42,7 +48,7 @@ function isEncrypted(buffer: Buffer): boolean {
   return buffer.subarray(0, ENCRYPTED_HEADER_PREFIX.length).equals(ENCRYPTED_HEADER_PREFIX);
 }
 
-function decryptFirstChunk(buffer: Buffer, masterKey: Buffer): Buffer {
+function decryptFirstChunk(buffer: Buffer, key: Buffer): Buffer | null {
   const headerEnd = buffer.indexOf(0x0a);
   let baseNonce: unknown;
   try {
@@ -63,12 +69,12 @@ function decryptFirstChunk(buffer: Buffer, masterKey: Buffer): Buffer {
   }
 
   const nonce = Buffer.concat([Buffer.from(baseNonce), Buffer.alloc(4)]);
-  const decipher = createDecipheriv("aes-256-gcm", masterKey, nonce);
+  const decipher = createDecipheriv("aes-256-gcm", key, nonce);
   decipher.setAuthTag(chunk.subarray(chunk.length - GCM_TAG_BYTES));
   try {
     return Buffer.concat([decipher.update(chunk.subarray(0, chunk.length - GCM_TAG_BYTES)), decipher.final()]);
   } catch {
-    throw new InvalidUploadError("Encrypted backup is corrupted or was encrypted with another instance's master key.");
+    return null;
   }
 }
 
@@ -94,6 +100,9 @@ function listTarEntries(buffer: Buffer): Promise<string[]> {
 }
 
 function rawUploadExtension(dbms: string, fileName: string): string {
+  if (dbms === "supabase") {
+    throw new InvalidUploadError("Supabase backup must be a .tar.gz holding roles.sql, schema.sql and data.sql.");
+  }
   if (dbms !== "mssql") return getFileExtension(dbms);
   const match = getArchiveEntryMatcher(dbms).exec(fileName);
   if (!match) {
@@ -102,24 +111,53 @@ function rawUploadExtension(dbms: string, fileName: string): string {
   return match[0].toLowerCase();
 }
 
+const DB2_IMAGE_NAME = /^[A-Za-z0-9_]+\.0\.[A-Za-z0-9_]+\.DBPART\d{3}\.\d{14}\.001$/;
+
+function rawUploadEntryName(dbms: string, fileName: string): string {
+  if (dbms !== "db2") return `backup${rawUploadExtension(dbms, fileName)}`;
+  const imageName = fileName.split(/[\\/]/).pop() ?? "";
+  if (!DB2_IMAGE_NAME.test(imageName)) {
+    throw new InvalidUploadError("Db2 backup must keep its image name: DATABASE.0.INSTANCE.DBPART000.<timestamp>.001.");
+  }
+  return imageName;
+}
+
 export async function inspectUpload(
   buffer: Buffer,
   dbms: string,
   fileName: string,
+  agent: Pick<Agent, "id" | "keyGeneration" | "version"> | null,
+  generatedId: string | null,
 ): Promise<InspectResult> {
   log.info({ dbms, size: buffer.length }, "Inspecting uploaded backup");
 
   if (isEncrypted(buffer)) {
-    const firstChunk = decryptFirstChunk(buffer, await getMasterServerKeyContent());
-    if (!isGzip(firstChunk)) {
-      throw new InvalidUploadError("Encrypted backup does not contain a tar.gz archive.");
+    for (const ref of importKeyCandidates(headerKid(buffer), agent, generatedId)) {
+      const key = await resolveKeyRef(ref);
+      const firstChunk = decryptFirstChunk(buffer, key);
+      if (!firstChunk) continue;
+      if (!isGzip(firstChunk)) {
+        throw new InvalidUploadError("Encrypted backup does not contain a tar.gz archive.");
+      }
+      const target = agent && generatedId ? backupKeyFor(agent, generatedId) : null;
+      if (ref.type === "master" && target && target.type !== "master") {
+        log.info({ dbms, target: target.type }, "Legacy encrypted backup re-encrypted to the target key");
+        const kid = formatEncryptionKey(target);
+        return {
+          kind: "encrypted",
+          storeExtension: ".tar.gz.enc",
+          encryptionKey: kid,
+          rewritten: reencryptBuffer(buffer, key, await resolveKeyRef(target), target.type === "db" ? kid : null),
+        };
+      }
+      log.info({ dbms }, "Encrypted tar.gz backup detected, storing as is");
+      return { kind: "encrypted", storeExtension: ".tar.gz.enc", encryptionKey: formatEncryptionKey(ref) };
     }
-    log.info({ dbms }, "Encrypted tar.gz backup detected, storing as is");
-    return { kind: "encrypted", storeExtension: ".tar.gz.enc" };
+    throw new InvalidUploadError("Encrypted with another key: decrypt it with the CLI, then import the plain archive.");
   }
 
   if (!isGzip(buffer)) {
-    const innerName = `backup${rawUploadExtension(dbms, fileName)}`;
+    const innerName = rawUploadEntryName(dbms, fileName);
     log.info(
       { dbms, innerName },
       "Native (non-gzip) upload, will wrap into tar.gz before storing",
@@ -131,6 +169,9 @@ export async function inspectUpload(
   try {
     entries = await listTarEntries(buffer);
   } catch (error) {
+    if (dbms === "supabase") {
+      throw new InvalidUploadError("Supabase backup must be a .tar.gz holding roles.sql, schema.sql and data.sql.");
+    }
     log.info(
       { dbms, error: error instanceof Error ? error.message : "unknown" },
       "Gzip is not a tar archive, treating as raw dump",

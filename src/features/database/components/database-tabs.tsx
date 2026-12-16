@@ -65,6 +65,7 @@ export const DatabaseTabs = (props: DatabaseTabsProps) => {
                             isAlreadyRestore={props.isAlreadyRestore}
                             activeMember={props.activeMember}
                             databaseId={props.database.id}
+                            physical={props.database.backupEngine === "physical"}
                         />
                     </TabsContent>
                 </Tabs>

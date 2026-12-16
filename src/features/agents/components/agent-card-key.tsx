@@ -6,16 +6,37 @@ import {Copy, Check, Eye, EyeOff} from "lucide-react";
 import {useState} from "react";
 import {copyToClipboardWithMeta} from "@/components/common/copy-button";
 import {Card, CardContent, CardDescription, CardHeader, CardTitle} from "@/components/ui/card";
+import {AgentRegenerateKeyButton} from "@/features/agents/components/agent-regenerate-key-button";
 
 export type AgentCardKeyProps = {
-    edgeKey: string;
+    edgeKey: string | null;
     agentName: string;
+    agentId: string;
+    agentVersion: string | null;
+    canRegenerate?: boolean;
 };
 
-export const AgentCardKey = ({edgeKey, agentName}: AgentCardKeyProps) => {
+export const AgentCardKey = ({edgeKey, agentName, agentId, agentVersion, canRegenerate = false}: AgentCardKeyProps) => {
     const [isCopiedKey, setIsCopiedKey] = useState(false);
     const [isCopiedCommand, setIsCopiedCommand] = useState(false);
     const [isVisible, setIsVisible] = useState(false);
+
+    if (!edgeKey) {
+        if (!canRegenerate) return null;
+        return (
+            <Card className="border-muted/60 py-0 shadow-none">
+                <CardHeader className="px-4 py-4">
+                    <CardTitle className="text-sm font-semibold tracking-tight uppercase">Edge key</CardTitle>
+                    <CardDescription className="text-xs leading-relaxed">
+                        This agent uses the legacy shared key. Regenerate it to get an isolated key.
+                    </CardDescription>
+                </CardHeader>
+                <CardContent className="px-4 pb-4">
+                    <AgentRegenerateKeyButton agentId={agentId} agentVersion={agentVersion}/>
+                </CardContent>
+            </Card>
+        );
+    }
 
     const command = `portabase agent create "${agentName}" --key ${edgeKey}`;
     const maskedKey = "••••••••••••••••••••••••••••••••";
@@ -42,7 +63,7 @@ export const AgentCardKey = ({edgeKey, agentName}: AgentCardKeyProps) => {
                                 <div className="relative flex-1">
                                     <Input
                                         readOnly
-                                        value={isVisible ? command : `portabase agent create"${agentName}" --key ${maskedKey}`}
+                                        value={isVisible ? command : `portabase agent create "${agentName}" --key ${maskedKey}`}
                                         onFocus={(e) => {
                                             setIsVisible(true);
                                             handleCopy(command, setIsCopiedCommand);
@@ -140,6 +161,7 @@ export const AgentCardKey = ({edgeKey, agentName}: AgentCardKeyProps) => {
                             </div>
                         </CardContent>
                     </Card>
+                    {canRegenerate && <AgentRegenerateKeyButton agentId={agentId} agentVersion={agentVersion}/>}
         </div>
     );
 };

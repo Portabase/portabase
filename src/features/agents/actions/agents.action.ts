@@ -2,7 +2,7 @@
 import {action, ActionError, userAction} from "@/lib/safe-actions/actions";
 import {AgentSchema} from "@/features/agents/schemas/agents.schema";
 import {z} from "zod";
-import {eq, and, ne, count, desc, isNull} from "drizzle-orm";
+import {eq, and, ne, count, desc, isNull, sql} from "drizzle-orm";
 import {db} from "@/db";
 import * as drizzleDb from "@/db";
 import {slugify} from "@/utils/slugify";
@@ -11,6 +11,12 @@ import {maskDatabasesSecretsForClient} from "@/features/database/utils/credentia
 import {generateEdgeKey} from "@/utils/edge_key";
 import {getServerUrl} from "@/utils/get-server-url";
 import {assertCanManageOrganization} from "@/lib/acl/organization-guard";
+import {withUpdatedAt} from "@/db/utils";
+import {logger} from "@/lib/logger";
+import {clearLocalStorageAuth} from "@/lib/local-storage/agent-auth";
+import {getOrganization} from "@/lib/auth/auth";
+
+const log = logger.child({module: "agents/actions"});
 
 const verifySlugUniqueness = async (slug: string, agentId?: string) => {
     const conditions = agentId ? and(eq(drizzleDb.schemas.agent.slug, slug), ne(drizzleDb.schemas.agent.id, agentId)) : eq(drizzleDb.schemas.agent.slug, slug);
@@ -36,6 +42,7 @@ export async function createAgentService(input: CreateAgentInput) {
             ...input.data,
             slug,
             organizationId: input.organizationId,
+            keyGeneration: 1,
         })
         .returning();
 
@@ -52,22 +59,23 @@ export async function createAgentService(input: CreateAgentInput) {
 
 
 
-export const createAgentAction = userAction.inputSchema(
+export const createAgentAction = userAction
+    .metadata({audit: {code: 7001, target: {type: "agent", idFromResult: (data) => data?.data?.id, organizationId: (input) => input?.organizationId}}}).inputSchema(
     z.object({
         organizationId: z.string().optional(),
         data: AgentSchema,
     })
 ).action(async ({parsedInput, ctx}) => {
-    // The edge key returned below embeds the master key.
     await assertCanManageOrganization(ctx.user, parsedInput.organizationId);
     const createdAgent = await createAgentService(parsedInput);
     return {
         data: createdAgent,
-        edgeKey: await generateEdgeKey(getServerUrl(), createdAgent.id),
+        edgeKey: await generateEdgeKey(getServerUrl(), createdAgent),
     };
 });
 
 export const updateAgentAction = userAction
+    .metadata({audit: {code: 7002, target: {type: "agent", id: (input) => input?.id}}})
     .inputSchema(
         z.object({
             id: z.string(),
@@ -94,7 +102,8 @@ export const updateAgentAction = userAction
         };
     });
 
-export const getAgentAction = userAction.inputSchema(z.string()).action(async ({parsedInput}) => {
+export const getAgentAction = userAction
+    .metadata({audit: false}).inputSchema(z.string()).action(async ({parsedInput, ctx}) => {
     const agent = await db.query.agent.findFirst({
         where: eq(drizzleDb.schemas.agent.id, parsedInput),
         with: {
@@ -105,6 +114,18 @@ export const getAgentAction = userAction.inputSchema(z.string()).action(async ({
     });
 
     if (agent) {
+        const organization = await getOrganization({});
+        const linked = !!organization && (
+            agent.organizationId === organization.id ||
+            !!await db.query.organizationAgent.findFirst({
+                where: and(
+                    eq(drizzleDb.schemas.organizationAgent.agentId, agent.id),
+                    eq(drizzleDb.schemas.organizationAgent.organizationId, organization.id),
+                ),
+                columns: {agentId: true},
+            })
+        );
+        await assertCanManageOrganization(ctx.user, linked ? organization?.id : null, "canManageAgents");
         agent.databases = maskDatabasesSecretsForClient(agent.databases);
     }
 
@@ -114,3 +135,31 @@ export const getAgentAction = userAction.inputSchema(z.string()).action(async ({
     };
 });
 
+
+export const regenerateAgentKeyAction = userAction
+    .metadata({audit: {code: 7004, target: {type: "agent", id: (input) => input?.agentId}}})
+    .inputSchema(z.object({agentId: z.string().uuid()}))
+    .action(async ({parsedInput, ctx}) => {
+        const agent = await db.query.agent.findFirst({
+            where: eq(drizzleDb.schemas.agent.id, parsedInput.agentId),
+            columns: {organizationId: true},
+        });
+        if (!agent) throw new ActionError("Agent not found");
+        await assertCanManageOrganization(ctx.user, agent.organizationId, "canManageAgents");
+
+        const [updated] = await db
+            .update(drizzleDb.schemas.agent)
+            .set(withUpdatedAt({keyGeneration: sql`${drizzleDb.schemas.agent.keyGeneration} + 1`}))
+            .where(eq(drizzleDb.schemas.agent.id, parsedInput.agentId))
+            .returning();
+
+        clearLocalStorageAuth(updated.id);
+        log.warn({agentId: updated.id, keyGeneration: updated.keyGeneration, userId: ctx.user.id}, "Agent key regenerated");
+
+        return {
+            data: {
+                edgeKey: await generateEdgeKey(updated.overrideUrl ?? getServerUrl(), updated),
+                keyGeneration: updated.keyGeneration,
+            },
+        };
+    });

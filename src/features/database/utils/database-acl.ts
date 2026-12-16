@@ -4,7 +4,7 @@ import * as drizzleDb from "@/db";
 import {currentUser} from "@/lib/auth/current-user";
 import {getActiveMember, getOrganization} from "@/lib/auth/auth";
 import {computeOrganizationPermissions} from "@/lib/acl/organization-acl";
-import {isAgentOnline} from "@/features/agents/utils/status/agent-status";
+import {isAgentOnline, isReportedInLastPing} from "@/features/agents/utils/status/agent-status";
 import {PolicyScope} from "@/features/database/schemas/policy-scope.schema";
 
 export class DatabaseNotFoundError extends Error {
@@ -18,6 +18,29 @@ export class UnauthorizedError extends Error {
     constructor(databaseId: string, message = `Not authorized to delete this database: ${databaseId}`) {
         super(message);
         this.name = "UnauthorizedError";
+    }
+}
+
+export class LogStreamActiveError extends Error {
+    constructor() {
+        super("Turn off point-in-time recovery and wait until its stream is stopped before deleting this source.");
+        this.name = "LogStreamActiveError";
+    }
+}
+
+export async function assertNoLogStream(databaseId: string): Promise<void> {
+    const [stream] = await db
+        .select({
+            databaseUpdatedAt: drizzleDb.schemas.database.updatedAt,
+            agentLastContact: drizzleDb.schemas.agent.lastContact,
+        })
+        .from(drizzleDb.schemas.logStream)
+        .innerJoin(drizzleDb.schemas.database, eq(drizzleDb.schemas.database.id, drizzleDb.schemas.logStream.databaseId))
+        .leftJoin(drizzleDb.schemas.agent, eq(drizzleDb.schemas.agent.id, drizzleDb.schemas.database.agentId))
+        .where(eq(drizzleDb.schemas.logStream.databaseId, databaseId))
+        .limit(1);
+    if (stream && isAgentOnline(stream.agentLastContact) && isReportedInLastPing(stream.databaseUpdatedAt, stream.agentLastContact)) {
+        throw new LogStreamActiveError();
     }
 }
 
@@ -67,7 +90,7 @@ export async function assertCanDeleteDatabase(databaseId: string): Promise<void>
         throw new UnauthorizedError(databaseId);
     }
 
-    if (isAgentOnline(agent.lastContact)) {
+    if (isAgentOnline(agent.lastContact) && isReportedInLastPing(database.updatedAt, agent.lastContact)) {
         throw new AgentOnlineError(databaseId);
     }
 }

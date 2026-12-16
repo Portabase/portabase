@@ -1,4 +1,4 @@
-import {pgTable, text, boolean, timestamp, uuid, integer, pgEnum, bigint, index, check, jsonb, type AnyPgColumn} from "drizzle-orm/pg-core";
+import {pgTable, text, boolean, timestamp, uuid, integer, pgEnum, bigint, index, check, jsonb, numeric, type AnyPgColumn} from "drizzle-orm/pg-core";
 import {Agent, agent, AgentWith} from "./08_agent";
 import {Project, project} from "./06_project";
 import type {Organization} from "./03_organization";
@@ -11,6 +11,7 @@ import {AlertPolicy, alertPolicy} from "@/db/schema/10_alert-policy";
 import {StoragePolicy, storagePolicy} from "@/db/schema/13_storage-policy";
 import {BackupStorageWith, backupStorage} from "@/db/schema/14_storage-backup";
 import {JobLog, jobLog} from "@/db/schema/17_job-log";
+import {logArchive, logStream} from "@/db/schema/19_log-archive";
 
 export const database = pgTable("databases", {
     id: uuid("id").primaryKey().defaultRandom(),
@@ -56,6 +57,7 @@ export const backup = pgTable(
         parentBackupId: uuid("parent_backup_id").references((): AnyPgColumn => backup.id, {onDelete: "cascade"}),
         // Physical sources: "Full backup now" — the dashboard offers no parent for this backup.
         fullRequested: boolean("full_requested").default(false).notNull(),
+        logEpoch: uuid("log_epoch"),
         ...timestamps
     },
     (table) => [
@@ -73,6 +75,11 @@ export const backupManifest = pgTable("backup_manifests", {
         .primaryKey()
         .references(() => backup.id, {onDelete: "cascade"}),
     manifest: text("manifest").notNull(),
+    lineage: text("lineage"),
+    logEpoch: uuid("log_epoch"),
+    startPosition: numeric("start_position", {precision: 39, scale: 0}),
+    endPosition: numeric("end_position", {precision: 39, scale: 0}),
+    consistentAt: timestamp("consistent_at", {withTimezone: true}),
 });
 
 export const retentionPolicyType = pgEnum("retention_policy_type", ["count", "days", "gfs"]);
@@ -105,6 +112,9 @@ export const restoration = pgTable("restorations", {
         .notNull()
         .references(() => backup.id, {onDelete: "cascade"}),
     databaseId: uuid("database_id").references(() => database.id, {onDelete: "cascade"}),
+    logReplay: boolean("log_replay").notNull().default(false),
+    logTargetAt: timestamp("log_target_at", {withTimezone: true}),
+    logEndPosition: numeric("log_end_position", {precision: 39, scale: 0}),
     ...timestamps
 
 });
@@ -120,6 +130,8 @@ export const databaseRelations = relations(database, ({one, many}) => ({
     restorations: many(restoration),
     alertPolicies: many(alertPolicy),
     storagePolicies: many(storagePolicy),
+    logStream: one(logStream),
+    logArchives: many(logArchive),
 }));
 
 export const backupRelations = relations(backup, ({one, many}) => ({
@@ -193,6 +205,7 @@ export type BackupWith = Backup & {
 export type RestorationWith = Restoration & {
     logs?: JobLog[] | null;
     hasLogs?: boolean;
+    backupStorage?: { storageChannel: { name: string } | null } | null;
 };
 
 

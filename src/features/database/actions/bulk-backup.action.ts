@@ -14,6 +14,7 @@ const bulkSchema = z.object({
 });
 
 export const bulkBackupAction = userAction
+    .metadata({audit: {code: 6001, target: {type: "database", id: (input) => input?.databaseIds}}})
     .inputSchema(bulkSchema)
     .action(async ({parsedInput}): Promise<ServerActionResult<{queued: number; skipped: {databaseId: string; reason: string}[]}>> => {
         try {

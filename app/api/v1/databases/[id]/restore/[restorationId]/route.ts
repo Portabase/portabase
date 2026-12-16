@@ -23,5 +23,5 @@ export const DELETE = withApiKey(
             log.error({error}, "Error in DELETE restoration");
             return NextResponse.json({error: "Internal server error"}, {status: 500});
         }
-    }
+    }, {code: 6105, target: {type: "restoration", param: "restorationId"}}
 );

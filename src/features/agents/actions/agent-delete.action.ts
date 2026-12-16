@@ -113,6 +113,7 @@ export async function deleteAgentService(input: DeleteAgentInput): Promise<Agent
 }
 
 export const deleteAgentAction = userAction
+    .metadata({audit: {code: 7003, target: {type: "agent", id: (input) => input?.agentId, organizationId: (input) => input?.organizationId}}})
     .inputSchema(
         z.object({
             agentId: zString(),
@@ -121,7 +122,6 @@ export const deleteAgentAction = userAction
         })
     )
     .action(async ({parsedInput, ctx}): Promise<ServerActionResult<Agent>> => {
-        // The agent is archived for every organization: the rule follows its owner, not the given organizationId.
         const agent = await db.query.agent.findFirst({
             where: eq(drizzleDb.schemas.agent.id, parsedInput.agentId),
             columns: {organizationId: true},

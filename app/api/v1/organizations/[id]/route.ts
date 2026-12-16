@@ -8,7 +8,7 @@ import {
   requireOrg,
 } from "@/lib/api-v1/services/organizations";
 import { deleteOrganizationService } from "@/features/organizations/actions/organization.action";
-import { DEFAULT_ORGANIZATION_SLUG } from "@/features/organizations/constants";
+import { DEFAULT_ORGANIZATION_DELETE_REFUSED, DEFAULT_ORGANIZATION_SLUG } from "@/features/organizations/constants";
 
 const log = logger.child({ module: "api/v1/organizations/[id]" });
 
@@ -26,7 +26,7 @@ export const GET = withApiKey(
       log.error({ error }, "Error in GET /api/v1/organizations/[id]");
       return NextResponse.json({ error: "Internal server error" }, { status: 500 });
     }
-  }
+  }, false
 );
 
 export const DELETE = withApiKey(
@@ -41,10 +41,7 @@ export const DELETE = withApiKey(
 
       const org = await getOrganizationById(guard.data.orgId);
       if (org?.slug === DEFAULT_ORGANIZATION_SLUG) {
-        return NextResponse.json(
-          { error: "The default organization cannot be deleted." },
-          { status: 403 }
-        );
+        return NextResponse.json({ error: DEFAULT_ORGANIZATION_DELETE_REFUSED }, { status: 403 });
       }
 
       if (await organizationHasProjects(guard.data.orgId)) {
@@ -60,5 +57,5 @@ export const DELETE = withApiKey(
       log.error({ error }, "Error in DELETE /api/v1/organizations/[id]");
       return NextResponse.json({ error: "Internal server error" }, { status: 500 });
     }
-  }
+  }, {code: 3003, target: {type: "organization"}}
 );

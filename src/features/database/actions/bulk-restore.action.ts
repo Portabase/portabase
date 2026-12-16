@@ -6,14 +6,14 @@ import {db} from "@/db";
 import * as drizzleDb from "@/db";
 import {ServerActionResult} from "@/types/action-type";
 import {REPLICA_ENGINES} from "@/features/database/utils/backup-method";
-import {userAction, ActionError} from "@/lib/safe-actions/actions";
+import {userAction, ActionError, ForbiddenError} from "@/lib/safe-actions/actions";
 import {getActiveMember, getOrganization} from "@/lib/auth/auth";
 
 export async function assertDatabasesInOrgProject(projectId: string, databaseIds: string[]) {
     const organization = await getOrganization({});
     if (!organization) throw new ActionError("No active organization.");
     const activeMember = await getActiveMember();
-    if (!activeMember || activeMember.role === "member") throw new ActionError("Not authorized");
+    if (!activeMember || activeMember.role === "member") throw new ForbiddenError("Not authorized");
 
     const project = await db.query.project.findFirst({
         where: and(
@@ -109,6 +109,7 @@ const bulkSchema = z.object({
 });
 
 export const bulkRestorePreviewAction = userAction
+    .metadata({audit: false})
     .inputSchema(bulkSchema)
     .action(async ({parsedInput}): Promise<ServerActionResult<RestorePreviewRow[]>> => {
         try {
@@ -129,6 +130,7 @@ export const bulkRestorePreviewAction = userAction
     });
 
 export const bulkRestoreLatestAction = userAction
+    .metadata({audit: {code: 6101, target: {type: "database", id: (input) => input?.databaseIds}}})
     .inputSchema(bulkSchema)
     .action(async ({parsedInput}): Promise<ServerActionResult<{queued: number; skipped: {databaseId: string; reason: string}[]}>> => {
         try {
