@@ -7,7 +7,7 @@
 <h3 align="center">Portabase</h3>
 
   <p align="center" style="margin-top: 20px; font-style: italic;">
-  <i>Portabase is a tool designed to simplify the backup and restoration of your database instances. It integrates seamlessly with <a href="https://github.com/Portabase/agent-rust">Portabase agents</a> for managing operations securely and efficiently.</i>
+  <i>Portabase is a tool designed to simplify the backup and restoration of your database instances. It integrates seamlessly with <a href="https://github.com/Portabase/agent">Portabase agents</a> for managing operations securely and efficiently.</i>
   </p>
 
 
@@ -45,9 +45,9 @@
         <a href="https://portabase.io">Website</a> •
         <a href="https://portabase.io/docs">Documentation</a> •
         <a href="https://www.youtube.com/watch?v=nSTzT27GgAg">Demo</a> •
-        <a href="https://portabase.io/docs/dashboard/setup">Installation</a> •
-        <a href="https://github.com/Portabase/portabase/issues/new?labels=bug&template=bug-report---.md">Report Bug</a> •
-        <a href="https://github.com/Portabase/portabase/issues/new?labels=enhancement&template=feature-request---.md">Request Feature</a>
+        <a href="https://portabase.io/docs/installation">Installation</a> •
+        <a href="https://github.com/Portabase/portabase/issues/new?template=bug_report.yml">Report Bug</a> •
+        <a href="https://github.com/Portabase/portabase/issues/new?template=feature_request.yml">Request Feature</a>
     </strong>
   </p>
 
@@ -58,14 +58,16 @@
 
 ## Installation
 
-You have 5 ways to install Portabase:
+Ways to install Portabase:
 
-- Automated CLI (recommended) - [details](https://portabase.io/docs/dashboard/setup#cli)
-- Docker Run - [details](https://portabase.io/docs/dashboard/setup#docker)
-- Docker Compose setup - [details](https://portabase.io/docs/dashboard/setup#docker-compose)
-- Unraid Community Apps - [details](https://ca.unraid.net/apps/portabase-dashboard-1sdc97m05ufd7q) - [unraid support thread](https://forums.unraid.net/topic/199072-support-portabase-dashboard-agent-dockers/)
-- Kubernetes with Helm - [details](https://portabase.io/docs/dashboard/setup#helm)
-- Development setup - [details](https://portabase.io/docs/dashboard/setup#development)
+- Automated CLI (recommended) - [details](https://portabase.io/docs/installation/cli)
+- Docker Run or Docker Compose - [details](https://portabase.io/docs/installation/docker)
+- Kubernetes with Helm - [details](https://portabase.io/docs/installation/kubernetes)
+- Unraid Community Apps - [details](https://portabase.io/docs/installation/unraid) - [Community Apps](https://ca.unraid.net/apps/portabase-dashboard-1sdc97m05ufd7q) - [support thread](https://forums.unraid.net/topic/199072-support-portabase-dashboard-agent-dockers/)
+- Coolify - [details](https://portabase.io/docs/installation/coolify)
+- Dokploy - [details](https://portabase.io/docs/installation/dokploy)
+- Proxmox - [details](https://portabase.io/docs/installation/proxmox)
+- Development setup - [details](https://portabase.io/docs/contributing#dashboard-development)
 
 **Ensure Docker is installed on your machine before getting started.**
 
@@ -95,7 +97,7 @@ Some Portabase features were developed thanks to organizations that funded their
 
 | Feature | Funded by | Released in |
 |:--------|:----------|:------------|
-| [MSSQL backups as DACPAC and restore over existing databases](https://github.com/Portabase/portabase/issues/519) | <a href="https://solydev.com/"><img src="/.github/assets/customers/solydev.png" height="28" alt="Solydev"/></a> | [Dashboard 1.32.0](https://github.com/Portabase/portabase/releases/tag/1.32.0) · [Agent 1.22.0](https://github.com/Portabase/agent-rust/releases/tag/1.22.0) |
+| [MSSQL backups as DACPAC and restore over existing databases](https://github.com/Portabase/portabase/issues/519) | <a href="https://solydev.com/"><img src="/.github/assets/customers/solydev.png" height="28" alt="Solydev"/></a> | [Dashboard 1.32.0](https://github.com/Portabase/portabase/releases/tag/1.32.0) · [Agent 1.22.0](https://github.com/Portabase/agent/releases/tag/1.22.0) |
 
 Need a specific feature? Portabase accepts funded development requests. [Contact us](mailto:contact@portabase.io).
 
@@ -169,7 +171,7 @@ Want to contribute? See [CONTRIBUTING.md](.github/CONTRIBUTING.md) for guideline
 
 ## License
 
-Distributed under the Apache License. See `LICENSE.txt` for more details. 
+Distributed under the Apache License 2.0. See [LICENSE](LICENSE) for more details. 
 
 
 [Docker]: https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=fff&style=for-the-badge
