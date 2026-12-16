@@ -7,7 +7,7 @@ import {Form, FormControl, FormDescription, FormField, FormItem, FormLabel, Form
 import {ButtonWithLoading} from "@/components/common/button-with-loading";
 import {Input} from "@/components/ui/input";
 import {Switch} from "@/components/ui/switch";
-import {MIN_READABLE_PATHS_AGENT_VERSION} from "@/features/agents/utils/version";
+import {READABLE_PATHS_DESCRIPTION, READABLE_PATHS_LABEL} from "@/features/channel/components/readable-paths-copy";
 
 import {
     addStorageChannelAction, updateStorageChannelAction
@@ -242,12 +242,12 @@ export const ChannelForm = ({onSuccessAction, onCancelAction, organization, defa
                     name="readablePaths"
                     render={({field}) => (
                         <FormItem>
-                            <FormLabel>Readable folder names</FormLabel>
+                            <FormLabel>{READABLE_PATHS_LABEL}</FormLabel>
                             <FormControl>
                                 <Switch checked={field.value ?? false} onCheckedChange={field.onChange}/>
                             </FormControl>
                             <FormDescription>
-                                {`New backups are stored under the project and database names instead of an opaque folder. Anyone who can list this storage sees these names. Existing backups stay where they are. Needs agent ${MIN_READABLE_PATHS_AGENT_VERSION} or later; older agents keep the opaque path.`}
+                                {READABLE_PATHS_DESCRIPTION}
                             </FormDescription>
                             <FormMessage/>
                         </FormItem>

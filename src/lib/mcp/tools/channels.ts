@@ -25,7 +25,8 @@ export function registerChannelTools(server: McpServer, apiKey: string) {
     return result.ok ? ok(result.data) : err(result.error);
   }
 
-  const readablePathsField = z.boolean().optional().describe("Write new backups under readable project/database folders; defaults to false");
+  const readablePathsCreateField = z.boolean().optional().describe("Write new backups under readable project/database folders; defaults to false");
+  const readablePathsUpdateField = z.boolean().optional().describe("Write new backups under readable project/database folders; omit to keep the current value");
 
   for (const kind of ["storage", "notification"] as const) {
     const segment = `${kind}-channels`;
@@ -55,7 +56,7 @@ export function registerChannelTools(server: McpServer, apiKey: string) {
         name: z.string().describe("Channel name, 5 to 40 characters"),
         provider: z.enum(providers).describe("Provider"),
         enabled: z.boolean().optional().describe("Defaults to true"),
-        ...(kind === "storage" ? { readablePaths: readablePathsField } : {}),
+        ...(kind === "storage" ? { readablePaths: readablePathsCreateField } : {}),
         config,
       },
       async ({ organizationId: org, ...body }) => call(base(org), "POST", body),
@@ -69,7 +70,7 @@ export function registerChannelTools(server: McpServer, apiKey: string) {
         channelId,
         name: z.string().optional().describe("New name, 5 to 40 characters"),
         enabled: z.boolean().optional().describe("Enable or disable the channel"),
-        ...(kind === "storage" ? { readablePaths: readablePathsField } : {}),
+        ...(kind === "storage" ? { readablePaths: readablePathsUpdateField } : {}),
         config: config.optional(),
       },
       async ({ organizationId: org, channelId: id, ...body }) => call(`${base(org)}/${id}`, "PATCH", body),

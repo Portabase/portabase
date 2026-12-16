@@ -55,7 +55,8 @@ export function readableBackupPrefix(database: {
     agentDatabaseId: string;
     project?: {slug: string} | null;
 }) {
-    const projectDir = database.project ? projectBackupFolder(database.project.slug) : "_unassigned";
+    const projectSlug = database.project ? database.project.slug.slice(0, 48).replace(/-+$/, "") || "project" : null;
+    const projectDir = projectSlug ? projectBackupFolder(projectSlug) : "_unassigned";
     const namePart = slugify(database.name).slice(0, 48).replace(/-+$/, "") || "database";
     return `${projectDir}/${namePart}-${databaseIdSuffix(database.agentDatabaseId)}`;
 }

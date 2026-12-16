@@ -18,7 +18,7 @@ export const ChannelPatchSchema = z.strictObject({
     name: StorageChannelFormSchema.options[0].shape.name.optional(),
     enabled: z.boolean().optional(),
     config: z.record(z.string(), z.unknown()).optional(),
-    readablePaths: z.boolean().optional(),
+    readablePaths: z.boolean().optional().describe("Storage channels only"),
 });
 
 export const OrganizationIdsSchema = z.object({
