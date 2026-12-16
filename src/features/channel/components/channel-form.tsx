@@ -3,11 +3,11 @@
 import {useEffect} from "react";
 import {useRouter} from "next/navigation";
 import {useMutation} from "@tanstack/react-query";
-import {Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage, useZodForm} from "@/components/ui/form";
+import {Form, FormControl, FormField, FormItem, FormLabel, FormMessage, useZodForm} from "@/components/ui/form";
 import {ButtonWithLoading} from "@/components/common/button-with-loading";
 import {Input} from "@/components/ui/input";
 import {Switch} from "@/components/ui/switch";
-import {READABLE_PATHS_DESCRIPTION, READABLE_PATHS_LABEL} from "@/features/channel/components/readable-paths-copy";
+import {ReadablePathsLabelContent} from "@/features/channel/components/readable-paths-label";
 
 import {
     addStorageChannelAction, updateStorageChannelAction
@@ -242,13 +242,10 @@ export const ChannelForm = ({onSuccessAction, onCancelAction, organization, defa
                     name="readablePaths"
                     render={({field}) => (
                         <FormItem>
-                            <FormLabel>{READABLE_PATHS_LABEL}</FormLabel>
+                            <FormLabel className="flex items-center gap-1.5"><ReadablePathsLabelContent/></FormLabel>
                             <FormControl>
                                 <Switch checked={field.value ?? false} onCheckedChange={field.onChange}/>
                             </FormControl>
-                            <FormDescription>
-                                {READABLE_PATHS_DESCRIPTION}
-                            </FormDescription>
                             <FormMessage/>
                         </FormItem>
                     )}

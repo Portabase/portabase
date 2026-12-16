@@ -7,10 +7,7 @@ import {Label} from "@/components/ui/label";
 import {Switch} from "@/components/ui/switch";
 import {StorageChannelWith} from "@/db/schema/12_storage-channel";
 import {updateStorageChannelAction} from "@/features/channel/components/storages/channel.action";
-import {
-    READABLE_PATHS_DESCRIPTION,
-    READABLE_PATHS_LABEL
-} from "@/features/channel/components/readable-paths-copy";
+import {ReadablePathsLabelContent} from "@/features/channel/components/readable-paths-label";
 
 export const LocalReadablePathsSwitch = ({channel}: {channel: StorageChannelWith}) => {
     const router = useRouter();
@@ -40,14 +37,13 @@ export const LocalReadablePathsSwitch = ({channel}: {channel: StorageChannelWith
 
     return (
         <div className="flex flex-col gap-2 mb-6">
-            <Label htmlFor="local-readable-paths">{READABLE_PATHS_LABEL}</Label>
+            <Label htmlFor="local-readable-paths" className="flex items-center gap-1.5"><ReadablePathsLabelContent/></Label>
             <Switch
                 id="local-readable-paths"
                 checked={channel.readablePaths}
                 disabled={mutation.isPending}
                 onCheckedChange={(checked) => mutation.mutate(checked)}
             />
-            <p className="text-sm text-muted-foreground">{READABLE_PATHS_DESCRIPTION}</p>
         </div>
     );
 };
