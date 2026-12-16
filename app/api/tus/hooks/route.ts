@@ -6,14 +6,11 @@ import {db} from "@/db";
 import * as drizzleDb from "@/db";
 import {env} from "@/env.mjs";
 import {logger} from "@/lib/logger";
-import {backupFolderName} from "@/utils/file-prefix";
+import {isAllowedBackupUploadPath} from "@/utils/file-prefix";
 import {liveLogCopy} from "@/features/database/services/log-archive.service";
 
 const log = logger.child({module: "api/tus/hooks"});
 
-export const FILE_PATH_RE = new RegExp(
-    `^${backupFolderName}/\\d{4}-\\d{2}-\\d{2}/[A-Za-z0-9._-]+$`,
-);
 const UPLOAD_ID_RE = /^[0-9a-f]{32}$/;
 
 const movesInFlight = new Map<string, Promise<void>>();
@@ -63,7 +60,7 @@ export async function POST(request: Request) {
                     return NextResponse.json({error: "Invalid upload id"}, {status: 400});
                 }
 
-                if (!filePath || !FILE_PATH_RE.test(filePath)) {
+                if (!filePath || !isAllowedBackupUploadPath(filePath, generatedId ?? "")) {
                     log.warn({filePath}, "Rejected invalid X-File-Path in TUS hook");
                     return NextResponse.json({error: "Invalid file path"}, {status: 400});
                 }
