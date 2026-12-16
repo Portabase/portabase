@@ -1,0 +1,1 @@
+ALTER TABLE "storage_channel" ADD COLUMN "readable_paths" boolean DEFAULT false NOT NULL;

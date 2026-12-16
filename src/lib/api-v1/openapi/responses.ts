@@ -43,6 +43,7 @@ export const ChannelItemSchema = z
     owned: z.boolean().describe("false for a global channel assigned to this organization: usable in policies, managed by an instance administrator"),
     createdAt: z.string().datetime(),
     updatedAt: z.string().datetime().nullable(),
+    readablePaths: z.boolean().optional().describe("Storage only: new backups go under readable project/database folders"),
   })
   .openapi("ChannelItem");
 

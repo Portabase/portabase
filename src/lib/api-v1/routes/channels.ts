@@ -67,6 +67,9 @@ function organizationCapability(kind: ChannelKind) {
 async function parsePatch(req: Request, kind: ChannelKind, provider: string): Promise<Result<ChannelPatch>> {
     const body = await parseJsonBody(req, ChannelPatchSchema);
     if (!body.ok) return body;
+    if (kind === "notification" && body.data.readablePaths !== undefined) {
+        return {ok: false, response: jsonError("readablePaths only applies to storage channels", 422)};
+    }
     const {config, ...rest} = body.data;
     if (config === undefined) return {ok: true, data: rest};
     const schema = configSchemaFor(kind, provider);
