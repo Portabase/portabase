@@ -72,6 +72,8 @@ export function agentSupportsLogStream(
     return isVersionAtLeast(version, MIN_LOG_STREAM_AGENT_VERSION);
 }
 
+export const MIN_READABLE_PATHS_AGENT_VERSION = "1.29.0";
+
 export const MIN_DBMS_AGENT_VERSION: Partial<Record<EDbmsSchema, string>> = {
     files: MIN_FILES_AGENT_VERSION,
     db2: "1.29.0",

@@ -14,6 +14,7 @@ export const storageChannel = pgTable('storage_channel', {
     name: varchar('name', {length: 255}).notNull(),
     config: jsonb('config').notNull(),
     enabled: boolean('enabled').default(false).notNull(),
+    readablePaths: boolean('readable_paths').default(false).notNull(),
     ...timestamps
 });
 
