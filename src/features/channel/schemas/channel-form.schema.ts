@@ -39,7 +39,7 @@ const BaseChannelFormSchema = z.object({
 });
 
 const StorageBaseChannelFormSchema = BaseChannelFormSchema.extend({
-    readablePaths: z.boolean().default(false),
+    readablePaths: z.boolean().optional(),
 });
 
 export const NotificationChannelFormSchema = z.discriminatedUnion("provider", [

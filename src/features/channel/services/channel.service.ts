@@ -110,7 +110,7 @@ export async function createChannelService<K extends ChannelKind>(
                 config: data.config,
                 enabled: data.enabled ?? true,
                 organizationId,
-                ...(kind === "storage" && "readablePaths" in data ? {readablePaths: data.readablePaths} : {}),
+                ...(kind === "storage" ? {readablePaths: (data as StorageChannelFormType).readablePaths} : {}),
             })
             .returning();
         if (organizationId) await linkOrganizations(tx, kind, channel.id, [organizationId]);

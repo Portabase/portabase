@@ -59,7 +59,7 @@ export const ChannelForm = ({onSuccessAction, onCancelAction, organization, defa
     const form = useZodForm({
         schema: channelFormSchema,
         // @ts-expect-error — defaultValues type is a union of notification/storage channel types
-        defaultValues: defaultValues ? {...defaultValues} : {enabled: true},
+        defaultValues: defaultValues ? {...defaultValues} : kind === "storage" ? {enabled: true, readablePaths: false} : {enabled: true},
     });
     useReportFormDirty(form, onDirtyChange, "provider");
 
