@@ -77,7 +77,7 @@ async function settleBackup(
         .where(and(eq(backup.id, migratedBackupId), eq(backup.status, "ongoing"), isNull(backup.deletedAt)))
         .returning({id: backup.id});
 
-    if (settled.length === 0) {
+    if (settled.length === 0 || !allSucceeded) {
         await db
             .update(backupStorage)
             .set(withUpdatedAt({status: "failed"}))
@@ -86,10 +86,10 @@ async function settleBackup(
             const snapshotId = snapshotIdByTargetRowId.get(copy.targetRowId);
             if (!snapshotId) continue;
             await forgetSnapshot(copy.channelId, target.generatedId, snapshotId).catch((error) =>
-                log.error({channelId: copy.channelId, snapshotId, error}, "Copied snapshot of a removed backup could not be forgotten"),
+                log.error({channelId: copy.channelId, snapshotId, error}, "Copied snapshot of a failed or removed backup could not be forgotten"),
             );
         }
-        log.warn({migratedBackupId}, "Migrated backup was removed during the copy; its copied snapshots were forgotten");
+        log.warn({migratedBackupId}, "Migrated backup failed or was removed during the copy; its copied snapshots were forgotten");
         return;
     }
 
