@@ -43,7 +43,8 @@ export const MigrationTool = ({projects}: MigrationToolProps) => {
                 const sameKind = db.dbms === sourceDbKind
                 const notSource = db.id !== sourceDatabase?.id
                 const sameMethod = (db.backupEngine === "physical") === (sourceDatabase?.backupEngine === "physical")
-                return sameKind && notSource && sameMethod
+                const acceptsSnapshots = sourceDatabase?.backupEngine !== "restic" || db.backupEngine === "restic"
+                return sameKind && notSource && sameMethod && acceptsSnapshots
             }),
         }))
     }, [projects, sourceDbKind, sourceDatabase])
