@@ -191,7 +191,7 @@ export function StatsLayout({ data, agentAccess }: Props) {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <AgentStatusGrid agents={data.agents} access={agentAccess} />
         <StorageTreemap data={data.storageTreemap} />
-        <DatabaseTreemap data={data.dbmsTreemap} />
+        <DatabaseTreemap data={data.databaseUsage.type} />
       </div>
     </div>
   );

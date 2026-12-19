@@ -15,12 +15,13 @@ import {
   getBackupEvolution,
 } from "@/features/stats/queries/backup.queries";
 import { getStorageTreemap } from "@/features/stats/queries/storage.queries";
-import { getDbmsTreemap } from "@/features/stats/queries/dbms.queries";
+import { getDatabaseUsage } from "@/features/stats/queries/database-usage.queries";
 import { getAgentsWithRecentHealthchecks } from "@/features/stats/queries/agents-status.queries";
 import { getOrganizationCount } from "@/features/stats/queries/organization.queries";
 import {
   getAgentLinkAccess,
   getDashboardScope,
+  getDashboardViewer,
   isEmptyScope,
 } from "@/features/stats/queries/scope.queries";
 import { getNotificationHistory } from "@/db/services/notification-log";
@@ -54,7 +55,7 @@ export default async function RoutePage() {
     backupCounts,
     evolution,
     storageTreemap,
-    dbmsTreemap,
+    databaseUsage,
     agents,
     recentAlerts,
     organizationCount,
@@ -67,7 +68,7 @@ export default async function RoutePage() {
     getBackupCounts(scope),
     getBackupEvolution(scope),
     getStorageTreemap(scope),
-    getDbmsTreemap(scope),
+    getDashboardViewer().then((viewer) => getDatabaseUsage(scope, viewer)),
     getAgentsWithRecentHealthchecks(scope),
     getNotificationHistory({
       level: "critical",
@@ -98,7 +99,7 @@ export default async function RoutePage() {
             backupCounts,
             evolution,
             storageTreemap,
-            dbmsTreemap,
+            databaseUsage,
             agents,
             recentAlerts: recentAlerts ?? [],
             organizationCount,

@@ -6,12 +6,12 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Database } from "lucide-react";
 import { getDbmsColor } from "@/features/stats/utils/dbms-colors";
 import { formatBytes } from "@/features/stats/utils/format-bytes";
-import type { DbmsTreemapRow as DbmsRow } from "@/features/stats/queries/dbms.queries";
+import type { DatabaseUsageTile } from "@/features/stats/utils/database-usage";
 import { InfoTooltip } from "@/features/stats/components/info-tooltip";
 import { DatabaseTreemapInfo } from "./database-treemap.info";
 
 type Props = {
-  data: DbmsRow[];
+  data: DatabaseUsageTile[];
 };
 
 type TreemapItem = {
@@ -99,11 +99,11 @@ export function DatabaseTreemap({ data }: Props) {
   const areaFloor = grandTotal * MIN_AREA_SHARE;
 
   const treeData: TreemapItem[] = data.map((r) => ({
-    name: r.dbms ?? "Unknown",
+    name: r.label,
     size: Math.max(r.totalBytes ?? 0, areaFloor, 1),
     totalBytes: r.totalBytes ?? 0,
     fill: getDbmsColor(r.dbms ?? ""),
-    dbms: r.dbms ?? "",
+    dbms: r.key,
     databaseCount: r.databaseCount ?? 0,
     backupCount: r.backupCount ?? 0,
   }));

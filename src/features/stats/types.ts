@@ -3,7 +3,8 @@ import { type HealthcheckLog } from "@/db/schema/15_healthcheck-log"
 import { type NotificationLogWithRelations } from "@/db/services/notification-log"
 import type { BackupCountsResult, EvolutionRow } from "@/features/stats/queries/backup.queries"
 import type { StorageTreemapRow } from "@/features/stats/queries/storage.queries"
-import type { DbmsTreemapRow } from "@/features/stats/queries/dbms.queries"
+import type { DatabaseUsage } from "@/features/stats/utils/database-usage"
+import type { OrganizationRole } from "@/lib/acl/role"
 
 export type KpiAvailability = {
   total: number
@@ -21,6 +22,11 @@ export type AgentLinkAccess = {
   canManageOrgAgents: boolean
 }
 
+export type DashboardViewer = {
+  activeOrganizationId: string | null
+  roles: Record<string, OrganizationRole> | null
+}
+
 export type DashboardData = {
   alerts24h: number
   totalNotifications24h: number
@@ -32,7 +38,7 @@ export type DashboardData = {
   backupCounts: BackupCountsResult
   evolution: EvolutionRow[]
   storageTreemap: StorageTreemapRow[]
-  dbmsTreemap: DbmsTreemapRow[]
+  databaseUsage: DatabaseUsage
   recentAlerts: NotificationLogWithRelations[]
   agents: AgentWithChecks[]
 }
