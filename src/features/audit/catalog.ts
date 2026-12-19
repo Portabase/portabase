@@ -110,6 +110,7 @@ export const AUDIT_CATALOG: Record<number, AuditCatalogEntry> = {
     7004: entry("agent.key_regenerated", "warning", "Agent key regenerated", "{actor} regenerated the key of agent {target}"),
     7005: entry("agent.organizations_changed", "info", "Agent organizations changed", "{actor} changed the organizations of agent {target}"),
     7006: entry("agent.key_viewed", "warning", "Agent key viewed", "{actor} viewed the key of agent {target}"),
+    7007: entry("agent.owner_changed", "warning", "Agent owner changed", "{actor} changed the owner of agent {target}"),
     7010: entry("agent.version_changed", "info", "Agent version changed", "Agent {target} now runs another version"),
     7101: entry("key.master_downloaded", "critical", "Master key downloaded", "{actor} downloaded the master key"),
     7102: entry("key.backup_root_downloaded", "critical", "Backup root key downloaded", "{actor} downloaded the backup root key"),

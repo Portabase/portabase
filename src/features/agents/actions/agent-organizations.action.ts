@@ -2,7 +2,7 @@
 import {systemAdminAction} from "@/lib/safe-actions/actions";
 import {z} from "zod";
 import {ServerActionResult} from "@/types/action-type";
-import {db} from "@/db";
+import {db, type Transaction} from "@/db";
 import {and, eq, inArray, isNull} from "drizzle-orm";
 import * as drizzleDb from "@/db";
 import {AgentWith} from "@/db/schema/08_agent";
@@ -29,11 +29,12 @@ export async function attachAgentToOrganizationsService(
 
 export async function detachAgentFromOrganizationsService(
     agentId: string,
-    organizationIds: string[]
+    organizationIds: string[],
+    client: Transaction | typeof db = db,
 ): Promise<void> {
     if (organizationIds.length === 0) return;
 
-    await db
+    await client
         .delete(drizzleDb.schemas.organizationAgent)
         .where(and(
             inArray(drizzleDb.schemas.organizationAgent.organizationId, organizationIds),
@@ -41,7 +42,7 @@ export async function detachAgentFromOrganizationsService(
         ))
         .execute();
 
-    const organizationsToRemoveDetails = await db.query.organization.findMany({
+    const organizationsToRemoveDetails = await client.query.organization.findMany({
         where: inArray(drizzleDb.schemas.organization.id, organizationIds),
         with: {
             projects: true
@@ -53,7 +54,7 @@ export async function detachAgentFromOrganizationsService(
     );
 
     if (projectIds.length > 0) {
-        const databases = await db.query.database.findMany({
+        const databases = await client.query.database.findMany({
             where: (database, { inArray, and, eq, isNull }) => and(
                 eq(database.agentId, agentId),
                 inArray(database.projectId, projectIds),
@@ -65,24 +66,25 @@ export async function detachAgentFromOrganizationsService(
         const databaseIds = databases.map(d => d.id);
 
         if (databaseIds.length > 0) {
-            await db
+            await client
                 .update(drizzleDb.schemas.database)
                 .set(withUpdatedAt({
                     backupPolicy: null,
+                    fullBackupCron: null,
                     projectId: null
                 }))
                 .where(inArray(drizzleDb.schemas.database.id, databaseIds))
                 .execute();
 
-            await db.delete(drizzleDb.schemas.retentionPolicy)
+            await client.delete(drizzleDb.schemas.retentionPolicy)
                 .where(inArray(drizzleDb.schemas.retentionPolicy.databaseId, databaseIds))
                 .execute();
 
-            await db.delete(drizzleDb.schemas.alertPolicy)
+            await client.delete(drizzleDb.schemas.alertPolicy)
                 .where(inArray(drizzleDb.schemas.alertPolicy.databaseId, databaseIds))
                 .execute();
 
-            await db.delete(drizzleDb.schemas.storagePolicy)
+            await client.delete(drizzleDb.schemas.storagePolicy)
                 .where(inArray(drizzleDb.schemas.storagePolicy.databaseId, databaseIds))
                 .execute();
         }
