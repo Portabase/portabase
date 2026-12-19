@@ -6,6 +6,7 @@ import path from "node:path";
 import {maxConnections} from "@/features/channel/components/storages/rclone/config";
 import type {RcloneConfig} from "@/features/channel/components/storages/rclone/types";
 import {deriveResticPassword} from "@/utils/status-crypto";
+import {isUUID} from "@/utils/text";
 
 export type ResticRun = { code: number; stdout: string; stderr: string };
 
@@ -17,6 +18,9 @@ export type ResticRepo = {
 };
 
 const RETRY_LOCK = "1m";
+export const MIGRATION_RETRY_LOCK = "30m";
+
+export type ResticRepoOptions = {retryLock?: string; from?: {generatedId: string; password: string}};
 
 export class WrongPasswordError extends Error {}
 
@@ -79,6 +83,7 @@ export async function withResticRepo<T>(
     generatedId: string,
     password: string,
     fn: (repo: ResticRepo) => Promise<T>,
+    {retryLock = RETRY_LOCK, from}: ResticRepoOptions = {},
 ): Promise<T> {
     const dir = await mkdtemp(path.join(tmpdir(), "portabase-restic-"));
     try {
@@ -92,12 +97,16 @@ export async function withResticRepo<T>(
             RCLONE_CONFIG: config,
             // ponytail: lives as long as the container; prune re-downloads trees after a restart.
             RESTIC_CACHE_DIR: path.join(tmpdir(), "portabase-restic-cache"),
+            ...(from && {
+                RESTIC_FROM_REPOSITORY: `rclone:${resticRepoPath(rclone, folderName, from.generatedId)}`,
+                RESTIC_FROM_PASSWORD: from.password,
+            }),
         };
         const connections = maxConnections(rclone.configText);
         const limit = connections ? ["-o", `rclone.connections=${connections}`] : [];
         return await fn({
             path: repoPath,
-            run: (args) => capture("restic", [...args, "--retry-lock", RETRY_LOCK, ...limit], env),
+            run: (args) => capture("restic", [...args, "--retry-lock", retryLock, ...limit], env),
             rclone: (args) => capture("rclone", ["--config", config, ...args], process.env),
         });
     } finally {
@@ -175,8 +184,8 @@ export function orphanSnapshotIds(snapshots: SnapshotInfo[], failedRowIds: Set<s
 }
 
 /** `restic snapshots --json`; a missing repository has none. */
-export async function listSnapshots(repo: ResticRepo): Promise<SnapshotInfo[]> {
-    const run = await repo.run(["snapshots", "--json"]);
+export async function listSnapshots(repo: ResticRepo, tag?: string): Promise<SnapshotInfo[]> {
+    const run = await repo.run(["snapshots", "--json", ...(tag ? ["--tag", tag] : [])]);
     if (run.code === 10) return [];
     if (run.code !== 0) throw failure("snapshots", run);
     return JSON.parse(run.stdout || "[]") as SnapshotInfo[];
@@ -187,4 +196,32 @@ export async function forgetMany(repo: ResticRepo, snapshotIds: string[]): Promi
     if (!snapshotIds.every(isSnapshotId)) throw new Error("restic forget: invalid snapshot id");
     const run = await repo.run(["forget", ...snapshotIds]);
     if (run.code !== 0) throw failure("forget", run);
+}
+
+export async function repoAccess(repo: ResticRepo): Promise<"ok" | "missing"> {
+    const run = await repo.run(["cat", "config"]);
+    if (run.code === 0) return "ok";
+    if (run.code === 10) return "missing";
+    throw failure("cat config", run);
+}
+
+export async function initFromSource(repo: ResticRepo): Promise<void> {
+    const run = await repo.run(["init", "--copy-chunker-params"]);
+    if (run.code !== 0) throw failure("init", run);
+}
+
+export async function copySnapshots(repo: ResticRepo, snapshotIds: string[]): Promise<ResticRun> {
+    if (snapshotIds.length === 0) throw new Error("restic copy: no snapshot id");
+    if (!snapshotIds.every(isSnapshotId)) throw new Error("restic copy: invalid snapshot id");
+    return repo.run(["copy", ...snapshotIds]);
+}
+
+export async function retagSnapshot(repo: ResticRepo, sourceRowId: string, targetRowId: string): Promise<string | null> {
+    if (!isUUID(sourceRowId) || !isUUID(targetRowId)) throw new Error("restic tag: invalid row id");
+    const [copied] = await listSnapshots(repo, `bs:${sourceRowId}`);
+    if (!copied) return null;
+    const run = await repo.run(["tag", "--set", "portabase", "--set", `bs:${targetRowId}`, copied.id]);
+    if (run.code !== 0) throw failure("tag", run);
+    const [retagged] = await listSnapshots(repo, `bs:${targetRowId}`);
+    return retagged?.id ?? null;
 }
