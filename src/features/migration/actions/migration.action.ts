@@ -11,7 +11,7 @@ import {getTodayISODate} from "@/utils/date-formatting";
 import {withUpdatedAt} from "@/db/utils";
 import {getBackupExtension, getBackupFolderName} from "@/utils/file-prefix";
 import {assertCanOperateDatabase} from "@/features/database/utils/database-acl";
-import {isDownloadable} from "@/features/database/utils/backup-method";
+import {isReplica} from "@/features/database/utils/backup-method";
 import {loadChain} from "@/features/database/services/physical-chain.service";
 import {migrationChainIds} from "@/features/database/utils/physical-chain";
 import type {BackupStorage} from "@/db/schema/14_storage-backup";
@@ -21,6 +21,8 @@ import {reencryptStream} from "@/lib/backup-crypto/stream";
 import {resolveKeyRef} from "@/features/agents/utils/keys.server";
 import {formatEncryptionKey, type KeyRef, parseEncryptionKey} from "@/utils/status-crypto";
 import {backupKeyFor} from "@/features/agents/utils/restore-key";
+import {after} from "next/server";
+import {runSnapshotMigration, type SnapshotCopy} from "@/features/migration/services/snapshot-migration.service";
 
 const log = logger.child({module: "migration"});
 
@@ -30,6 +32,12 @@ const isPhysicalBackup = (backup: {storages: BackupStorage[]}) =>
     backup.storages.some((storage) => isLive(storage) && storage.engine === "physical");
 const rejected = (message: string) => ({success: false as const, actionError: {message, status: 400}});
 const isEncryptedFile = (storage: BackupStorage) => storage.path?.endsWith(".enc") ?? false;
+
+function snapshotSuccessMessage(copied: number, queued: number): string | null {
+    if (queued === 0) return null;
+    const background = `${queued} snapshot(s) are being copied in the background and show as ongoing on the target until done.`;
+    return copied === 0 ? background : `${copied} backup(s) copied; ${background}`;
+}
 
 async function reencryptCopy(storage: BackupStorage, pathTo: string, target: KeyRef): Promise<boolean> {
     const metadata = {storageId: storage.storageChannelId, fileKind: "backups" as const};
@@ -111,8 +119,8 @@ export const migrationAction = userAction
             return rejected("Some backups were not found");
         }
 
-        if (selected.some((b) => b.storages.some((s) => isLive(s) && !isDownloadable(s.engine)))) {
-            return rejected("Snapshot, sync and copy backups cannot be migrated.");
+        if (selected.some((b) => b.storages.some((s) => isLive(s) && isReplica(s.engine)))) {
+            return rejected("Sync and copy backups cannot be migrated.");
         }
 
         const targetIsPhysical = targetDatabase.backupEngine === "physical";
@@ -145,6 +153,32 @@ export const migrationAction = userAction
             return rejected("Some backups have no available copy to migrate.");
         }
 
+        const snapshotSourceIds = [...new Set(backups
+            .filter((backup) => backup.storages.some((storage) => isUsable(storage) && storage.engine === "restic"))
+            .map((backup) => backup.databaseId))];
+        const snapshotTarget = targetDatabase.agentDatabaseId && targetDatabase.agent
+            ? {generatedId: targetDatabase.agentDatabaseId, agent: targetDatabase.agent}
+            : null;
+        const generatedIdByDatabaseId = new Map<string, string>();
+        if (snapshotSourceIds.length > 0) {
+            if (targetDatabase.backupEngine !== "restic") {
+                return rejected("Snapshots can only be migrated to a source using the Snapshots method.");
+            }
+            const snapshotSources = await db.query.database.findMany({
+                where: inArray(drizzleDb.schemas.database.id, snapshotSourceIds),
+                columns: {id: true, agentDatabaseId: true},
+            });
+            for (const source of snapshotSources) {
+                if (source.agentDatabaseId) generatedIdByDatabaseId.set(source.id, source.agentDatabaseId);
+            }
+            if (!snapshotTarget || generatedIdByDatabaseId.size !== snapshotSourceIds.length) {
+                return rejected("The source or target of these snapshots has no agent.");
+            }
+            if ([...generatedIdByDatabaseId.values()].includes(snapshotTarget.generatedId)) {
+                return rejected("Snapshots cannot be migrated to their own source.");
+            }
+        }
+
         const targetKey = targetDatabase.agentDatabaseId && targetDatabase.agent
             ? backupKeyFor(targetDatabase.agent, targetDatabase.agentDatabaseId)
             : null;
@@ -155,6 +189,8 @@ export const migrationAction = userAction
         const needsReencryption = (storage: BackupStorage) => isEncryptedFile(storage) && storage.encryptionKey !== targetKid;
 
         const migrations = backups.map((backup) => ({backup, migratedId: uuidv4()}));
+        const snapshotCopies: SnapshotCopy[] = [];
+        const queuedBackupIds = new Set<string>();
         const migratedIdBySourceId = new Map(migrations.map(({backup, migratedId}) => [backup.id, migratedId]));
 
         for (const {backup, migratedId} of migrations) {
@@ -182,6 +218,20 @@ export const migrationAction = userAction
                             encryptionKey: isEncryptedFile(storage) ? targetKid : null,
                         })
                         .returning();
+
+                    if (storage.engine === "restic") {
+                        snapshotCopies.push({
+                            migratedBackupId: migratedId,
+                            targetRowId: backupStorage.id,
+                            sourceRowId: storage.id,
+                            snapshotId: storage.path ?? "",
+                            channelId: storage.storageChannelId,
+                            sourceGeneratedId: generatedIdByDatabaseId.get(backup.databaseId) ?? "",
+                            size: storage.size ?? backup.fileSize,
+                        });
+                        queuedBackupIds.add(migratedId);
+                        return {success: true};
+                    }
 
                     const fileName = `${uuidv4()}${getBackupExtension(storage.path ?? "")}`;
                     const pathTo = `${getBackupFolderName()}/${getTodayISODate()}/${fileName}`;
@@ -255,7 +305,12 @@ export const migrationAction = userAction
         });
         if (failedIds.size > 0) hasError = true;
 
+        if (snapshotTarget && snapshotCopies.length > 0) {
+            after(() => runSnapshotMigration(snapshotTarget, snapshotCopies));
+        }
+
         for (const {migratedId} of migrations) {
+            if (queuedBackupIds.has(migratedId)) continue;
             await db
                 .update(drizzleDb.schemas.backup)
                 .set(
@@ -282,7 +337,8 @@ export const migrationAction = userAction
             success: true,
             value: {},
             actionSuccess: {
-                message: `${backups.length} backup(s) copied to the target database. Restore them from its backup list.`,
+                message: snapshotSuccessMessage(backups.length - queuedBackupIds.size, queuedBackupIds.size)
+                    ?? `${backups.length} backup(s) copied to the target database. Restore them from its backup list.`,
                 messageParams: {},
             },
         };
