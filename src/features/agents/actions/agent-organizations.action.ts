@@ -112,7 +112,7 @@ export async function updateAgentOrganizationsService(
     const existingItemIds = agent.organizations.map((organization) => organization.organizationId);
 
     const organizationsToAdd = organizationIds.filter((id) => !existingItemIds.includes(id));
-    const organizationsToRemove = existingItemIds.filter((id) => !organizationIds.includes(id));
+    const organizationsToRemove = existingItemIds.filter((id) => !organizationIds.includes(id) && id !== agent.organizationId);
 
     if (organizationsToAdd.length > 0) {
         await attachAgentToOrganizationsService(agentId, organizationsToAdd);

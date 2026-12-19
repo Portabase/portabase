@@ -68,14 +68,12 @@ export default async function RoutePage(
                     </div>
                     <div className="flex items-center gap-2 md:justify-between w-full ">
                         <div className="flex items-center gap-2">
-                            {!ownerOrganization && (
-                                <AgentDialog
-                                    agent={agent}
-                                    typeTrigger={"edit"}
-                                    adminView={true}
-                                    organizations={organizations}
-                                />
-                            )}
+                            <AgentDialog
+                                agent={agent}
+                                typeTrigger={"edit"}
+                                adminView={true}
+                                organizations={organizations}
+                            />
                             <AgentOwnerDialog
                                 agentId={agent.id}
                                 currentOwner={ownerOrganization ? {id: ownerOrganization.id, name: ownerOrganization.name} : null}
@@ -96,7 +94,7 @@ export default async function RoutePage(
                 </PageDescription>
             )}
             <PageContent className="flex flex-col w-full h-full justify-between gap-6">
-                <AgentContentPage agent={agent} edgeKey={edgeKey} canDeleteDatabases={true} canRegenerateKey={permissions.isSuperAdmin || permissions.isAdmin}/>
+                <AgentContentPage agent={agent} edgeKey={edgeKey} canDeleteDatabases={!ownerOrganization} canRegenerateKey={permissions.isSuperAdmin || permissions.isAdmin}/>
             </PageContent>
         </Page>
     );

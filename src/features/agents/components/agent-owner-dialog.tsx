@@ -51,7 +51,13 @@ export const AgentOwnerDialog = ({agentId, currentOwner, organizations}: AgentOw
     });
 
     return (
-        <Dialog open={open} onOpenChange={setOpen}>
+        <Dialog open={open} onOpenChange={(nextOpen) => {
+            if (nextOpen) {
+                setSelectedOwner("");
+                setKeepPreviousOwnerLinked(true);
+            }
+            setOpen(nextOpen);
+        }}>
             <DialogTrigger asChild>
                 <Button variant="outline">
                     <ArrowRightLeft/> Change owner

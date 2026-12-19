@@ -26,7 +26,8 @@ export async function changeAgentOwnerService({agentId, ownerOrganizationId, kee
         const [currentAgent] = await tx
             .select({organizationId: agent.organizationId})
             .from(agent)
-            .where(and(eq(agent.id, agentId), eq(agent.isArchived, false), isNull(agent.deletedAt)));
+            .where(and(eq(agent.id, agentId), eq(agent.isArchived, false), isNull(agent.deletedAt)))
+            .for("update");
         if (!currentAgent) throw new AgentOwnerChangeError("agent_not_found");
 
         const previousOwnerId = currentAgent.organizationId;
