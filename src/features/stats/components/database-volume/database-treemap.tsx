@@ -79,12 +79,13 @@ function TileDetails({ tile }: { tile: TreemapItem }) {
           href={tile.href}
           className="flex items-center gap-1 min-w-0 font-semibold text-black dark:text-white hover:underline"
         >
-          <span className="truncate">{tile.label}</span>
+          <span className="min-w-0 break-words">{tile.label}</span>
           <SquareArrowOutUpRight className="shrink-0" size={12} />
         </Link>
       ) : (
-        <p className="font-semibold text-black dark:text-white truncate">{tile.label}</p>
+        <p className="break-words font-semibold text-black dark:text-white">{tile.label}</p>
       )}
+      {tile.detail && <p className="break-words text-muted-foreground">{tile.detail}</p>}
       <p className="text-muted-foreground">{formatBytes(tile.totalBytes)}</p>
       <p className="text-muted-foreground">{pluralize(tile.databaseCount, "database")}</p>
       <p className="text-muted-foreground">{pluralize(tile.backupCount, "backup")}</p>
@@ -112,9 +113,9 @@ function TileShape(props: TileShapeProps) {
   const button = (
     <button
       type="button"
-      aria-label={`${tile.label}: ${formatBytes(tile.totalBytes)}`}
+      aria-label={[tile.label, tile.detail, formatBytes(tile.totalBytes)].filter(Boolean).join(", ")}
       className={cn(
-        "flex h-full w-full flex-col items-center justify-center overflow-hidden rounded px-1 text-white",
+        "flex h-full w-full flex-col items-center justify-center overflow-hidden rounded px-1 text-white outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
         href ? "cursor-pointer" : "cursor-default",
       )}
       style={{ backgroundColor: tile.fill }}

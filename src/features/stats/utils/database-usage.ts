@@ -19,6 +19,7 @@ export type DatabaseUsageGrouping = "type" | "database" | "project" | "organizat
 export type DatabaseUsageTile = {
   key: string;
   label: string;
+  detail: string | null;
   kind: "item" | "noProject" | "hidden" | "more";
   totalBytes: number;
   databaseCount: number;
@@ -38,8 +39,9 @@ function emptyTile(
   kind: DatabaseUsageTile["kind"],
   dbms: string | null = null,
   href: string | null = null,
+  detail: string | null = null,
 ): DatabaseUsageTile {
-  return { key, label, kind, totalBytes: 0, databaseCount: 0, backupCount: 0, dbms, href };
+  return { key, label, detail, kind, totalBytes: 0, databaseCount: 0, backupCount: 0, dbms, href };
 }
 
 function addRow(
@@ -117,6 +119,7 @@ export function groupDatabaseUsage(
         "item",
         row.dbms,
         projectHref && !row.deleted ? `${projectHref}/database/${row.databaseId}` : null,
+        projectId === null ? "No project" : `${row.projectName} · ${row.organizationName}`,
       ),
     );
 
@@ -126,7 +129,7 @@ export function groupDatabaseUsage(
       continue;
     }
     addRow(byProject, row, () =>
-      emptyTile(projectId, row.projectName ?? "", "item", null, projectHref),
+      emptyTile(projectId, row.projectName ?? "", "item", null, projectHref, row.organizationName),
     );
     addRow(byOrganization, row, () =>
       emptyTile(organizationId, row.organizationName ?? "", "item"),
