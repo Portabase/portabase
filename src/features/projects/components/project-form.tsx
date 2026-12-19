@@ -10,7 +10,7 @@ import { checkProjectSlugAction, createProjectAction, updateProjectAction } from
 import { useRouter } from "next/navigation";
 import { MultiSelect } from "@/components/common/multi-select";
 import { toast } from "sonner";
-import {DatabaseWith} from "@/db/schema/07_database";
+import type {AvailableDatabase} from "@/db/services/database";
 import {Organization} from "@/db/schema/03_organization";
 import {useReportFormDirty} from "@/hooks/use-report-form-dirty";
 import { Switch } from "@/components/ui/switch";
@@ -21,7 +21,7 @@ import {slugify} from "@/utils/slugify";
 
 export type projectFormProps = {
     defaultValues?: ProjectType;
-    databases: DatabaseWith[];
+    databases: AvailableDatabase[];
     organization: Organization;
     projectId?: string;
     onSuccess?: (data: any) => void;
@@ -34,10 +34,10 @@ export const ProjectForm = (props: projectFormProps) => {
     const router = useRouter();
     const queryClient = useQueryClient();
     const isCreate = !Boolean(props.defaultValues);
-    const formatDatabasesList = (databases: DatabaseWith[]) => {
+    const formatDatabasesList = (databases: AvailableDatabase[]) => {
         return databases.map((database) => ({
             value: database.id,
-            label: `${database.name} | ${database.agent?.name}`,
+            label: `${database.name} | ${database.agent.name}`,
         }));
     };
 
