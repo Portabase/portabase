@@ -7,6 +7,8 @@ export const MIN_DATABASE_CONFIG_AGENT_VERSION = "1.19.0";
 
 export const MIN_AGENT_VERSION_BACKUP_KEY = "1.29.0";
 
+export const MIN_AGENT_TIMEZONE_VERSION = "1.29.2";
+
 type Semver = { major: number; minor: number; patch: number };
 
 function parse(version: string): Semver | null {
@@ -94,4 +96,10 @@ export function agentSupportsPostgresTls(
     version: string | null | undefined,
 ): boolean {
     return isVersionAtLeast(version, MIN_POSTGRES_TLS_AGENT_VERSION);
+}
+
+export function agentSupportsTimezone(
+    version: string | null | undefined,
+): boolean {
+    return isVersionAtLeast(version, MIN_AGENT_TIMEZONE_VERSION);
 }

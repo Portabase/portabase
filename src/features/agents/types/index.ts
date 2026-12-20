@@ -22,5 +22,6 @@ export type databaseAgent = {
 
 export type Body = {
     version: string;
+    timezone?: string;
     databases: databaseAgent[];
 };
