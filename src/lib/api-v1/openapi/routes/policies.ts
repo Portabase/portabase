@@ -126,6 +126,56 @@ export function registerPolicyRoutes(registry: OpenAPIRegistry) {
 
   registry.registerPath({
     method: "put",
+    path: "/databases/{id}/backup-pause",
+    tags,
+    summary: "Pause or resume the backup schedule of a database",
+    description: "While paused the agent stops scheduled backups. The schedule and the retention policy are kept, retention keeps running, and point-in-time recovery log shipping is not affected.",
+    security,
+    request: {
+      params: z.object({ id: UuidParam }),
+      body: {
+        required: true,
+        content: {
+          "application/json": {
+            schema: z.object({
+              paused: z.boolean().describe("true to pause, false to resume"),
+            }),
+          },
+        },
+      },
+    },
+    responses: {
+      200: {
+        description: "Updated database record",
+        content: {
+          "application/json": { schema: z.object({ data: z.any() }) },
+        },
+      },
+      401: {
+        description: "Missing or invalid API key",
+        content: { "application/json": { schema: ErrorSchema } },
+      },
+      403: {
+        description: "Forbidden",
+        content: { "application/json": { schema: ErrorSchema } },
+      },
+      404: {
+        description: "Database not found",
+        content: { "application/json": { schema: ErrorSchema } },
+      },
+      422: {
+        description: "Invalid request body",
+        content: { "application/json": { schema: ErrorSchema } },
+      },
+      500: {
+        description: "Internal server error",
+        content: { "application/json": { schema: ErrorSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: "put",
     path: "/databases/{id}/full-backup-policy",
     tags,
     summary: "Set or clear the full backup schedule of a physical source",

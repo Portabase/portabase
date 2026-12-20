@@ -30,7 +30,8 @@ import {Alert, AlertDescription, AlertTitle} from "@/components/ui/alert";
 import {agentSupportsPhysical, MIN_PHYSICAL_AGENT_VERSION} from "@/features/agents/utils/version";
 import {EncryptionToggleButton} from "@/features/database/components/encryption-switch";
 import {DownloadBackupKeyButton} from "@/features/database/components/download-backup-key-button";
-import {type EncryptionLevel, inheritedChannelNames} from "@/features/database/utils/policy-resolution";
+import {type EncryptionLevel, inheritedChannelNames, resolveBackupCron} from "@/features/database/utils/policy-resolution";
+import {BackupPauseButton} from "@/features/database/components/backup-pause-button";
 import {PitrCard} from "@/features/database/components/pitr-card";
 import type {PitrStatus} from "@/features/database/services/log-archive.service";
 import type {PostgresqlClusterOptions} from "@/features/database/schemas/database-config.schema";
@@ -138,6 +139,11 @@ export const DatabaseContent = (props: DatabaseContentProps) => {
                                     Agent too old (needs {MIN_PHYSICAL_AGENT_VERSION} or later)
                                 </Badge>
                             )}
+                            {database.backupPaused && (
+                                <Badge variant="outline" className="border-amber-600/50 bg-amber-400/10 text-amber-600">
+                                    Backups paused
+                                </Badge>
+                            )}
                         </div>
                     </div>
                     {!isMember && (
@@ -163,6 +169,9 @@ export const DatabaseContent = (props: DatabaseContentProps) => {
                                         }
                                         : undefined}
                                 />
+                                {(database.backupPaused || resolveBackupCron(database)) && (
+                                    <BackupPauseButton databaseId={database.id} paused={database.backupPaused} iconOnly/>
+                                )}
                                 <ChannelPoliciesModal
                                     scope={{type: "database", id: database.id}}
                                     alertPolicies={database.alertPolicies ?? []}

@@ -91,6 +91,7 @@ export const AUDIT_CATALOG: Record<number, AuditCatalogEntry> = {
     5016: entry("alert_policy.updated", "info", "Alert policy updated", "{actor} updated an alert policy of {target}"),
     5017: entry("alert_policy.deleted", "warning", "Alert policy removed", "{actor} removed an alert policy from {target}"),
     5020: entry("database.encryption_changed", "warning", "Encryption changed", "{actor} changed the encryption of {target}"),
+    5021: entry("database.backup_pause_changed", "info", "Backup schedule paused or resumed", "{actor} paused or resumed the backup schedule of {target}"),
 
     6001: entry("backup.requested", "info", "Backup requested", "{actor} started a backup of {target}"),
     6002: entry("backup.deleted", "warning", "Backup deleted", "{actor} deleted backup {target}"),
