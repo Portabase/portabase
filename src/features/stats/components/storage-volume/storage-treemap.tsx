@@ -171,8 +171,8 @@ export function StorageTreemap({ data }: Props) {
   }, [data, groupBy, grandTotal]);
 
   const header = (
-    <CardHeader className="flex flex-row items-center justify-between gap-2 pb-2">
-      <div className="min-w-0">
+    <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-x-3 gap-y-2 pb-2">
+      <div className="min-w-40 flex-1">
         <div className="flex items-center gap-1.5">
           <CardTitle className="truncate text-sm font-medium">
             Storage capacity
@@ -183,7 +183,7 @@ export function StorageTreemap({ data }: Props) {
           Total size of backup files
         </p>
       </div>
-      <div className="flex items-center gap-3 shrink-0">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span className="text-sm font-semibold tabular-nums">
           {formatBytes(grandTotal)}
         </span>

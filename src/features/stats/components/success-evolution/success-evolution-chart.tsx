@@ -50,8 +50,8 @@ export function SuccessEvolutionChart({ data }: Props) {
 
   return (
     <Card className="w-full">
-      <CardHeader className="flex flex-row items-center justify-between gap-2 pb-2">
-        <div className="min-w-0">
+      <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-x-3 gap-y-2 pb-2">
+        <div className="min-w-40 flex-1">
           <div className="flex items-center gap-1.5">
             <CardTitle className="text-sm font-medium">
               Backup Success Rate
@@ -64,7 +64,7 @@ export function SuccessEvolutionChart({ data }: Props) {
               : "Share of backups that succeeded, per day"}
           </p>
         </div>
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           {overallRate != null && (
             <span className="text-sm font-semibold tabular-nums">
               {overallRate.toFixed(1)}%

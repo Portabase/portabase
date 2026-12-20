@@ -7,7 +7,8 @@ import { member } from "@/db/schema/04_member";
 import { organizationAgent } from "@/db/schema/08_agent";
 import { database } from "@/db/schema/07_database";
 import { computeOrganizationPermissions } from "@/lib/acl/organization-acl";
-import type { AgentLinkAccess } from "@/features/stats/types";
+import type { AgentLinkAccess, DashboardViewer } from "@/features/stats/types";
+import type { OrganizationRole } from "@/lib/acl/role";
 
 export type DashboardScope = string[] | null;
 
@@ -30,6 +31,35 @@ export async function getDashboardScope(): Promise<DashboardScope> {
     );
 
   return rows.map((r) => r.organizationId);
+}
+
+export async function getDashboardViewer(): Promise<DashboardViewer> {
+  const [user, activeMember] = await Promise.all([
+    currentUser(),
+    getActiveMember(),
+  ]);
+  const activeOrganizationId = activeMember?.organizationId ?? null;
+  if (user?.role && INSTANCE_ROLES.includes(user.role)) {
+    return { activeOrganizationId, roles: null };
+  }
+  if (!user) return { activeOrganizationId, roles: {} };
+
+  const memberships = await db
+    .select({ organizationId: member.organizationId, role: member.role })
+    .from(member)
+    .where(
+      and(eq(member.userId, user.id), inArray(member.role, ORG_READ_ROLES)),
+    );
+
+  return {
+    activeOrganizationId,
+    roles: Object.fromEntries(
+      memberships.map((membership) => [
+        membership.organizationId,
+        membership.role as OrganizationRole,
+      ]),
+    ),
+  };
 }
 
 export function isEmptyScope(scope: DashboardScope): boolean {
