@@ -43,9 +43,7 @@ export default async function RoutePage(props: PageParams<{}>) {
         p.databases = maskDatabasesSecretsForClient(p.databases);
     }
 
-    const availableDatabases = maskDatabasesSecretsForClient(
-        await getOrganizationAvailableDatabases(organization.id),
-    )
+    const availableDatabases = await getOrganizationAvailableDatabases(organization.id);
 
     const organizationRecord = await db.query.organization.findFirst({
         where: eq(drizzleDb.schemas.organization.id, organization.id),

@@ -11,7 +11,7 @@ import {ProjectForm} from "@/features/projects/components/project-form";
 import {ReactNode, useState} from "react";
 import {Button, buttonVariants} from "@/components/ui/button";
 import {Plus} from "lucide-react";
-import {DatabaseWith} from "@/db/schema/07_database";
+import type {AvailableDatabase} from "@/db/services/database";
 import {Organization} from "@/db/schema/03_organization";
 import {ProjectWith} from "@/db/schema/06_project";
 import {GearIcon} from "@radix-ui/react-icons";
@@ -20,7 +20,7 @@ import {useRouter} from "next/navigation";
 import type {EncryptionLevel} from "@/features/database/utils/policy-resolution";
 
 type ProjectDialogProps = {
-    databases: DatabaseWith[];
+    databases: AvailableDatabase[];
     organization: Organization;
     project?: ProjectWith;
     isEdit?: boolean;
