@@ -4,7 +4,7 @@ import {Page, PageActions, PageContent, PageHeader, PageTitle} from "@/features/
 import {notFound} from "next/navigation";
 import {db} from "@/db";
 import * as drizzleDb from "@/db";
-import {and, desc, eq, isNull, not} from "drizzle-orm";
+import {desc, eq, not} from "drizzle-orm";
 import {Metadata} from "next";
 import {AgentDialog} from "@/features/agents/components/agent-dialog";
 import {maskDatabasesSecretsForClient} from "@/features/database/utils/credential-fields";
@@ -16,13 +16,18 @@ export const metadata: Metadata = {
 export default async function RoutePage(props: PageParams<{}>) {
 
     const agents = await db.query.agent.findMany({
-        where: and(not(eq(drizzleDb.schemas.agent.isArchived, true)),isNull(drizzleDb.schemas.agent.organizationId)),
+        where: not(eq(drizzleDb.schemas.agent.isArchived, true)),
         with: {
             databases: true
         },
         orderBy: (fields) => desc(fields.lastContact),
     });
-    
+    const organizationNames = new Map(
+        (await db.select({id: drizzleDb.schemas.organization.id, name: drizzleDb.schemas.organization.name})
+            .from(drizzleDb.schemas.organization))
+            .map((organization) => [organization.id, organization.name]),
+    );
+
     if (!agents) {
         notFound();
     }
@@ -44,7 +49,10 @@ export default async function RoutePage(props: PageParams<{}>) {
             </PageHeader>
             <PageContent>
                 {agents.length > 0 ? (
-                    <AgentList agents={agents}/>
+                    <AgentList agents={agents.map((agent) => ({
+                        ...agent,
+                        ownerName: agent.organizationId ? organizationNames.get(agent.organizationId) ?? "Organization" : "System",
+                    }))}/>
                 ) : (
                      <AgentDialog typeTrigger="empty"/>
                 )}

@@ -10,7 +10,7 @@ import {useAgentReleases} from "@/features/agents/hooks/use-agent-update-check";
 import {useNow} from "@/hooks/use-now";
 
 type AgentListProps = {
-    agents: Agent[];
+    agents: (Agent & {ownerName?: string})[];
     organizationView?: boolean;
 };
 
