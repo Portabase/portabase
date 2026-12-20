@@ -13,9 +13,7 @@ import {zString} from "@/lib/zod";
 import {withUpdatedAt} from "@/db/utils";
 
 type DeleteAgentInput = {
-    organizationId?: string;
     agentId: string;
-    organizationIds?: string[];
 };
 
 class AgentNotFoundError extends Error {
@@ -25,91 +23,57 @@ class AgentNotFoundError extends Error {
     }
 }
 
-export async function deleteAgentService(input: DeleteAgentInput): Promise<Agent> {
-    const {agentId, organizationId} = input;
+const OPEN_JOB_STATUSES = ["waiting", "ongoing"] as const;
 
-    const uuid = uuidv4();
+export async function deleteAgentService({agentId}: DeleteAgentInput): Promise<Agent> {
+    const {database, organizationAgent, retentionPolicy, alertPolicy, storagePolicy, backup, restoration, agent} = drizzleDb.schemas;
 
-    if (organizationId) {
-        await db
-            .delete(drizzleDb.schemas.organizationAgent)
-            .where(
-                and(
-                    eq(drizzleDb.schemas.organizationAgent.organizationId, organizationId),
-                    eq(drizzleDb.schemas.organizationAgent.agentId, agentId)
-                )
-            );
-    }
+    return db.transaction(async (tx) => {
+        await tx.delete(organizationAgent).where(eq(organizationAgent.agentId, agentId));
 
-    const databases = await db.query.database.findMany({
-        where: (database, {eq}) => eq(database.agentId, agentId),
-        columns: {
-            id: true,
-        },
-    });
+        const detachedDatabases = await tx
+            .update(database)
+            .set(withUpdatedAt({
+                projectId: null,
+                backupPolicy: null,
+                fullBackupCron: null,
+                isWaitingForBackup: false,
+                backupToRestore: null,
+            }))
+            .where(eq(database.agentId, agentId))
+            .returning({id: database.id});
+        const databaseIds = detachedDatabases.map((detachedDatabase) => detachedDatabase.id);
 
-    const databaseIds = databases.map((database) => database.id);
+        if (databaseIds.length > 0) {
+            await tx.delete(retentionPolicy).where(inArray(retentionPolicy.databaseId, databaseIds));
+            await tx.delete(alertPolicy).where(inArray(alertPolicy.databaseId, databaseIds));
+            await tx.delete(storagePolicy).where(inArray(storagePolicy.databaseId, databaseIds));
+            await tx
+                .update(backup)
+                .set(withUpdatedAt({status: "failed"}))
+                .where(and(inArray(backup.databaseId, databaseIds), inArray(backup.status, [...OPEN_JOB_STATUSES])));
+            await tx
+                .update(restoration)
+                .set(withUpdatedAt({status: "failed"}))
+                .where(and(inArray(restoration.databaseId, databaseIds), inArray(restoration.status, [...OPEN_JOB_STATUSES])));
+        }
 
-    if (databaseIds.length > 0) {
-        await db
-            .update(drizzleDb.schemas.database)
-            .set(
-                withUpdatedAt({
-                    backupPolicy: null,
-                    projectId: null,
-                })
-            )
-            .where(eq(drizzleDb.schemas.database.agentId, agentId))
-            .execute();
-
-        await db
-            .delete(drizzleDb.schemas.retentionPolicy)
-            .where(
-                inArray(
-                    drizzleDb.schemas.retentionPolicy.databaseId,
-                    databaseIds
-                )
-            )
-            .execute();
-
-        await db
-            .delete(drizzleDb.schemas.alertPolicy)
-            .where(
-                inArray(
-                    drizzleDb.schemas.alertPolicy.databaseId,
-                    databaseIds
-                )
-            )
-            .execute();
-
-        await db
-            .delete(drizzleDb.schemas.storagePolicy)
-            .where(
-                inArray(
-                    drizzleDb.schemas.storagePolicy.databaseId,
-                    databaseIds
-                )
-            )
-            .execute();
-    }
-
-    const [updatedAgent] = await db
-        .update(drizzleDb.schemas.agent)
-        .set(
-            withUpdatedAt({
+        const [deletedAgent] = await tx
+            .update(agent)
+            .set(withUpdatedAt({
                 isArchived: true,
-                slug: uuid,
+                slug: uuidv4(),
                 deletedAt: new Date(),
-            })
-        )
-        .where(eq(drizzleDb.schemas.agent.id, agentId))
-        .returning();
+            }))
+            .where(eq(agent.id, agentId))
+            .returning();
 
-    if (!updatedAgent) {
-        throw new AgentNotFoundError(agentId);
-    }
+        if (!deletedAgent) {
+            throw new AgentNotFoundError(agentId);
+        }
 
-    return updatedAgent;
+        return deletedAgent;
+    });
 }
 
 export const deleteAgentAction = userAction

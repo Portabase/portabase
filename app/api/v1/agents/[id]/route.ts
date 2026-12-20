@@ -57,12 +57,10 @@ export const DELETE = withApiKey(
 
             const agent = await getAgent(id, {
                 includeDatabases: false,
-                includeOrganizations: true,
+                includeOrganizations: false,
             });
 
             if (!agent) return NextResponse.json({error: "Agent no found"}, {status: 404});
-
-            const organizationIds = agent.organizations.map(org => org.organizationId)
 
             const canDeleteGlobalAgent =
                 ctx.user.permissions.isAdmin || ctx.user.permissions.isSuperAdmin;
@@ -74,11 +72,7 @@ export const DELETE = withApiKey(
                 );
             }
 
-            await deleteAgentService({
-                agentId: agent.id,
-                organizationId: agent.organizationId ?? undefined,
-                organizationIds: organizationIds
-            });
+            await deleteAgentService({agentId: agent.id});
 
             return new Response(null, {status: 204});
         } catch (error) {

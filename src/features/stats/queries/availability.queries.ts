@@ -20,8 +20,10 @@ export async function getDatabasesAvailability(
 
   const tenMinsAgo = new Date(Date.now() - 10 * 60 * 1000);
   const db_ = drizzleDb.schemas.database;
+  const ag = drizzleDb.schemas.agent;
   const baseWhere = and(
     isNull(db_.deletedAt),
+    inArray(db_.agentId, db.select({ id: ag.id }).from(ag).where(isNull(ag.deletedAt))),
     scope ? inArray(db_.id, scopedDatabaseIds(scope)) : undefined,
   );
 
