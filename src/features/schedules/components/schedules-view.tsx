@@ -7,6 +7,7 @@ import {Tabs, TabsContent, TabsList, TabsTrigger} from "@/components/ui/tabs";
 import {UpcomingTable, useStableViewer} from "@/features/schedules/components/upcoming-table";
 import {BackupHistoryList} from "@/features/schedules/components/backup-history-list";
 import {ScheduleSummary, type RowFilters} from "@/features/schedules/components/schedule-summary";
+import {ScheduleTimeline} from "@/features/schedules/components/schedule-timeline";
 import {LogsModalProvider} from "@/features/logs/components/logs-modal-context";
 import {LogsModal} from "@/features/logs/components/logs-modal";
 import type {ScheduleScope} from "@/features/schedules/actions/schedules.schema";
@@ -23,7 +24,7 @@ export const SchedulesView = ({rows, viewer: viewerProp, scope: scopeProp}: {row
         const timer = setInterval(() => router.refresh(), pollInterval(busy));
         return () => clearInterval(timer);
     }, [router, busy]);
-    const [tab, setTab] = useState(["history"].includes(searchParams.get("tab") ?? "") ? searchParams.get("tab") as string : "upcoming");
+    const [tab, setTab] = useState(["history", "timeline"].includes(searchParams.get("tab") ?? "") ? searchParams.get("tab") as string : "upcoming");
     const [upcomingKey, setUpcomingKey] = useState(0);
     const changeTab = (nextTab: string) => {
         window.history.replaceState(null, "", nextTab === "upcoming" ? window.location.pathname : `${window.location.pathname}?tab=${nextTab}`);
@@ -45,10 +46,14 @@ export const SchedulesView = ({rows, viewer: viewerProp, scope: scopeProp}: {row
                 <Tabs value={tab} onValueChange={changeTab}>
                     <TabsList>
                         <TabsTrigger value="upcoming">Upcoming</TabsTrigger>
+                        <TabsTrigger value="timeline">Timeline</TabsTrigger>
                         <TabsTrigger value="history">History</TabsTrigger>
                     </TabsList>
                     <TabsContent value="upcoming">
                         <UpcomingTable key={upcomingKey} rows={rows} viewer={viewer}/>
+                    </TabsContent>
+                    <TabsContent value="timeline">
+                        <ScheduleTimeline scope={scope} viewer={viewer}/>
                     </TabsContent>
                     <TabsContent value="history">
                         <BackupHistoryList scope={scope} viewer={viewer}/>
