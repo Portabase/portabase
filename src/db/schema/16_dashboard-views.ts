@@ -111,12 +111,11 @@ export const storageTreemapSql = (scope?: SQL) => sql`
     ORDER BY total_bytes DESC
 `;
 
-export const dbmsTreemapSql = (scope?: SQL) => sql`
+export const databaseFootprintSql = (scope?: SQL) => sql`
     SELECT
-        source.dbms,
-        SUM(usage.total_bytes)    AS total_bytes,
-        COUNT(DISTINCT source.id) AS database_count,
-        SUM(usage.backup_count)   AS backup_count
+        usage.database_id,
+        SUM(usage.total_bytes)  AS total_bytes,
+        SUM(usage.backup_count) AS backup_count
     FROM (
         SELECT
             run.database_id,
@@ -135,8 +134,7 @@ export const dbmsTreemapSql = (scope?: SQL) => sql`
     ) usage
     JOIN databases source ON source.id = usage.database_id
     ${whereScope(scope)}
-    GROUP BY source.dbms
-    ORDER BY total_bytes DESC
+    GROUP BY usage.database_id
 `;
 
 export const mvKpiStorageTreemap = pgMaterializedView(
@@ -150,9 +148,8 @@ export const mvKpiStorageTreemap = pgMaterializedView(
   },
 ).as(storageTreemapSql());
 
-export const mvKpiDbmsTreemap = pgMaterializedView("mv_kpi_dbms_treemap", {
-  dbms: text("dbms"),
+export const mvKpiDatabaseFootprint = pgMaterializedView("mv_kpi_database_footprint", {
+  databaseId: uuid("database_id"),
   totalBytes: bigint("total_bytes", { mode: "number" }),
-  databaseCount: bigint("database_count", { mode: "number" }),
   backupCount: bigint("backup_count", { mode: "number" }),
-}).as(dbmsTreemapSql());
+}).as(databaseFootprintSql());

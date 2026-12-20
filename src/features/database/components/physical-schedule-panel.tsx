@@ -13,7 +13,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { fetchChainStartAction, updateBackupPolicyAction, updateFullBackupCronAction } from "@/features/database/actions/cron.action";
 import { PolicyScope } from "@/features/database/schemas/policy-scope.schema";
-import { cronFiredBetween, describeCron, nextRuns, parseCron, WEEKDAYS } from "@/features/database/utils/cron-schedule";
+import { describeCron, nextRuns, parseCron, WEEKDAYS } from "@/features/database/utils/cron-schedule";
+import { startsNewChain } from "@/features/database/utils/physical-chain";
 
 type Repeat = "hourly" | "daily" | "weekly" | "monthly" | "custom";
 
@@ -221,10 +222,7 @@ export const PhysicalSchedulePanel = (props: PhysicalSchedulePanelProps) => {
         let chainStart = chainStartedAt ?? null;
         let previous = chainStart ?? now;
         return nextRuns(backupCron, now, 6).map((run) => {
-            const isFull = chainStart === null
-                || (fullCron !== null
-                    ? cronFiredBetween(fullCron, previous, run)
-                    : props.fullEveryDays !== null && run.getTime() - chainStart.getTime() >= props.fullEveryDays * 86_400_000);
+            const isFull = startsNewChain(run, {chainStart, previous, fullCron, fullEveryDays: props.fullEveryDays});
             if (isFull) chainStart = run;
             previous = run;
             return { run, isFull };
@@ -236,10 +234,12 @@ export const PhysicalSchedulePanel = (props: PhysicalSchedulePanelProps) => {
         setSaving(true);
         try {
             if (backupCron !== props.backupCron) {
-                await updateBackupPolicyAction({ scope: props.scope, backupPolicy: backupCron ?? "" });
+                const result = await updateBackupPolicyAction({ scope: props.scope, backupPolicy: backupCron ?? "" });
+                if (!result?.data) throw new Error(result?.serverError ?? "Invalid cron expression");
             }
             if (fullCron !== props.fullCron) {
-                await updateFullBackupCronAction({ databaseId: props.databaseId, cron: fullCron ?? "" });
+                const result = await updateFullBackupCronAction({ databaseId: props.databaseId, cron: fullCron ?? "" });
+                if (!result?.data) throw new Error(result?.serverError ?? "Invalid cron expression");
             }
             toast.success("Backup schedule saved.");
             await queryClient.invalidateQueries({ queryKey: props.queryKey });

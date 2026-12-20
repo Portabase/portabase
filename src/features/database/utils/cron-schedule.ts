@@ -3,7 +3,7 @@
  * on the server. Supports `*`, numbers, ranges `a-b`, steps `* /n` and `a-b/n`, and lists `a,b`.
  */
 
-type CronFields = {
+export type CronFields = {
     minute: number[];
     hour: number[];
     dayOfMonth: number[];
@@ -73,6 +73,45 @@ const CALENDARS = {
 
 type CalendarZone = keyof typeof CALENDARS;
 
+const zoneFormatters = new Map<string, Intl.DateTimeFormat>();
+
+function wallClockAsUtc(instant: Date, zone: string): number {
+    let formatter = zoneFormatters.get(zone);
+    if (!formatter) {
+        formatter = new Intl.DateTimeFormat("en-US", {timeZone: zone, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric"});
+        zoneFormatters.set(zone, formatter);
+    }
+    const parts = Object.fromEntries(formatter.formatToParts(instant).map((part) => [part.type, Number(part.value)]));
+    return Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute);
+}
+
+const offsetAt = (instant: number, zone: string) => wallClockAsUtc(new Date(instant), zone) - Math.floor(instant / 60_000) * 60_000;
+
+const HOUR_MS = 3_600_000;
+const uniformDayOffsets = new Map<string, number | null>();
+
+function uniformDayOffset(dayStartWallClock: number, zone: string): number | null {
+    const key = `${zone}|${dayStartWallClock}`;
+    let offset = uniformDayOffsets.get(key);
+    if (offset === undefined) {
+        const before = offsetAt(dayStartWallClock - 15 * HOUR_MS, zone);
+        offset = before === offsetAt(dayStartWallClock + 39 * HOUR_MS, zone) ? before : null;
+        if (uniformDayOffsets.size > 20_000) uniformDayOffsets.clear();
+        uniformDayOffsets.set(key, offset);
+    }
+    return offset;
+}
+
+function zonedInstant(wallClock: number, zone: string): Date | null {
+    const offsetBefore = offsetAt(wallClock - 15 * HOUR_MS, zone);
+    const valid = [...new Set([offsetBefore, offsetAt(wallClock + 15 * HOUR_MS, zone)])]
+        .map((offset) => wallClock - offset)
+        .filter((instant) => wallClockAsUtc(new Date(instant), zone) === wallClock);
+    if (valid.length > 0) return new Date(Math.max(...valid));
+    const transition = wallClock - offsetBefore;
+    return wallClockAsUtc(new Date(transition - 60_000), zone) === wallClock - 60_000 ? new Date(transition) : null;
+}
+
 function dayMatches(fields: CronFields, day: Date, calendar: (typeof CALENDARS)[CalendarZone]): boolean {
     if (!fields.month.includes(calendar.month(day) + 1)) return false;
     const dayOfMonth = fields.dayOfMonth.includes(calendar.dayOfMonth(day));
@@ -82,20 +121,35 @@ function dayMatches(fields: CronFields, day: Date, calendar: (typeof CALENDARS)[
     return dayOfMonth && dayOfWeek;
 }
 
-export function nextRuns(expression: string, after: Date, count: number, horizonDays = 400, zone: CalendarZone = "local"): Date[] {
+export function nextRuns(expression: string, after: Date, count: number, horizonDays = 400, zone: CalendarZone | (string & {}) = "local"): Date[] {
     const fields = parseCron(expression);
     if (!fields) return [];
-    const calendar = CALENDARS[zone];
+    const zoned = zone !== "local" && zone !== "UTC";
+    const calendar = CALENDARS[zoned ? "UTC" : (zone as CalendarZone)];
+    const afterWallClock = zoned ? wallClockAsUtc(after, zone) : after.getTime();
+    const flooredAfter = Math.floor(after.getTime() / 60_000) * 60_000;
+    const offsetHint = afterWallClock - flooredAfter;
+    const twoHoursBefore = flooredAfter - 7_200_000;
+    let offsetStableBeforeAfter: boolean | undefined;
+    const isPastWallClock = (wallClock: number) => {
+        if (!zoned || wallClock > afterWallClock) return false;
+        if (wallClock < afterWallClock - 7_200_000) return true;
+        offsetStableBeforeAfter ??= wallClockAsUtc(new Date(twoHoursBefore), zone) - twoHoursBefore === offsetHint;
+        return offsetStableBeforeAfter;
+    };
     const runs: Date[] = [];
-    const day = new Date(after);
+    const day = new Date(afterWallClock);
     calendar.setTime(day, 0, 0);
     for (let offset = 0; offset <= horizonDays && runs.length < count; offset++, calendar.setDayOfMonth(day, calendar.dayOfMonth(day) + 1)) {
         if (!dayMatches(fields, day, calendar)) continue;
+        const dayOffset = zoned ? uniformDayOffset(day.getTime(), zone) : null;
         for (const hour of fields.hour) {
             for (const minute of fields.minute) {
-                const run = new Date(day);
-                calendar.setTime(run, hour, minute);
-                if (run > after) {
+                const candidate = new Date(day);
+                calendar.setTime(candidate, hour, minute);
+                if (isPastWallClock(candidate.getTime())) continue;
+                const run = !zoned ? candidate : dayOffset !== null ? new Date(candidate.getTime() - dayOffset) : zonedInstant(candidate.getTime(), zone);
+                if (run && run > after) {
                     runs.push(run);
                     if (runs.length === count) return runs;
                 }

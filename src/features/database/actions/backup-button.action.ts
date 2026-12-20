@@ -1,7 +1,7 @@
 "use server";
 
 import {z} from "zod";
-import {eq} from "drizzle-orm";
+import {and, eq, inArray} from "drizzle-orm";
 import {db} from "@/db";
 import {ServerActionResult} from "@/types/action-type";
 import * as drizzleDb from "@/db";
@@ -38,6 +38,24 @@ async function createWaitingBackup(parsedInput: string, fullRequested: boolean):
                 success: false,
                 actionError: {
                     message: "Backups are suspended: databases.json announces a different backup method for this source.",
+                    status: 409,
+                    messageParams: {databaseId: parsedInput},
+                },
+            };
+        }
+
+        const activeBackup = await db.query.backup.findFirst({
+            where: and(
+                eq(drizzleDb.schemas.backup.databaseId, parsedInput),
+                inArray(drizzleDb.schemas.backup.status, ["waiting", "ongoing"]),
+            ),
+            columns: {id: true},
+        });
+        if (activeBackup) {
+            return {
+                success: false,
+                actionError: {
+                    message: "A backup is already waiting or ongoing for this database",
                     status: 409,
                     messageParams: {databaseId: parsedInput},
                 },

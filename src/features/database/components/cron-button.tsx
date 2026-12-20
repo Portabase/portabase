@@ -42,8 +42,11 @@ export const CronButton = (props: CronButtonProps) => {
     const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
 
     const updateBackupPolicy = useMutation({
-        mutationFn: (value: string) =>
-            updateBackupPolicyAction({ scope: props.scope, backupPolicy: value }),
+        mutationFn: async (value: string) => {
+            const result = await updateBackupPolicyAction({ scope: props.scope, backupPolicy: value });
+            if (!result?.data) throw new Error(result?.serverError ?? "Invalid cron expression");
+            return result;
+        },
         onSuccess: () => {
             toast.success(`Backup schedule updated.`);
             queryClient.invalidateQueries({ queryKey: props.queryKey });

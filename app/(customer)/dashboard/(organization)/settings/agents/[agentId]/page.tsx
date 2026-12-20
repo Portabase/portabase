@@ -65,7 +65,6 @@ export default async function RoutePage(
         notFound();
     }
 
-    const isOwned = agent.organizationId
     const managesOwningOrganization = agent.organizationId === organization.id;
     const edgeKey = canViewEdgeKey(computeSystemPermissions(user), agent, managesOwningOrganization)
         ? await generateEdgeKey(agent.overrideUrl ?? getServerUrl(), agent)
@@ -78,7 +77,7 @@ export default async function RoutePage(
                     <div className="min-w-full md:min-w-fit ">
                         {capitalizeFirstLetter(agent.name)}
                     </div>
-                    {isOwned && (
+                    {managesOwningOrganization && (
                         <div className="flex items-center gap-2 md:justify-between w-full ">
                             <div className="flex items-center gap-2">
                                 <AgentDialog
@@ -101,7 +100,7 @@ export default async function RoutePage(
                 </PageDescription>
             )}
             <PageContent className="flex flex-col w-full h-full justify-between gap-6">
-                <AgentContentPage agent={agent} edgeKey={edgeKey} canDeleteDatabases={!!agent.organizationId} canRegenerateKey={managesOwningOrganization}/>
+                <AgentContentPage agent={agent} edgeKey={edgeKey} canDeleteDatabases={managesOwningOrganization} canRegenerateKey={managesOwningOrganization}/>
             </PageContent>
         </Page>
     );

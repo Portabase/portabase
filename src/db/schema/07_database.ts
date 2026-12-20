@@ -20,6 +20,7 @@ export const database = pgTable("databases", {
     dbms: dbmsEnum("dbms").notNull(),
     description: text("description"),
     backupPolicy: text("backup_policy"),
+    backupPaused: boolean("backup_paused").default(false).notNull(),
     encryption: boolean("encryption").default(false).notNull(),
     isWaitingForBackup: boolean("is_waiting_for_backup").default(false).notNull(),
     backupToRestore: text("backup_to_restore"),
@@ -62,6 +63,7 @@ export const backup = pgTable(
     },
     (table) => [
         index("idx_backups_parent").on(table.parentBackupId),
+        index("idx_backups_database_created").on(table.databaseId, table.createdAt.desc().nullsFirst()),
         index("idx_backups_status_core")
             .on(table.status, table.deletedAt),
         index("idx_backups_evolution")

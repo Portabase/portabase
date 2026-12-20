@@ -1,6 +1,6 @@
 import {NextResponse} from "next/server";
 import {z} from "zod";
-import {and, avg, eq, isNull} from "drizzle-orm";
+import {and, avg, eq, isNull, sql} from "drizzle-orm";
 import * as drizzleDb from "@/db";
 import {db as dbClient, db} from "@/db";
 import {getDatabaseOrThrow, withAgentCheck} from "./helpers";
@@ -53,6 +53,7 @@ export const POST = withAgentCheck(async (request: Request, {params, agent}: {
                 where: and(
                     eq(drizzleDb.schemas.backup.status, 'ongoing'),
                     eq(drizzleDb.schemas.backup.databaseId, database.id),
+                    sql`${drizzleDb.schemas.backup.migrated} is not true`,
                 ),
             });
 
@@ -81,6 +82,7 @@ export const POST = withAgentCheck(async (request: Request, {params, agent}: {
                 where: and(
                     eq(drizzleDb.schemas.backup.status, 'ongoing'),
                     eq(drizzleDb.schemas.backup.databaseId, database.id),
+                    sql`${drizzleDb.schemas.backup.migrated} is not true`,
                 ),
             });
 

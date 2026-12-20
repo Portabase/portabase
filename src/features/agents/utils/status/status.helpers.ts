@@ -18,7 +18,7 @@ import {applyStorageEncryption} from "./storage-encryption.helpers";
 import {applyConfigEncryption} from "./config-encryption.helpers";
 import {isAgentVersionAtLeast, MIN_AGENT_VERSION_DB_CONFIG} from "@/utils/status-crypto";
 import {prepareRestoration} from "./restoration.helpers";
-import {resolveBackupCron, resolveEncryptionSource} from "@/features/database/utils/policy-resolution";
+import {effectiveBackupCron, resolveEncryptionSource} from "@/features/database/utils/policy-resolution";
 import {agentSupportsPhysical, MIN_PHYSICAL_AGENT_VERSION} from "@/features/agents/utils/version";
 import {engineFromWire, hasBackupMethod, resolveMethodConflict, withMethod} from "@/features/database/utils/backup-method";
 import {loadLogStreams, logStreamAction, syncLogStream, StoredLogStream} from "./log-stream.helpers";
@@ -69,7 +69,7 @@ export async function handleDatabases(body: Body, agent: Agent, lastContact: Dat
                 database: database.encryption,
             }) !== null,
             data: {
-                backup: {action: physicalUnsupported ? false : backupAction, cron: physicalUnsupported ? null : cron, engine: database.backupEngine},
+                backup: {action: physicalUnsupported ? false : backupAction, cron, engine: database.backupEngine},
                 restore: {action: restoreAction, file: UrlBackup, metaFile: urlMeta, size: backupSize},
                 ...(logStreamData && {logStream: logStreamData}),
             },
@@ -175,7 +175,7 @@ export async function handleDatabases(body: Body, agent: Agent, lastContact: Dat
 
                 const storages = await getDatabaseStorageChannels(databaseCreated.id)
 
-                const entry = formatDatabase(databaseCreated, backupAction, restoreAction, urlBackup, storages, null, null, databaseCreated.backupPolicy ?? null);
+                const entry = formatDatabase(databaseCreated, backupAction, restoreAction, urlBackup, storages, null, null, effectiveBackupCron(databaseCreated, body.version).cron);
                 applyStorageEncryption(entry, body.version, agentKey, agent.id);
                 applyConfigEncryption(entry, body.version, keyring, agentKey, agent.id);
                 await applyBackupKeys(entry, body.version, agent, agentKey, entry.generatedId);
@@ -291,9 +291,8 @@ export async function handleDatabases(body: Body, agent: Agent, lastContact: Dat
                 ...databaseUpdated,
                 project: existingDatabase.project,
             } as DatabaseWith;
-            const resolvedCron = resolveBackupCron(databaseWithProject);
             const storages = await getDatabaseStorageChannels(databaseUpdated.id)
-            const entry = formatDatabase(databaseWithProject, backupAction, restoreAction, urlBackup, storages, urlMeta, backupSize, methodConflict ? null : resolvedCron, logStreamData);
+            const entry = formatDatabase(databaseWithProject, backupAction, restoreAction, urlBackup, storages, urlMeta, backupSize, effectiveBackupCron(databaseWithProject, body.version).cron, logStreamData);
             if (enginePayload) Object.assign(entry.data.restore, enginePayload);
             applyStorageEncryption(entry, body.version, agentKey, agent.id);
             applyConfigEncryption(entry, body.version, keyring, agentKey, agent.id);
@@ -318,8 +317,7 @@ export async function handleDatabases(body: Body, agent: Agent, lastContact: Dat
             if (dashDb.agentDatabaseId && seenIds.has(dashDb.agentDatabaseId)) continue;
 
             const storages = await getDatabaseStorageChannels(dashDb.id);
-            const resolvedCron = resolveBackupCron(dashDb as DatabaseWith);
-            const entry = formatDatabase(dashDb, false, false, null, storages, null, null, resolvedCron);
+            const entry = formatDatabase(dashDb, false, false, null, storages, null, null, effectiveBackupCron(dashDb, body.version).cron);
             applyStorageEncryption(entry, body.version, agentKey, agent.id);
             applyConfigEncryption(entry, body.version, keyring, agentKey, agent.id);
             await applyBackupKeys(entry, body.version, agent, agentKey, entry.generatedId);

@@ -1,7 +1,7 @@
 import "server-only";
-import { db } from "@/db";
+import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { db, schemas } from "@/db";
 import { DatabaseWith } from "@/db/schema/07_database";
-import { AgentWith } from "@/db/schema/08_agent";
 import type {
   OnboardingDbSettings,
   EventKind,
@@ -13,39 +13,35 @@ import {
   resolveBackupCron,
 } from "@/features/database/utils/policy-resolution";
 
+export type AvailableDatabase = Awaited<
+  ReturnType<typeof getOrganizationAvailableDatabases>
+>[number];
+
 export async function getOrganizationAvailableDatabases(
   organizationId: string,
   projectId?: string,
 ) {
-  const availableDatabases = (await db.query.database.findMany({
-    where: (db, { eq, or, and, isNull }) =>
-      and(
-        projectId
-          ? or(isNull(db.projectId), eq(db.projectId, projectId))
-          : isNull(db.projectId),
-        isNull(db.deletedAt),
-      ),
-    with: {
-      agent: {
-        with: {
-          organizations: true,
-        },
-      },
-      project: true,
-      backups: true,
-      restorations: true,
-    },
-    orderBy: (db, { desc }) => [desc(db.createdAt)],
-  })) as DatabaseWith[];
+  const { database, agent, organizationAgent } = schemas;
+  const linkedAgentIds = db
+    .select({ id: organizationAgent.agentId })
+    .from(organizationAgent)
+    .where(eq(organizationAgent.organizationId, organizationId));
 
-  return availableDatabases.filter((db) => {
-    const agent = db.agent as AgentWith;
-    if (agent?.isArchived) return false;
-    return (
-      agent?.organizationId === organizationId ||
-      agent?.organizations?.some((org) => org.organizationId === organizationId)
-    );
-  });
+  return db
+    .select({ id: database.id, name: database.name, agent: { name: agent.name } })
+    .from(database)
+    .innerJoin(agent, eq(agent.id, database.agentId))
+    .where(
+      and(
+        isNull(database.deletedAt),
+        sql`${agent.isArchived} IS NOT TRUE`,
+        projectId
+          ? or(isNull(database.projectId), eq(database.projectId, projectId))
+          : isNull(database.projectId),
+        or(eq(agent.organizationId, organizationId), inArray(agent.id, linkedAgentIds)),
+      ),
+    )
+    .orderBy(desc(database.createdAt));
 }
 
 export async function getDatabasesSettings(

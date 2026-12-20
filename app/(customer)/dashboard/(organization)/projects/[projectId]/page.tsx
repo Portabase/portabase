@@ -69,9 +69,7 @@ export default async function RoutePage(
   const databases = await withLastBackupAndLiveness(project.databases);
   const filtersConfig = [lastBackupFilter, livenessFilter, getDbmsFilter(databases)];
 
-  const availableDatabases = maskDatabasesSecretsForClient(
-    await getOrganizationAvailableDatabases(organization.id, project.id),
-  );
+  const availableDatabases = await getOrganizationAvailableDatabases(organization.id, project.id);
   const isMember = activeMember?.role === "member";
 
   const organizationNotificationChannels = (

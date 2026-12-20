@@ -120,6 +120,23 @@ export function registerDatabaseTools(server: McpServer, apiKey: string) {
   );
 
   server.tool(
+    "set_database_backup_paused",
+    "Pause or resume the backup schedule of a database. While paused the agent runs no scheduled backup; the schedule and the retention policy are kept, retention keeps running, and point-in-time recovery log shipping is not affected.",
+    {
+      id: z.uuid().describe("Database ID"),
+      paused: z.boolean().describe("true to pause, false to resume"),
+    },
+    async ({ id, paused }) => {
+      const result = await apiV1Fetch(
+        `/api/v1/databases/${id}/backup-pause`,
+        { method: "PUT", body: JSON.stringify({ paused }) },
+        apiKey,
+      );
+      return result.ok ? ok(result.data) : err(result.error);
+    },
+  );
+
+  server.tool(
     "set_database_full_backup_policy",
     "Physical sources only: set or clear the full backup schedule. The first backup at or after each occurrence is a full one that starts a new chain; while it is set, the agent's full_every_days is not applied.",
     {

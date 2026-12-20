@@ -6,6 +6,7 @@ import {Metadata} from "next";
 import {db} from "@/db";
 import {MigrationTool} from "@/features/migration/components/migration-tool";
 import {maskDatabasesSecretsForClient} from "@/features/database/utils/credential-fields";
+import {REPLICA_ENGINES} from "@/features/database/utils/backup-method";
 
 export const metadata: Metadata = {
     title: "Projects",
@@ -31,7 +32,8 @@ export default async function RoutePage(props: PageParams<{}>) {
                 where: (database, { isNull, not, inArray, and }) =>
                     and(
                         isNull(database.deletedAt),
-                        not(inArray(database.dbms, ["valkey", "redis"]))
+                        not(inArray(database.dbms, ["valkey", "redis"])),
+                        not(inArray(database.backupEngine, [...REPLICA_ENGINES]))
                     ),
 
                 with: {

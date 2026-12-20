@@ -12,13 +12,15 @@ import { SuccessEvolutionChart } from "../components/success-evolution/success-e
 import { useQuery } from "@tanstack/react-query";
 import { refreshDashboardAction } from "../actions/refresh-dashboard.action";
 import { useRouter } from "next/navigation";
+import type { ReactNode } from "react";
 
 type Props = {
   data: DashboardData;
   agentAccess?: AgentLinkAccess;
+  upcomingBackups?: ReactNode;
 };
 
-export function StatsLayout({ data, agentAccess }: Props) {
+export function StatsLayout({ data, agentAccess, upcomingBackups }: Props) {
   const {
     //alerts24h,
     //totalNotifications24h,
@@ -191,8 +193,20 @@ export function StatsLayout({ data, agentAccess }: Props) {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <AgentStatusGrid agents={data.agents} access={agentAccess} />
         <StorageTreemap data={data.storageTreemap} />
-        <DatabaseTreemap data={data.dbmsTreemap} />
+        <DatabaseTreemap
+          data={data.databaseUsage}
+          showOrganization={
+            !isOrganizationView &&
+            data.databaseUsage.organization.filter((tile) => tile.kind === "item").length > 1
+          }
+        />
       </div>
+
+      {upcomingBackups && (
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          <div className="md:col-span-2">{upcomingBackups}</div>
+        </div>
+      )}
     </div>
   );
 }

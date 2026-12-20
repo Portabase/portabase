@@ -91,6 +91,7 @@ export const AUDIT_CATALOG: Record<number, AuditCatalogEntry> = {
     5016: entry("alert_policy.updated", "info", "Alert policy updated", "{actor} updated an alert policy of {target}"),
     5017: entry("alert_policy.deleted", "warning", "Alert policy removed", "{actor} removed an alert policy from {target}"),
     5020: entry("database.encryption_changed", "warning", "Encryption changed", "{actor} changed the encryption of {target}"),
+    5021: entry("database.backup_pause_changed", "info", "Backup schedule paused or resumed", "{actor} paused or resumed the backup schedule of {target}"),
 
     6001: entry("backup.requested", "info", "Backup requested", "{actor} started a backup of {target}"),
     6002: entry("backup.deleted", "warning", "Backup deleted", "{actor} deleted backup {target}"),
@@ -110,6 +111,7 @@ export const AUDIT_CATALOG: Record<number, AuditCatalogEntry> = {
     7004: entry("agent.key_regenerated", "warning", "Agent key regenerated", "{actor} regenerated the key of agent {target}"),
     7005: entry("agent.organizations_changed", "info", "Agent organizations changed", "{actor} changed the organizations of agent {target}"),
     7006: entry("agent.key_viewed", "warning", "Agent key viewed", "{actor} viewed the key of agent {target}"),
+    7007: entry("agent.owner_changed", "warning", "Agent owner changed", "{actor} changed the owner of agent {target}"),
     7010: entry("agent.version_changed", "info", "Agent version changed", "Agent {target} now runs another version"),
     7101: entry("key.master_downloaded", "critical", "Master key downloaded", "{actor} downloaded the master key"),
     7102: entry("key.backup_root_downloaded", "critical", "Backup root key downloaded", "{actor} downloaded the backup root key"),

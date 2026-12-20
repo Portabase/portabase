@@ -4,6 +4,7 @@ import { ReactNode, useState } from "react";
 import { Loader2 } from "lucide-react";
 import {
   Popover,
+  PopoverAnchor,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
@@ -89,6 +90,7 @@ export const ButtonWithConfirm = (props: ButtonWithConfirmProps) => {
       variant={props.button?.main.variant ?? "default"}
       size={props.button?.main.size ?? "default"}
       className={props.button?.main.className}
+      aria-label={props.button?.main.text ? undefined : props.button?.main.tooltipText}
       onClick={(e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -111,25 +113,28 @@ export const ButtonWithConfirm = (props: ButtonWithConfirmProps) => {
     </div>
   );
 
+  const hasTooltip = Boolean(isLegacy && props.button?.main.tooltipText && (isDisabled || !props.button?.main.text));
   const withTooltip =
-    isLegacy && props.button?.main.tooltipText && isDisabled ? (
-      <TooltipProvider>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <div>{triggerContent}</div>
-          </TooltipTrigger>
-          <TooltipContent>
-            <p>{props.button?.main.tooltipText}</p>
-          </TooltipContent>
-        </Tooltip>
-      </TooltipProvider>
+    hasTooltip ? (
+      <span className="inline-flex">
+        <TooltipProvider>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <div>{triggerContent}</div>
+            </TooltipTrigger>
+            <TooltipContent>
+              <p>{props.button?.main.tooltipText}</p>
+            </TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
+      </span>
     ) : (
       triggerContent
     );
 
   return (
     <Popover open={isConfirming} onOpenChange={setIsConfirming}>
-      <PopoverTrigger asChild>{withTooltip}</PopoverTrigger>
+      {hasTooltip ? <PopoverAnchor asChild>{withTooltip}</PopoverAnchor> : <PopoverTrigger asChild>{withTooltip}</PopoverTrigger>}
       <PopoverContent
         className="w-80"
         onPointerDownOutside={(e) => e.preventDefault()}

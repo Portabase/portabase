@@ -15,6 +15,7 @@ import {generateEdgeKey} from "@/utils/edge_key";
 import {getServerUrl} from "@/utils/get-server-url";
 import {AgentContentPage} from "@/features/agents/components/agent-content";
 import {AgentDialog} from "@/features/agents/components/agent-dialog";
+import {AgentOwnerDialog} from "@/features/agents/components/agent-owner-dialog";
 import {maskDatabasesSecretsForClient} from "@/features/database/utils/credential-fields";
 import {canViewEdgeKey} from "@/features/agents/utils/edge-key-access";
 import {computeSystemPermissions} from "@/lib/acl/system-acl";
@@ -48,11 +49,8 @@ export default async function RoutePage(
 
     agent.databases = maskDatabasesSecretsForClient(agent.databases);
 
-    const isOwnerByAnOrganization = agent.organizationId
-
-    if (isOwnerByAnOrganization) {
-        notFound();
-    }
+    const ownerOrganization = organizations.find((organization) => organization.id === agent.organizationId) ?? null;
+    const organizationOptions = organizations.map(({id, name}) => ({id, name}));
 
     const organizationIds = agent.organizations.map(org => org.organizationId)
 
@@ -70,11 +68,19 @@ export default async function RoutePage(
                     </div>
                     <div className="flex items-center gap-2 md:justify-between w-full ">
                         <div className="flex items-center gap-2">
-                            <AgentDialog
-                                agent={agent}
-                                typeTrigger={"edit"}
-                                adminView={true}
-                                organizations={organizations}
+                            {!ownerOrganization && (
+                                <AgentDialog
+                                    agent={agent}
+                                    typeTrigger={"edit"}
+                                    adminView={true}
+                                    organizations={organizations}
+                                />
+                            )}
+                            <AgentOwnerDialog
+                                agentId={agent.id}
+                                currentOwner={ownerOrganization ? {id: ownerOrganization.id, name: ownerOrganization.name} : null}
+                                linkedOrganizations={organizationOptions.filter((organization) => organizationIds.includes(organization.id))}
+                                organizations={organizationOptions}
                             />
                         </div>
                         <div className="flex items-center gap-2">
@@ -91,7 +97,7 @@ export default async function RoutePage(
                 </PageDescription>
             )}
             <PageContent className="flex flex-col w-full h-full justify-between gap-6">
-                <AgentContentPage agent={agent} edgeKey={edgeKey} canDeleteDatabases={true} canRegenerateKey={permissions.isSuperAdmin || permissions.isAdmin}/>
+                <AgentContentPage agent={agent} edgeKey={edgeKey} canDeleteDatabases={!ownerOrganization} canRegenerateKey={permissions.isSuperAdmin || permissions.isAdmin}/>
             </PageContent>
         </Page>
     );

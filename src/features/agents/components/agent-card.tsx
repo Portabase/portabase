@@ -14,7 +14,7 @@ import {Tooltip, TooltipContent, TooltipTrigger} from "@/components/ui/tooltip";
 import {useAgentUpdateCheck} from "@/features/agents/hooks/use-agent-update-check";
 
 export type agentCardProps = {
-    data: AgentWith;
+    data: AgentWith & {ownerName?: string};
     organizationView?: boolean;
 };
 
@@ -48,6 +48,11 @@ export const AgentCard = (props: agentCardProps) => {
                         <h3 className="text-lg font-black text-foreground group-hover:text-primary transition-colors truncate tracking-tight ">
                             {isMobile ? truncateWords(agent.name, 2) : agent.name}
                         </h3>
+                        {agent.ownerName && (
+                            <Badge variant="outline" className="h-5 shrink-0 px-1.5 text-[10px] font-bold tracking-wider">
+                                {agent.ownerName}
+                            </Badge>
+                        )}
                         {agent.version && (
                             <div className="flex items-center gap-2">
                                 <Badge variant="secondary" className="h-5 px-1.5 text-[10px] font-bold tracking-wider">
