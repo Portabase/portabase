@@ -546,7 +546,9 @@ export type AgentConfigFormShape = {
 export function pruneAgentConfig(
   config: Record<string, unknown> | undefined | null,
 ): Record<string, unknown> {
-  const out: Record<string, unknown> = { ...(config ?? {}) };
+  const out: Record<string, unknown> = Object.fromEntries(
+    Object.entries(config ?? {}).filter(([, value]) => value !== ""),
+  );
   if (!("options" in out)) return out;
 
   const options = out.options;
