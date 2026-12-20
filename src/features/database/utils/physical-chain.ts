@@ -1,3 +1,5 @@
+import {cronFiredBetween} from "@/features/database/utils/cron-schedule";
+
 export type ChainNode = {
     id: string;
     parentBackupId: string | null;
@@ -162,3 +164,12 @@ export const eligibleParent = (nodes: ChainNode[], storages: ChainStorage[], cha
         .sort((first, second) => second.createdAt.getTime() - first.createdAt.getTime());
     return candidates.find((candidate) => resolveChainOk(candidate.id)) ?? null;
 };
+
+export const startsNewChain = (
+    run: Date,
+    chain: {chainStart: Date | null; previous: Date; fullCron: string | null; fullEveryDays: number | null},
+) =>
+    chain.chainStart === null
+    || (chain.fullCron !== null
+        ? cronFiredBetween(chain.fullCron, chain.previous, run)
+        : chain.fullEveryDays !== null && run.getTime() - chain.chainStart.getTime() >= chain.fullEveryDays * 86_400_000);

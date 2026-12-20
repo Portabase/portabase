@@ -56,7 +56,12 @@ export const CronInput = ({
     }, [isDirty, onDirtyChange]);
 
     const updateBackupPolicy = useMutation({
-        mutationFn: (value: string) => save ? save(value) : updateBackupPolicyAction({scope, backupPolicy: value}),
+        mutationFn: async (value: string) => {
+            if (save) return save(value);
+            const result = await updateBackupPolicyAction({scope, backupPolicy: value});
+            if (!result?.data) throw new Error(result?.serverError ?? "Invalid cron expression");
+            return result;
+        },
         onSuccess: () => {
             toast.success(`Cron updated successfully.`);
             onSuccess?.()
