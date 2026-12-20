@@ -8,7 +8,7 @@ import {
     ChartArea,
     ShieldHalf,
     Building, UserRoundCog, Mail, PackageOpen, Megaphone, Blocks, Warehouse, BookOpen, Hammer,
-    ChevronsLeftRightEllipsis, Heart, ScrollText
+    ChevronsLeftRightEllipsis, Heart, ScrollText, CalendarClock
 } from "lucide-react";
 import {SidebarGroupItem, SidebarMenuCustomBase} from "@/features/layout/components/menu-sidebar";
 import {authClient} from "@/lib/auth/auth-client";
@@ -34,6 +34,7 @@ export const SidebarMenuCustomMain = () => {
     const groupContent: SidebarGroupItem["group_content"] = [
         {title: "Projects", url: "/projects", icon: Layers, details: true, type: "item"},
         {title: "Statistics", url: "/statistics", icon: ChartArea, type: "item"},
+        {title: "Schedules", url: "/schedules", icon: CalendarClock, type: "item"},
         {title: "Settings", url: "/settings", icon: Settings, details: true, type: "item"},
         ...(activeMember?.role === "owner" || activeMember?.role === "admin"
             ? [{title: "Audit logs", url: "/audit", icon: ScrollText, type: "item" as const}]
@@ -116,6 +117,12 @@ export const SidebarMenuCustomMain = () => {
                             details: true
                         },
                     ],
+                },
+                {
+                    title: "Schedules",
+                    url: "/admin/schedules",
+                    icon: CalendarClock,
+                    type: "item",
                 },
                 {
                     title: "Audit logs",

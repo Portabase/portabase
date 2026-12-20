@@ -8,6 +8,9 @@ import {ActionError, userAction, ForbiddenError} from "@/lib/safe-actions/action
 import {PolicyScopeSchema} from "@/features/database/schemas/policy-scope.schema";
 import {assertCanManagePolicyScope, assertCanReadDatabase} from "@/features/database/utils/database-acl";
 import {currentChain, setFullBackupCron} from "@/features/database/services/physical-chain.service";
+import {parseCron} from "@/features/database/utils/cron-schedule";
+
+const backupScheduleInput = z.string().trim().refine((value) => value === "" || parseCron(value) !== null, {message: "Invalid cron expression"});
 
 export async function updateBackupPolicyService(
     scope: {type: "database" | "project"; id: string},
@@ -50,7 +53,7 @@ export async function updateBackupPolicyService(
 
 export const updateBackupPolicyAction = userAction
     .metadata({audit: {code: 5010, input: (input) => ({backupPolicy: input?.backupPolicy}), target: {type: (input) => input?.scope?.type, id: (input) => input?.scope?.id}}})
-    .inputSchema(z.object({scope: PolicyScopeSchema, backupPolicy: z.string()}))
+    .inputSchema(z.object({scope: PolicyScopeSchema, backupPolicy: backupScheduleInput}))
     .action(async ({parsedInput}) => {
         await assertCanManagePolicyScope(parsedInput.scope).catch(() => {
             throw new ForbiddenError("Not authorized");

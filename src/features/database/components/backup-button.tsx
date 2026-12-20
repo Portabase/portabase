@@ -13,6 +13,7 @@ export type BackupButtonProps = {
   databaseId: string;
   disable: boolean;
   engine: BackupEngine;
+  iconOnly?: boolean;
 };
 
 const REPLICA_RUNS: Partial<Record<BackupEngine, { noun: string; description: string }>> = {
@@ -48,7 +49,8 @@ export const BackupButton = (props: BackupButtonProps) => {
         });
         router.refresh();
       } else {
-        toast.error(backup?.serverError || (replicaRun ? `Failed to request a ${replicaRun.noun.toLowerCase()}.` : "Failed to create backup."));
+        const refusal = backup?.data && !backup.data.success ? backup.data.actionError?.message : undefined;
+        toast.error(refusal || backup?.serverError || (replicaRun ? `Failed to request a ${replicaRun.noun.toLowerCase()}.` : "Failed to create backup."));
       }
     },
   });
@@ -63,9 +65,10 @@ export const BackupButton = (props: BackupButtonProps) => {
       button={{
         main: {
           disabled: props.disable,
-          className: "w-full md:w-auto",
-          text: replicaRun ? replicaRun.noun : "Backup",
-          variant: "default",
+          className: props.iconOnly ? undefined : "w-full md:w-auto",
+          text: props.iconOnly ? undefined : replicaRun ? replicaRun.noun : "Backup",
+          tooltipText: props.iconOnly ? (replicaRun ? `Run ${replicaRun.noun.toLowerCase()} now` : "Back up now") : undefined,
+          variant: props.iconOnly ? "outline" : "default",
           icon: <DatabaseZap />,
         },
         confirm: {
@@ -91,7 +94,7 @@ export const BackupButton = (props: BackupButtonProps) => {
   if (props.engine !== "physical") return backupButton;
 
   return (
-    <div className="flex flex-col gap-2 md:flex-row">
+    <div className={props.iconOnly ? "flex gap-2" : "flex flex-col gap-2 md:flex-row"}>
       {backupButton}
       <ButtonWithConfirm
         title="Full backup"
@@ -99,8 +102,9 @@ export const BackupButton = (props: BackupButtonProps) => {
         button={{
           main: {
             disabled: props.disable,
-            className: "w-full md:w-auto",
-            text: "Full backup",
+            className: props.iconOnly ? undefined : "w-full md:w-auto",
+            text: props.iconOnly ? undefined : "Full backup",
+            tooltipText: props.iconOnly ? "Full backup now" : undefined,
             variant: "outline",
             icon: <Layers />,
           },

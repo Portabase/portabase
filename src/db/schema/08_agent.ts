@@ -10,6 +10,7 @@ export const agent = pgTable("agents", {
     id: uuid("id").primaryKey().defaultRandom(),
     slug: text("slug").notNull().unique(),
     version: text("version"),
+    timezone: text("timezone"),
     name: text("name").notNull().notNull(),
     healthErrorCount: integer("health_error_count"),
     description: text("description").notNull(),

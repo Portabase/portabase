@@ -34,6 +34,9 @@ import {
   PageTitle,
 } from "@/features/layout/components/page";
 import { refreshDashboardViews } from "@/features/stats/queries/views.queries";
+import { listUpcomingBackups } from "@/features/schedules/services/upcoming.service";
+import { getScheduleViewer } from "@/features/schedules/services/viewer";
+import { UpcomingBackupsCard } from "@/features/schedules/components/upcoming-backups-card";
 
 export const metadata: Metadata = { title: "Statistics" };
 
@@ -57,6 +60,9 @@ export default async function RoutePage() {
     projectsCount,
     restorationsCount,
     agentAccess,
+    ,
+    upcomingBackups,
+    scheduleViewer,
   ] = await Promise.all([
     getCriticalAlerts24h(scope),
     getTotalNotifications24h(scope),
@@ -76,6 +82,8 @@ export default async function RoutePage() {
     getRestorationsCount(scope),
     getAgentLinkAccess(),
     refreshDashboardViews(),
+    listUpcomingBackups(scope, { withLastBackup: false }),
+    getScheduleViewer(false),
   ]);
 
   return (
@@ -86,6 +94,15 @@ export default async function RoutePage() {
       <PageContent className="flex flex-col gap-y-4">
         <StatsLayout
           agentAccess={agentAccess}
+          upcomingBackups={
+            <UpcomingBackupsCard
+              rows={upcomingBackups.filter((row) => row.nextRunAt !== null).slice(0, 8)}
+              scheduledCount={upcomingBackups.filter((row) => row.state === "active").length}
+              viewer={scheduleViewer}
+              href="/dashboard/schedules"
+              historyScope={{ kind: "organization", organizationId: organization.id }}
+            />
+          }
           data={{
             alerts24h,
             totalNotifications24h,

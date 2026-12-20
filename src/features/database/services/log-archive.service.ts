@@ -20,7 +20,7 @@ import {
 } from "@/features/database/utils/log-window";
 import {missingLinkOnChannel} from "@/features/database/utils/physical-chain";
 import {loadChain} from "@/features/database/services/physical-chain.service";
-import {resolveBackupCron, resolveEncryptionSource} from "@/features/database/utils/policy-resolution";
+import {effectiveBackupCron, resolveEncryptionSource} from "@/features/database/utils/policy-resolution";
 import {getDatabaseStorageChannels} from "@/features/agents/utils/status/storage-channels.helpers";
 import {hasLogArchives} from "@/lib/tasks/database/log-retention";
 import type {PostgresqlClusterOptions} from "@/features/database/schemas/database-config.schema";
@@ -349,6 +349,12 @@ export async function loadWalUsage(databaseId: string, now = new Date()) {
     };
 }
 
+function baseScheduled(source: {backupPolicy: string | null; backupPaused: boolean; methodConflict: string | null; backupEngine: string; projectBackupPolicy: string | null; agentVersion: string | null; fullBackupCron: string | null} | undefined): boolean {
+    if (!source) return false;
+    const {state} = effectiveBackupCron({...source, project: {backupPolicy: source.projectBackupPolicy}}, source.agentVersion);
+    return state === "active" || (state !== "paused" && Boolean(source.fullBackupCron?.trim()));
+}
+
 export async function loadPitrStatus(databaseId: string) {
     const [stream] = await db
         .select({
@@ -370,12 +376,17 @@ export async function loadPitrStatus(databaseId: string) {
         db
             .select({
                 backupPolicy: drizzleDb.schemas.database.backupPolicy,
+                backupPaused: drizzleDb.schemas.database.backupPaused,
+                methodConflict: drizzleDb.schemas.database.methodConflict,
+                backupEngine: drizzleDb.schemas.database.backupEngine,
                 projectBackupPolicy: drizzleDb.schemas.project.backupPolicy,
+                agentVersion: drizzleDb.schemas.agent.version,
                 fullBackupCron: drizzleDb.schemas.database.fullBackupCron,
                 config: drizzleDb.schemas.database.config,
             })
             .from(drizzleDb.schemas.database)
             .leftJoin(drizzleDb.schemas.project, eq(drizzleDb.schemas.project.id, drizzleDb.schemas.database.projectId))
+            .leftJoin(drizzleDb.schemas.agent, eq(drizzleDb.schemas.agent.id, drizzleDb.schemas.database.agentId))
             .where(eq(drizzleDb.schemas.database.id, databaseId)),
         db
             .select({id: drizzleDb.schemas.retentionPolicy.id})
@@ -434,9 +445,7 @@ export async function loadPitrStatus(databaseId: string) {
         walBytes: usage.oneCopyBytes,
         walBytesLastDay: usage.oneCopyLastDayBytes,
         replayBytes: replaySelection ? replayBytesOf(replaySelection.archives) : 0,
-        baseScheduled: Boolean(
-            source && (resolveBackupCron({backupPolicy: source.backupPolicy, project: {backupPolicy: source.projectBackupPolicy}})?.trim() || source.fullBackupCron?.trim()),
-        ),
+        baseScheduled: baseScheduled(source),
         retentionSet: retention !== undefined,
         health: stream?.health ?? null,
         sourceAlertAt: stream?.sourceAlertAt?.toISOString() ?? null,

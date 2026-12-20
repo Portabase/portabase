@@ -28,6 +28,9 @@ import { getNotificationHistory } from "@/db/services/notification-log";
 import { Page, PageActions, PageContent, PageHeader, PageTitle } from "@/features/layout/components/page";
 import { refreshDashboardViews } from "@/features/stats/queries/views.queries";
 import { NoOrganizationPlaceholder } from "@/features/organizations/components/no-organization-placeholder";
+import { listUpcomingBackups } from "@/features/schedules/services/upcoming.service";
+import { getScheduleViewer } from "@/features/schedules/services/viewer";
+import { UpcomingBackupsCard } from "@/features/schedules/components/upcoming-backups-card";
 
 export const metadata: Metadata = { title: "Home" };
 
@@ -60,6 +63,9 @@ export default async function RoutePage() {
     recentAlerts,
     organizationCount,
     agentAccess,
+    ,
+    upcomingBackups,
+    scheduleViewer,
   ] = await Promise.all([
     getCriticalAlerts24h(scope),
     getTotalNotifications24h(scope),
@@ -78,6 +84,8 @@ export default async function RoutePage() {
     getOrganizationCount(scope),
     getAgentLinkAccess(),
     refreshDashboardViews(),
+    listUpcomingBackups(scope, { withLastBackup: false }),
+    getScheduleViewer(scope === null || scope.length > 1),
   ]);
 
   return (
@@ -91,6 +99,15 @@ export default async function RoutePage() {
       <PageContent className="flex flex-col gap-y-4">
         <StatsLayout
           agentAccess={agentAccess}
+          upcomingBackups={
+            <UpcomingBackupsCard
+              rows={upcomingBackups.filter((row) => row.nextRunAt !== null).slice(0, 8)}
+              scheduledCount={upcomingBackups.filter((row) => row.state === "active").length}
+              viewer={scheduleViewer}
+              href={agentAccess.isInstanceAdmin ? "/dashboard/admin/schedules" : "/dashboard/schedules"}
+              historyScope={{ kind: "dashboard" }}
+            />
+          }
           data={{
             alerts24h,
             totalNotifications24h,

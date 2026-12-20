@@ -9,6 +9,7 @@ import { logger } from "@/lib/logger";
 import { Agent } from "@/db/schema/08_agent";
 import { withAgentCheck } from "../backup/helpers";
 import { agentActor, recordSystemEvent } from "@/features/audit/system";
+import { isValidTimeZone } from "@/utils/timezone";
 
 const log = logger.child({ module: "api/agent/status/route" });
 
@@ -48,6 +49,7 @@ async function postStatus(request: Request, { agent }: { agent: Agent }) {
       .set(
         withUpdatedAt({
           version: body.version,
+          timezone: isValidTimeZone(body.timezone) ? body.timezone : null,
           lastContact: lastContact,
           healthErrorCount: null,
         }),
