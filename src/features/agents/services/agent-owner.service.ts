@@ -13,7 +13,7 @@ export type ChangeAgentOwnerInput = {
 };
 
 export class AgentOwnerChangeError extends Error {
-    constructor(readonly reason: "agent_not_found" | "organization_not_found" | "same_owner") {
+    constructor(readonly reason: "agent_not_found" | "organization_not_found" | "same_owner" | "other_organizations_linked") {
         super(`Agent owner not changed: ${reason}`);
         this.name = "AgentOwnerChangeError";
     }
@@ -40,6 +40,15 @@ export async function changeAgentOwnerService({agentId, ownerOrganizationId, kee
                 .where(and(eq(organization.id, ownerOrganizationId), isNull(organization.deletedAt)));
             if (!targetOrganization) throw new AgentOwnerChangeError("organization_not_found");
 
+            const links = await tx
+                .select({organizationId: organizationAgent.organizationId})
+                .from(organizationAgent)
+                .where(eq(organizationAgent.agentId, agentId));
+            const otherOrganizationLinked = links.some(
+                (link) => link.organizationId !== ownerOrganizationId && link.organizationId !== previousOwnerId,
+            );
+            if (otherOrganizationLinked) throw new AgentOwnerChangeError("other_organizations_linked");
+
             await tx
                 .insert(organizationAgent)
                 .values({organizationId: ownerOrganizationId, agentId})
@@ -52,7 +61,8 @@ export async function changeAgentOwnerService({agentId, ownerOrganizationId, kee
             .where(eq(agent.id, agentId))
             .returning();
 
-        if (previousOwnerId !== null && !keepPreviousOwnerLinked) {
+        const previousOwnerLeaves = previousOwnerId !== null && (ownerOrganizationId !== null || !keepPreviousOwnerLinked);
+        if (previousOwnerLeaves) {
             await detachAgentFromOrganizationsService(agentId, [previousOwnerId], tx);
         }
 

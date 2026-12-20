@@ -68,15 +68,18 @@ export default async function RoutePage(
                     </div>
                     <div className="flex items-center gap-2 md:justify-between w-full ">
                         <div className="flex items-center gap-2">
-                            <AgentDialog
-                                agent={agent}
-                                typeTrigger={"edit"}
-                                adminView={true}
-                                organizations={organizations}
-                            />
+                            {!ownerOrganization && (
+                                <AgentDialog
+                                    agent={agent}
+                                    typeTrigger={"edit"}
+                                    adminView={true}
+                                    organizations={organizations}
+                                />
+                            )}
                             <AgentOwnerDialog
                                 agentId={agent.id}
                                 currentOwner={ownerOrganization ? {id: ownerOrganization.id, name: ownerOrganization.name} : null}
+                                linkedOrganizations={organizationOptions.filter((organization) => organizationIds.includes(organization.id))}
                                 organizations={organizationOptions}
                             />
                         </div>

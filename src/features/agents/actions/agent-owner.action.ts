@@ -10,6 +10,7 @@ const REFUSAL_MESSAGES: Record<AgentOwnerChangeError["reason"], {message: string
     agent_not_found: {message: "Agent not found.", status: 404},
     organization_not_found: {message: "Organization not found.", status: 404},
     same_owner: {message: "The agent already has this owner.", status: 400},
+    other_organizations_linked: {message: "This agent is still linked to other organizations. Remove them from the agent first.", status: 409},
 };
 
 export const changeAgentOwnerAction = systemAdminAction

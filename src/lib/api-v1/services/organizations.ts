@@ -1,6 +1,6 @@
 import {db} from "@/db";
 import * as drizzleDb from "@/db";
-import {and, eq, inArray, isNull, ne} from "drizzle-orm";
+import {and, eq, inArray, isNull} from "drizzle-orm";
 import {NextResponse} from "next/server";
 import {ApiKeyContext} from "@/lib/api-v1/types";
 import {OrganizationPermissions} from "@/lib/acl/organization-acl";
@@ -97,22 +97,6 @@ export async function getOrganizationById(id: string) {
             isNull(drizzleDb.schemas.organization.deletedAt)
         ),
     });
-}
-
-export const SHARED_AGENTS_DELETE_REFUSED = "This organization owns agents shared with other organizations. Change their owner or delete them before deleting the organization.";
-
-export async function organizationOwnsSharedAgents(organizationId: string): Promise<boolean> {
-    const {agent, organizationAgent} = drizzleDb.schemas;
-    const [sharedAgent] = await db
-        .select({id: agent.id})
-        .from(agent)
-        .where(and(
-            eq(agent.organizationId, organizationId),
-            eq(agent.isArchived, false),
-            inArray(agent.id, db.select({id: organizationAgent.agentId}).from(organizationAgent).where(ne(organizationAgent.organizationId, organizationId))),
-        ))
-        .limit(1);
-    return Boolean(sharedAgent);
 }
 
 export async function organizationHasProjects(organizationId: string): Promise<boolean> {

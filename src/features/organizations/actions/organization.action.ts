@@ -11,7 +11,7 @@ import {slugify} from "@/utils/slugify";
 import {Organization} from "@/db/schema/03_organization";
 import * as drizzleDb from "@/db";
 import {getUserOrganization} from "@/db/services/organization";
-import {organizationHasProjects, organizationOwnsSharedAgents, SHARED_AGENTS_DELETE_REFUSED} from "@/lib/api-v1/services/organizations";
+import {organizationHasProjects} from "@/lib/api-v1/services/organizations";
 import {assertCanManageOrganization} from "@/lib/acl/organization-guard";
 import {
     DEFAULT_ORGANIZATION_DELETE_REFUSED,
@@ -195,13 +195,6 @@ class OrganizationHasProjectsError extends Error {
     }
 }
 
-class OrganizationHasSharedAgentsError extends Error {
-    constructor() {
-        super(SHARED_AGENTS_DELETE_REFUSED);
-        this.name = "OrganizationHasSharedAgentsError";
-    }
-}
-
 export async function deleteOrganizationService(organizationId: string): Promise<Organization> {
     const organization = await db.query.organization.findFirst({
         where: eq(drizzleDb.schemas.organization.id, organizationId),
@@ -218,10 +211,6 @@ export async function deleteOrganizationService(organizationId: string): Promise
 
     if (await organizationHasProjects(organizationId)) {
         throw new OrganizationHasProjectsError();
-    }
-
-    if (await organizationOwnsSharedAgents(organizationId)) {
-        throw new OrganizationHasSharedAgentsError();
     }
 
     const [deleted] = await db
@@ -293,7 +282,7 @@ export const deleteOrganizationAction = userAction
                     },
                 };
             }
-            if (error instanceof OrganizationHasProjectsError || error instanceof OrganizationHasSharedAgentsError) {
+            if (error instanceof OrganizationHasProjectsError) {
                 return {
                     success: false,
                     actionError: {

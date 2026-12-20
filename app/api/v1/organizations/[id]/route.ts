@@ -5,8 +5,6 @@ import { ApiKeyContext } from "@/lib/api-v1/types";
 import {
   getOrganizationById,
   organizationHasProjects,
-  organizationOwnsSharedAgents,
-  SHARED_AGENTS_DELETE_REFUSED,
   requireOrg,
 } from "@/lib/api-v1/services/organizations";
 import { deleteOrganizationService } from "@/features/organizations/actions/organization.action";
@@ -51,10 +49,6 @@ export const DELETE = withApiKey(
           { error: "Your organization has some projects associated with it. Please delete them before deleting the organization." },
           { status: 409 }
         );
-      }
-
-      if (await organizationOwnsSharedAgents(guard.data.orgId)) {
-        return NextResponse.json({ error: SHARED_AGENTS_DELETE_REFUSED }, { status: 409 });
       }
 
       await deleteOrganizationService(guard.data.orgId);

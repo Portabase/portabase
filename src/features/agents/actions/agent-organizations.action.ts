@@ -15,6 +15,13 @@ class AgentNotFoundError extends Error {
     }
 }
 
+class AgentNotSharableError extends Error {
+    constructor() {
+        super("Only system agents can be linked to several organizations.");
+        this.name = "AgentNotSharableError";
+    }
+}
+
 export async function attachAgentToOrganizationsService(
     agentId: string,
     organizationIds: string[]
@@ -108,11 +115,14 @@ export async function updateAgentOrganizationsService(
     if (!agent) {
         throw new AgentNotFoundError(agentId);
     }
+    if (agent.organizationId) {
+        throw new AgentNotSharableError();
+    }
 
     const existingItemIds = agent.organizations.map((organization) => organization.organizationId);
 
     const organizationsToAdd = organizationIds.filter((id) => !existingItemIds.includes(id));
-    const organizationsToRemove = existingItemIds.filter((id) => !organizationIds.includes(id) && id !== agent.organizationId);
+    const organizationsToRemove = existingItemIds.filter((id) => !organizationIds.includes(id));
 
     if (organizationsToAdd.length > 0) {
         await attachAgentToOrganizationsService(agentId, organizationsToAdd);
@@ -144,6 +154,12 @@ export const updateAgentOrganizationsAction = systemAdminAction
                 },
             };
         } catch (error) {
+            if (error instanceof AgentNotSharableError) {
+                return {
+                    success: false,
+                    actionError: {message: error.message, status: 400, cause: "not_sharable"},
+                };
+            }
             if (error instanceof AgentNotFoundError) {
                 return {
                     success: false,
