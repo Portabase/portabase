@@ -45,7 +45,7 @@ jobs:
   run-e2e:
     if: github.event.pull_request.head.repo.full_name == github.repository
     needs: build-image
-    uses: portabase/e2e-tests/.github/workflows/run-e2e.yml@d51a1f018147b2dbd88774d7e7939c4ae99e97a6 # main on December 20, 2026 (Portabase/e2e-tests#58)
+    uses: portabase/e2e-tests/.github/workflows/run-e2e.yml@9ec46b834a0c388ee338f47599572610dc79c27c # main on December 20, 2026 (Portabase/e2e-tests#59)
     with:
       server_image: ${{ needs.build-image.outputs.image }}
     secrets:
