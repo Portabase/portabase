@@ -1,0 +1,1 @@
+CREATE INDEX "idx_backups_database_created" ON "backups" USING btree ("database_id","created_at" DESC NULLS FIRST);
