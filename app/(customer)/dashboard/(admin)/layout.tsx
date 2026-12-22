@@ -1,13 +1,8 @@
 import React from "react";
-import { notFound } from "next/navigation";
-import { currentUser } from "@/lib/auth/current-user";
+import {requireAdmin} from "@/lib/acl/require-admin";
 
 export default async function Layout({ children }: { children: React.ReactNode }) {
-    const user = await currentUser();
-
-    if (user!.role !== "superadmin" && user!.role !== "admin") {
-        notFound();
-    }
+    await requireAdmin();
 
     return <>{children}</>;
 }

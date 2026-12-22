@@ -9,10 +9,12 @@ import * as drizzleDb from "@/db";
 import {StorageChannelWith} from "@/db/schema/12_storage-channel";
 import {NotificationChannelWith} from "@/db/schema/09_notification-channel";
 import {getMasterKeyRotationState} from "@/features/agents/utils/keys.server";
+import {requireAdmin} from "@/lib/acl/require-admin";
 
 const log = logger.child({module: "dashboard/admin/settings"});
 
 export default async function RoutePage(props: PageParams<{}>) {
+    await requireAdmin();
 
     const settings = await db.query.setting.findFirst({
         where: (fields, {eq}) => eq(fields.name, "system"),

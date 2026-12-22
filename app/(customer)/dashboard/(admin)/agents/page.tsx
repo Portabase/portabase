@@ -8,12 +8,14 @@ import {desc, eq, not} from "drizzle-orm";
 import {Metadata} from "next";
 import {AgentDialog} from "@/features/agents/components/agent-dialog";
 import {maskDatabasesSecretsForClient} from "@/features/database/utils/credential-fields";
+import {requireAdmin} from "@/lib/acl/require-admin";
 
 export const metadata: Metadata = {
     title: "Agents",
 };
 
 export default async function RoutePage(props: PageParams<{}>) {
+    await requireAdmin();
 
     const agents = await db.query.agent.findMany({
         where: not(eq(drizzleDb.schemas.agent.isArchived, true)),

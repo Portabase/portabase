@@ -1,6 +1,6 @@
 import "server-only";
 
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { organization } from "@/db/schema/03_organization";
 import { member } from "@/db/schema/04_member";
@@ -101,12 +101,22 @@ export async function resolveOnboardingState(): Promise<ResolvedOnboardingState>
       getOrganizationProject(org.id),
     ]);
 
+  const { isSuperAdmin, isAdmin } = computeSystemPermissions(user);
+  const membership = await db.query.member.findFirst({
+    where: and(eq(member.userId, user.id), eq(member.organizationId, org.id)),
+    columns: { role: true },
+  });
+  const editsChannels =
+    isSuperAdmin || isAdmin || membership?.role === "owner" || membership?.role === "admin";
+  const editableConfig = (config: unknown) =>
+    editsChannels ? ((config as Record<string, unknown>) ?? {}) : {};
+
   const notifiers = notifierChannels.map((n) => ({
     id: n.id,
     provider: n.provider,
     label: n.provider,
     name: n.name,
-    config: (n.config as Record<string, unknown>) ?? {},
+    config: editableConfig(n.config),
     organizationId: n.organizationId ?? null,
   }));
 
@@ -117,7 +127,7 @@ export async function resolveOnboardingState(): Promise<ResolvedOnboardingState>
       provider: s.provider,
       label: s.provider,
       name: s.name,
-      config: (s.config as Record<string, unknown>) ?? {},
+      config: editableConfig(s.config),
       organizationId: s.organizationId ?? null,
     }));
 

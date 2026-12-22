@@ -1,11 +1,20 @@
 import "server-only";
 
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { Agent, agent, organizationAgent } from "@/db/schema/08_agent";
-import { Database, database } from "@/db/schema/07_database";
+import { type Database, database } from "@/db/schema/07_database";
+import { project } from "@/db/schema/06_project";
 
 export async function getOrganizationAgents(organizationId: string) {
+  const isDisplayed = and(
+    isNotNull(database.id),
+    or(
+      eq(agent.organizationId, organizationId),
+      isNull(database.projectId),
+      eq(project.organizationId, organizationId),
+    ),
+  );
   return (await db
     .select({
       id: agent.id,
@@ -21,9 +30,10 @@ export async function getOrganizationAgents(organizationId: string) {
       updatedAt: agent.updatedAt,
       createdAt: agent.createdAt,
       deletedAt: agent.deletedAt,
-      databases: sql<Database[]>`
+      databases: sql<Pick<Database, "id" | "name" | "dbms">[]>`
                 COALESCE(
-                    json_agg(${database}.*) FILTER (WHERE ${database}.id IS NOT NULL),
+                    json_agg(json_build_object('id', ${database.id}, 'name', ${database.name}, 'dbms', ${database.dbms}))
+                        FILTER (WHERE ${isDisplayed}),
                     '[]'
                 )
             `,
@@ -31,6 +41,7 @@ export async function getOrganizationAgents(organizationId: string) {
     .from(organizationAgent)
     .innerJoin(agent, eq(organizationAgent.agentId, agent.id))
     .leftJoin(database, eq(database.agentId, agent.id))
+    .leftJoin(project, eq(project.id, database.projectId))
     .groupBy(agent.id)
     .orderBy(desc(agent.createdAt))
     .where(

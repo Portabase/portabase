@@ -6,8 +6,10 @@ import {
 } from "@/features/organizations/components/admin-organization-add-modal";
 import {AdminOrganizationList} from "@/features/organizations/components/admin-organization-list";
 import {isNull} from "drizzle-orm";
+import {requireAdmin} from "@/lib/acl/require-admin";
 
 export default async function RoutePage(props: PageParams<{}>) {
+    await requireAdmin();
 
     const organizations = await db.query.organization.findMany({
         where: (fields) => isNull(fields.deletedAt),
