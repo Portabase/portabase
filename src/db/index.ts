@@ -27,7 +27,8 @@ import {Pool} from "pg";
 
 // Do not delete
 import dotenv from "dotenv";
-import {migrate} from "drizzle-orm/node-postgres/migrator";
+import {readMigrationFiles} from "drizzle-orm/migrator";
+import {PgDialect} from "drizzle-orm/pg-core";
 import {sql} from "drizzle-orm";
 import {logger} from "@/lib/logger";
 import {getOidcProviders} from "@/lib/auth/oidc";
@@ -75,6 +76,17 @@ export const db = drizzle({
 
 export type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
+const MIGRATIONS = {migrationsFolder: "./src/db/migrations"};
+const MIGRATION_0112_USING_ENUM_VALUES_OF_0091_AND_0093 = 1797231522669;
+
+async function applyMigrations(database: ReturnType<typeof drizzle>) {
+    const migrations = readMigrationFiles(MIGRATIONS);
+    const beforeEnumUse = migrations.filter(({folderMillis}) => folderMillis < MIGRATION_0112_USING_ENUM_VALUES_OF_0091_AND_0093);
+    for (const committedTogether of [beforeEnumUse, migrations]) {
+        await new PgDialect().migrate(committedTogether, database._.session, MIGRATIONS);
+    }
+}
+
 export async function makeMigration() {
     if (process.env.NODE_ENV != "development") {
         const pool = new Pool(poolConfig);
@@ -83,10 +95,10 @@ export async function makeMigration() {
 
         log.info("Running migrations...");
         try {
-            await migrate(database, {migrationsFolder: "./src/db/migrations"});
+            await applyMigrations(database);
             log.info("Migrations applied successfully.");
         } catch (error) {
-            log.error({error: error}, "Error applying migrations:");
+            log.fatal({error}, "Database migration failed: Portabase cannot start. The failed changes were rolled back. Fix the cause and restart: the migration resumes where it stopped. To return to a previous version, restore the database from its backup.");
         }
 
         await repairSsoAccountIssuers(database);
