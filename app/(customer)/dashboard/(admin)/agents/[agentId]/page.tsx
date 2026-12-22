@@ -20,11 +20,13 @@ import {maskDatabasesSecretsForClient} from "@/features/database/utils/credentia
 import {canViewEdgeKey} from "@/features/agents/utils/edge-key-access";
 import {computeSystemPermissions} from "@/lib/acl/system-acl";
 import {currentUser} from "@/lib/auth/current-user";
+import {requireAdmin} from "@/lib/acl/require-admin";
 
 
 export default async function RoutePage(
     props: PageParams<{ agentId: string }>,
 ) {
+    await requireAdmin();
     const {agentId} = await props.params;
 
     const agent = await db.query.agent.findFirst({

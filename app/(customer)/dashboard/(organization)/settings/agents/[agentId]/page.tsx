@@ -15,6 +15,7 @@ import {generateEdgeKey} from "@/utils/edge_key";
 import {getServerUrl} from "@/utils/get-server-url";
 import {AgentContentPage} from "@/features/agents/components/agent-content";
 import {AgentDialog} from "@/features/agents/components/agent-dialog";
+import {sourcesOfOrganization} from "@/features/agents/utils/organization-sources";
 import {maskDatabasesSecretsForClient} from "@/features/database/utils/credential-fields";
 import {getActiveMember, getOrganization} from "@/lib/auth/auth";
 import {canViewEdgeKey} from "@/features/agents/utils/edge-key-access";
@@ -42,20 +43,23 @@ export default async function RoutePage(
         notFound();
     }
 
-    const agent = await db.query.agent.findFirst({
+    const storedAgent = await db.query.agent.findFirst({
         where: eq(drizzleDb.schemas.agent.id, agentId),
         with: {
-            databases: true,
+            databases: {with: {project: {columns: {organizationId: true}}}},
             organizations: true,
         },
     });
 
 
-    if (!agent) {
+    if (!storedAgent) {
         notFound();
     }
 
-    agent.databases = maskDatabasesSecretsForClient(agent.databases);
+    const agent = {
+        ...storedAgent,
+        databases: maskDatabasesSecretsForClient(sourcesOfOrganization(storedAgent, organization.id)),
+    };
 
     const hasAccess =
         agent.organizationId === organization.id ||

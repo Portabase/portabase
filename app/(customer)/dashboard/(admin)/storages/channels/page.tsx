@@ -7,12 +7,14 @@ import {desc, eq, isNull} from "drizzle-orm";
 import * as drizzleDb from "@/db";
 import {StorageChannelWith} from "@/db/schema/12_storage-channel";
 import {ChannelAddEditModal} from "@/features/channel/components/channel-add-edit-modal";
+import {requireAdmin} from "@/lib/acl/require-admin";
 
 export const metadata: Metadata = {
     title: "Storage Channels",
 };
 
 export default async function RoutePage(props: PageParams<{}>) {
+    await requireAdmin();
 
     const storageChannels = await db.query.storageChannel.findMany({
         with: {

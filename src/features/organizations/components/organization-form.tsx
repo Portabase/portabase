@@ -12,7 +12,9 @@ import {
 import {Input} from "@/components/ui/input";
 import {Form} from "@/components/ui/form";
 import {Button} from "@/components/ui/button";
+import {Label} from "@/components/ui/label";
 import {useMutation} from "@tanstack/react-query";
+import {useState} from "react";
 import {useRouter} from "next/navigation";
 import {MultiSelect} from "@/components/common/multi-select";
 import {
@@ -25,13 +27,15 @@ import {
 } from "@/features/organizations/actions/organization.action";
 import {toast} from "sonner";
 import {User} from "@/db/schema/02_user";
+import {findUserByEmailAction, type MemberOption} from "@/features/organizations/actions/find-user.action";
 import {authClient} from "@/lib/auth/auth-client";
 import {useReportFormDirty} from "@/hooks/use-report-form-dirty";
 import {DEFAULT_ORGANIZATION_SLUG} from "@/features/organizations/constants";
 
 export type organizationFormProps = {
     defaultValues?: OrganizationWithMembers;
-    users: User[];
+    users: MemberOption[];
+    listsEveryUser: boolean;
     currentUser: User;
     onSuccess?: (data: any) => void;
     onDirtyChange?: (dirty: boolean) => void;
@@ -45,7 +49,10 @@ export const OrganizationForm = (props: organizationFormProps) => {
     const isCreate = !Boolean(props.defaultValues);
     const isDefault = props.defaultValues?.slug === DEFAULT_ORGANIZATION_SLUG;
 
-    const formatUsersList = (users: User[]) => {
+    const [foundUsers, setFoundUsers] = useState<MemberOption[]>([]);
+    const [email, setEmail] = useState("");
+
+    const formatUsersList = (users: MemberOption[]) => {
 
         return users
             .filter((user) => user.id !== props.currentUser.id)
@@ -99,6 +106,26 @@ export const OrganizationForm = (props: organizationFormProps) => {
         },
     });
 
+    const addByEmail = useMutation({
+        mutationFn: () => findUserByEmailAction({organizationId: props.defaultValues?.id ?? "", email}),
+        onSuccess: (result) => {
+            const found = result?.data;
+            if (!found) {
+                toast.error(result?.serverError ?? "No account uses this e-mail address.");
+                return;
+            }
+            const selected = form.getValues("users") ?? [];
+            if (found.id !== props.currentUser.id && !selected.includes(found.id)) {
+                form.setValue("users", [...selected, found.id], {shouldDirty: true});
+            }
+            setFoundUsers((current) => [...current, found]);
+            setEmail("");
+        },
+        onError: () => {
+            toast.error("A network error occurred.");
+        },
+    });
+    const options = [...new Map([...props.users, ...foundUsers].map((user) => [user.id, user])).values()];
 
     return (
         <Form
@@ -155,7 +182,8 @@ export const OrganizationForm = (props: organizationFormProps) => {
                         <FormLabel>Users</FormLabel>
                         <FormControl>
                             <MultiSelect
-                                options={formatUsersList(props.users)}
+                                key={foundUsers.length}
+                                options={formatUsersList(options)}
                                 onValueChange={field.onChange}
                                 defaultValue={field.value ?? []}
                                 placeholder="Select users"
@@ -169,6 +197,34 @@ export const OrganizationForm = (props: organizationFormProps) => {
                     </FormItem>
                 )}
             />
+            {!props.listsEveryUser && (
+                <div className="flex flex-col gap-2">
+                    <Label htmlFor="member-email">Add someone by e-mail</Label>
+                    <div className="flex gap-2">
+                        <Input
+                            id="member-email"
+                            type="email"
+                            placeholder="name@example.com"
+                            value={email}
+                            onChange={(event) => setEmail(event.target.value)}
+                            onKeyDown={(event) => {
+                                if (event.key !== "Enter") return;
+                                event.preventDefault();
+                                if (email) addByEmail.mutate();
+                            }}
+                        />
+                        <Button
+                            type="button"
+                            variant="outline"
+                            disabled={!email || addByEmail.isPending}
+                            onClick={() => addByEmail.mutate()}
+                        >
+                            Add
+                        </Button>
+                    </div>
+                    <p className="text-sm text-muted-foreground">Enter the full address of an existing account, then save.</p>
+                </div>
+            )}
             <div className="flex justify-end">
                 <Button type="submit">
                     {isCreate ? "Create" : "Update"}

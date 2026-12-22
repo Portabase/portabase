@@ -12,6 +12,7 @@ import {Metadata} from "next";
 import {OrganizationTabs} from "@/features/organizations/components/organization-tabs";
 import {getOrganizationChannels} from "@/db/services/notification-channel";
 import {computeOrganizationPermissions} from "@/lib/acl/organization-acl";
+import {computeSystemPermissions} from "@/lib/acl/system-acl";
 import {getOrganizationStorageChannels} from "@/db/services/storage-channel";
 import {DeleteOrganizationButton} from "@/features/organizations/components/organization-delete-button";
 import {EditOrganizationDialog} from "@/features/organizations/components/organization-edit-dialog";
@@ -44,11 +45,9 @@ export default async function RoutePage(props: PageParams<{ slug: string }>) {
     const storageChannels = permissions.canManageStorages
         ? await getOrganizationStorageChannels(organization.id)
         : [];
-    const agents = await getOrganizationAgents(organization.id);
-
-    const users = await db.query.user.findMany({
-        where: (fields) => isNull(fields.deletedAt),
-    });
+    const agents = permissions.canManageAgents
+        ? await getOrganizationAgents(organization.id)
+        : [];
 
     const organizationWithMembers = await db.query.organization.findFirst({
         where: eq(drizzleDb.schemas.organization.id, organization.id),
@@ -58,13 +57,22 @@ export default async function RoutePage(props: PageParams<{ slug: string }>) {
             },
             members: {
                 with: {
-                    user: true,
+                    user: {columns: {id: true, name: true, email: true}},
                 },
             },
         },
     });
 
     if (!organizationWithMembers) notFound();
+
+    const {isSuperAdmin, isAdmin} = computeSystemPermissions(user);
+    const listsEveryUser = isSuperAdmin || isAdmin;
+    const users = listsEveryUser
+        ? await db.query.user.findMany({
+            where: (fields) => isNull(fields.deletedAt),
+            columns: {id: true, name: true, email: true},
+        })
+        : organizationWithMembers.members.map((member) => member.user);
 
     const systemSettings = await db.query.setting.findFirst({
         where: eq(drizzleDb.schemas.setting.name, "system"),
@@ -86,6 +94,7 @@ export default async function RoutePage(props: PageParams<{ slug: string }>) {
                                 <EditOrganizationDialog
                                     organization={organizationWithMembers}
                                     users={users}
+                                    listsEveryUser={listsEveryUser}
                                     currentUser={user}
                                 />
                             )}

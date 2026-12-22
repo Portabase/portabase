@@ -10,12 +10,14 @@ import {auditFiltersConfig} from "@/features/audit/filters-config";
 import {oldestCompleteDay} from "@/features/audit/tasks/lock";
 import {describeCron, nextRuns} from "@/features/database/utils/cron-schedule";
 import {env} from "@/env.mjs";
+import {requireAdmin} from "@/lib/acl/require-admin";
 
 export const metadata: Metadata = {
     title: "Audit logs",
 };
 
 export default async function RoutePage() {
+    await requireAdmin();
     const uploadWindow = gte(auditSeal.day, oldestCompleteDay());
     const [organizations, settings, [lastSeal], [pending], [lastError]] = await Promise.all([
         db.query.organization.findMany({columns: {id: true, name: true}}),
