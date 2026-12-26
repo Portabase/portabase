@@ -1,3 +1,4 @@
+import {RemoteRefusal} from "@/features/channel/utils/remote-answer";
 import type {EventPayload, DispatchResult} from '@/features/notifications/types';
 
 export async function sendGotify(
@@ -20,15 +21,11 @@ export async function sendGotify(
         headers: {'Content-Type': 'application/json'},
     });
 
-    if (!res.ok) {
-        const err = await res.text();
-        throw new Error(`Gotify error: ${res.status} ${err}`);
-    }
+    if (!res.ok) throw new RemoteRefusal("Gotify", res.status, await res.text());
 
     return {
         success: true,
         provider: 'gotify',
         message: 'Sent to Gotify',
-        response: await res.json(),
     };
 }

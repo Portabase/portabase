@@ -1,3 +1,4 @@
+import {RemoteRefusal} from "@/features/channel/utils/remote-answer";
 import type {EventPayload, DispatchResult} from '@/features/notifications/types';
 
 export async function sendSlack(
@@ -32,15 +33,11 @@ export async function sendSlack(
         headers: {'Content-Type': 'application/json'},
     });
 
-    if (!res.ok) {
-        const err = await res.text();
-        throw new Error(`Slack error: ${res.status} ${err}`);
-    }
+    if (!res.ok) throw new RemoteRefusal("Slack", res.status, await res.text());
 
     return {
         success: true,
         provider: 'slack',
         message: 'Sent to Slack',
-        response: await res.text(),
     };
 }

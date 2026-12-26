@@ -56,11 +56,14 @@ export function buildAuditConditions(input: AuditFilters): SQL[] {
     return conditions.filter((condition): condition is SQL => condition !== undefined);
 }
 
+const withoutProviderAnswer = (error: string) => error.replace(/^([\w ]{1,30}error:? \d{3})[\s\S]*$/, "$1");
+
 export type AuditEventRow = AuditEvent & {organizationName: string | null};
 
 export function forViewer(row: AuditEventRow, instanceAdmin: boolean): AuditEventRow {
     const notification = (row.data as {notification?: Record<string, unknown>}).notification;
     if (instanceAdmin || typeof notification !== "object" || notification === null) return row;
     const {providerResponse: _hidden, ...visible} = notification;
-    return {...row, data: {...row.data, notification: visible}};
+    const {error} = row.data as {error?: unknown};
+    return {...row, data: {...row.data, notification: visible, ...(typeof error === "string" && {error: withoutProviderAnswer(error)})}};
 }

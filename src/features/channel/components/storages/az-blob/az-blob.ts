@@ -1,3 +1,4 @@
+import {storageFailure} from "@/features/channel/utils/remote-answer";
 import {BlobSASPermissions, BlobServiceClient, StorageSharedKeyCredential} from "@azure/storage-blob";
 import {
     StorageCopyInput,
@@ -60,7 +61,7 @@ export async function uploadBlob(
         const blockBlobClient = containerClient.getBlockBlobClient(key);
         await blockBlobClient.uploadStream(uploadStream);
     } catch (err: any) {
-        return {success: false, provider: "blob", error: err.message};
+        return {success: false, provider: "blob", error: storageFailure(err)};
     }
 
     return {success: true, provider: "blob"};
@@ -114,7 +115,7 @@ export async function deleteBlob(config: BlobConfig, input: {
         await blockBlobClient.delete();
         return {success: true, provider: "blob"};
     } catch (err: any) {
-        return {success: false, provider: "blob", error: err.message};
+        return {success: false, provider: "blob", error: storageFailure(err)};
     }
 }
 
@@ -132,7 +133,7 @@ export async function checkBlob(
             ? {success: true, provider: "blob"}
             : {success: false, provider: "blob", notFound: true, error: "File not found"};
     } catch (err: any) {
-        return {success: false, provider: "blob", notFound: false, error: err.message};
+        return {success: false, provider: "blob", notFound: false, error: storageFailure(err)};
     }
 }
 
@@ -164,7 +165,7 @@ export async function pingBlob(config: BlobConfig): Promise<StorageResult> {
         return {
             success: false,
             provider: "blob",
-            response: err.message
+            response: storageFailure(err)
         };
     }
 }
@@ -197,7 +198,7 @@ export async function copyBlob(
         return {
             success: false,
             provider: "blob",
-            error: err.message,
+            error: storageFailure(err),
         };
     }
 }

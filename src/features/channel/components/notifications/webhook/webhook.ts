@@ -1,3 +1,4 @@
+import {RemoteRefusal} from "@/features/channel/utils/remote-answer";
 import type { EventPayload, DispatchResult } from '@/features/notifications/types';
 
 type WebhookConfig = {
@@ -35,15 +36,11 @@ export async function sendWebhook(
         headers,
     });
 
-    if (!res.ok) {
-        const err = await res.text();
-        throw new Error(`Webhook error: ${res.status} ${err}`);
-    }
+    if (!res.ok) throw new RemoteRefusal("Webhook", res.status, await res.text());
 
     return {
         success: true,
         provider: 'webhook',
         message: 'Sent to Webhook',
-        response: await res.text(),
     };
 }

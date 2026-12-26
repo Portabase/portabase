@@ -1,3 +1,4 @@
+import {RemoteRefusal} from "@/features/channel/utils/remote-answer";
 import type {EventPayload, DispatchResult} from '@/features/notifications/types';
 
 export async function sendDiscord(
@@ -34,15 +35,11 @@ export async function sendDiscord(
         headers: {'Content-Type': 'application/json'},
     });
 
-    if (!res.ok) {
-        const err = await res.text();
-        throw new Error(`Discord error: ${res.status} ${err}`);
-    }
+    if (!res.ok) throw new RemoteRefusal("Discord", res.status, await res.text());
 
     return {
         success: true,
         provider: 'discord',
         message: 'Sent to Discord',
-        response: res.statusText,
     };
 }

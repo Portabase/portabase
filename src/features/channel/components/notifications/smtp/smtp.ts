@@ -1,4 +1,5 @@
 import "server-only";
+import {RemoteRefusal} from "@/features/channel/utils/remote-answer";
 import { render } from "react-email";
 import { createTransporter } from "@/lib/email/helpers";
 import type { EventPayload, DispatchResult } from '@/features/notifications/types';
@@ -28,22 +29,25 @@ export async function sendSmtp(
         allowSelfSigned: config.allowSelfSigned,
     });
 
-    await transporter.verify();
+    await transporter.verify().catch(refusedBySmtpServer);
 
-
-    const info = await transporter.sendMail({
+    await transporter.sendMail({
         from: config.from,
         to: Array.isArray(config.to) ? config.to.join(", ") : config.to,
         subject: `[${payload.level.toUpperCase()}] ${payload.title}`,
         html: await render(EmailNotification({
             payload: payload
         })),
-    });
+    }).catch(refusedBySmtpServer);
 
     return {
         success: true,
         provider: "smtp",
         message: `Email sent: ${config.to}`,
-        response: info,
     };
+}
+
+function refusedBySmtpServer(error: Error & {response?: string; responseCode?: number; code?: string}): never {
+    if (!error.response) throw error;
+    throw new RemoteRefusal("SMTP", error.responseCode ?? error.code ?? "unexpected answer", error.response);
 }
