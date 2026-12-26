@@ -9,6 +9,7 @@ import {createDefaultUser} from "@/utils/init/user";
 import {markOnboardingDoneIfSkipped} from "@/utils/init/onboarding";
 import {syncApiKeyRateLimit} from "@/utils/init/api-key";
 import {ensureAgentRootKey} from "@/utils/init/agent-root-key";
+import {separateSharedIdentifiers} from "@/utils/init/shared-identifiers";
 import {rotateMasterKeyIfRequested} from "@/utils/init/master-key-rotation";
 import {startLocalStorageServers} from "@/lib/local-storage/servers";
 import {recordSystemEvent} from "@/features/audit/system";
@@ -21,6 +22,7 @@ export async function init() {
     await getOrCreateMasterKey();
     await generateRSAKeys();
     await makeMigration();
+    await separateSharedIdentifiers();
     await ensureAgentRootKey();
     await rotateMasterKeyIfRequested().catch((error) => log.error({error}, "Master key rotation failed; starting with the current master key"));
     startLocalStorageServers(await getOrCreateMasterKey());
