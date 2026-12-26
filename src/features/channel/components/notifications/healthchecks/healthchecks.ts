@@ -1,3 +1,4 @@
+import {RemoteRefusal} from "@/features/channel/utils/remote-answer";
 import type { EventPayload, DispatchResult } from '@/features/notifications/types';
 
 type HealthchecksConfig = {
@@ -86,17 +87,11 @@ export async function sendHealthchecks(
         body: `${payload.title}\n\n${payload.message}`,
     });
 
-    const text = await res.text();
-
-    if (!res.ok) {
-        const hint = STATUS_HINTS[res.status];
-        throw new Error(`Healthchecks error: ${res.status}${hint ? ` (${hint})` : ""} ${text}`);
-    }
+    if (!res.ok) throw new RemoteRefusal("Healthchecks", res.status, await res.text(), STATUS_HINTS[res.status]);
 
     return {
         success: true,
         provider: "healthchecks",
         message: res.status === 201 ? "Check created and pinged" : "Pinged healthchecks.io",
-        response: text || null,
     };
 }

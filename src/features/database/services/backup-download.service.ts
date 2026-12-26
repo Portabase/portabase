@@ -4,6 +4,7 @@ import * as drizzleDb from "@/db";
 import type {StorageInput} from "@/features/storages/types";
 import {dispatchStorage} from "@/features/storages/utils/storages.dispatch";
 import {isReplica} from "@/features/database/utils/backup-method";
+import {FOREIGN_FILE, ownsBackupFile} from "@/features/database/services/stored-file.service";
 
 export type BackupDownloadResult =
     | { ok: true; url: string }
@@ -26,6 +27,9 @@ export async function getBackupDownloadUrlService(backupStorageId: string): Prom
     }
     if (isReplica(backupStorage.engine)) {
         return {ok: false, status: 409, error: "A replica cannot be downloaded as a file."};
+    }
+    if (!await ownsBackupFile(backupStorage)) {
+        return {ok: false, status: 409, error: FOREIGN_FILE};
     }
 
     const input: StorageInput = {

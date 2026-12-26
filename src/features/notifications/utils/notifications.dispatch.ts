@@ -122,7 +122,6 @@ export async function dispatchNotification(
                         title: payload.title,
                         message: payload.message,
                         payload: payload.data ?? null,
-                        providerResponse: result.response ?? null,
                         policyId: policyId ?? null,
                     },
                     ...(result.success ? {} : {error: result.error ?? null}),

@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import * as drizzleDb from "@/db";
 import { withUpdatedAt } from "@/db/utils";
@@ -127,6 +127,14 @@ export async function upsertDatabaseConfig({
   const badPattern = engine === "restic" ? unsupportedSnapshotPattern(nextConfig) : undefined;
   if (badPattern) {
     throw new DatabaseConfigError(`Exclude pattern "${badPattern}": brace patterns {a,b} are not supported in Snapshots mode.`);
+  }
+
+  if (agentDatabaseId) {
+    const [known] = await db
+      .select({ id: drizzleDb.schemas.database.id })
+      .from(drizzleDb.schemas.database)
+      .where(and(eq(drizzleDb.schemas.database.agentDatabaseId, agentDatabaseId), isNull(drizzleDb.schemas.database.deletedAt)));
+    if (known) throw new DatabaseConfigError("This identifier is already used by another source. Edit that source, or remove generated_id to create a new one.");
   }
 
   const config = encryptConfigSecrets(data.dbms, nextConfig, undefined, keyring);

@@ -12,9 +12,11 @@ import {invitation} from "@/db/schema/05_invitation";
 import {member} from "@/db/schema/04_member";
 import {organization} from "@/db/schema/03_organization";
 import {user as drizzleUser} from "@/db/schema/02_user";
+import {requireAdmin} from "@/lib/acl/require-admin";
 
 
 export default async function RoutePage(props: PageParams<{ organizationId: string }>) {
+    await requireAdmin();
     const {organizationId} = await props.params;
 
     if (!organizationId) {

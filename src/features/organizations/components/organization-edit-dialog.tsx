@@ -13,18 +13,21 @@ import {buttonVariants} from "@/components/ui/button";
 import {GearIcon} from "@radix-ui/react-icons";
 import {OrganizationWithMembers} from "@/db/schema/03_organization";
 import {User} from "@/db/schema/02_user";
+import type {MemberOption} from "@/features/organizations/actions/find-user.action";
 import {useRouter} from "next/navigation";
 import {getOrganizationDisplayName} from "@/features/organizations/utils/get-organization-display-name";
 
 type EditOrganizationDialogProps = {
     organization: OrganizationWithMembers;
-    users: User[];
+    users: MemberOption[];
+    listsEveryUser: boolean;
     currentUser: User;
 };
 
 export const EditOrganizationDialog = ({
                                            organization,
                                            users,
+                                           listsEveryUser,
                                            currentUser,
                                        }: EditOrganizationDialogProps) => {
     const [open, setOpen] = useState(false);
@@ -53,6 +56,7 @@ export const EditOrganizationDialog = ({
                     }}
                     defaultValues={organization}
                     users={users}
+                    listsEveryUser={listsEveryUser}
                     currentUser={currentUser}
                 />
             </DialogContent>

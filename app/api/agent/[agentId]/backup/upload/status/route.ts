@@ -6,7 +6,7 @@ import { withUpdatedAt } from "@/db/utils";
 import { getDatabaseOrThrow, withAgentCheck } from "../../helpers";
 import { eventEmitter } from "@/lib/event";
 import { logger } from "@/lib/logger";
-import { isSnapshotId } from "@/lib/restic/repo";
+import { acceptsReportedPath } from "@/features/database/services/stored-file.service";
 import { isReplica, type BackupEngine } from "@/features/database/utils/backup-method";
 import { uploadEncryptionKey } from "@/utils/status-crypto";
 import {
@@ -83,17 +83,17 @@ export const PATCH = withAgentCheck(
       const body: Body = await request.json();
       const generatedId = body.generatedId;
       const status = body.status;
-      const filePath = body.path;
+      const filePath = status === "success" ? body.path : "";
       const fileSize = body.size;
       const backupStorageId = body.backupStorageId;
       const backupId = body.backupId;
 
       const database = await getDatabaseOrThrow(generatedId, agent.id);
 
-      // A snapshot path is later passed to restic (forget, restore payload): only a full id.
-      if (database.backupEngine === "restic" && filePath && !isSnapshotId(filePath)) {
+      if (status === "success" && !(await acceptsReportedPath(database, database.backupEngine, filePath))) {
+        log.warn({ backupStorageId, databaseId: database.id }, "Reported path refused");
         return NextResponse.json(
-          { error: "path is not a restic snapshot id" },
+          { error: "path is not one of this source" },
           { status: 400 },
         );
       }

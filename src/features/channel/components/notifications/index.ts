@@ -1,4 +1,7 @@
 import "server-only";
+import {RemoteRefusal} from "@/features/channel/utils/remote-answer";
+import {redactSecrets} from "@/lib/api-v1/validation/channel-utils";
+import {logger} from "@/lib/logger";
 import type {ProviderKind, EventPayload, DispatchResult} from '@/features/notifications/types';
 import {sendSlack} from './slack';
 import {sendSmtp} from './smtp';
@@ -12,6 +15,8 @@ import {sendPushover} from "@/features/channel/components/notifications/pushover
 import {sendTeams} from "@/features/channel/components/notifications/teams"
 import {sendApprise} from "@/features/channel/components/notifications/apprise";
 import {sendHealthchecks} from "@/features/channel/components/notifications/healthchecks";
+
+const log = logger.child({module: "features/channel/notifications"});
 
 const handlers: Record<
     ProviderKind,
@@ -30,6 +35,8 @@ const handlers: Record<
     apprise: sendApprise,
     healthchecks: sendHealthchecks,
 };
+
+const ANSWER_LOG_LENGTH = 500;
 
 export async function dispatchViaProvider(
     kind: ProviderKind,
@@ -50,6 +57,9 @@ export async function dispatchViaProvider(
     try {
         return await handler(config, payload);
     } catch (err: any) {
+        if (err instanceof RemoteRefusal) {
+            log.warn({provider: kind, channelId, answer: redactSecrets(err.answer, config).slice(0, ANSWER_LOG_LENGTH)}, err.message);
+        }
         return {
             success: false,
             channelId,

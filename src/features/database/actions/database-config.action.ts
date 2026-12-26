@@ -4,6 +4,7 @@ import { z } from "zod";
 import { userAction, ActionError } from "@/lib/safe-actions/actions";
 import { DatabaseConfigFormSchema } from "@/features/database/schemas/database-config.schema";
 import { assertCanManageAgentDatabases } from "@/features/database/utils/database-acl";
+import { maskDatabaseSecretsForClient } from "@/features/database/utils/credential-fields";
 import { DatabaseConfigError, upsertDatabaseConfig } from "@/features/database/services/database-config.service";
 
 export const upsertDatabaseConfigAction = userAction
@@ -24,7 +25,7 @@ export const upsertDatabaseConfigAction = userAction
     }
 
     try {
-      return await upsertDatabaseConfig(parsedInput);
+      return maskDatabaseSecretsForClient(await upsertDatabaseConfig(parsedInput));
     } catch (error) {
       if (error instanceof DatabaseConfigError) throw new ActionError(error.message);
       throw error;

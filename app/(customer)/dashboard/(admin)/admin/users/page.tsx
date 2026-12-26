@@ -11,8 +11,10 @@ import {resolveAvatarUrl} from "@/utils/resolve-avatar-url";
 import {currentUser} from "@/lib/auth/current-user";
 import {computeSystemPermissions} from "@/lib/acl/system-acl";
 import {User} from "@/db/schema/02_user";
+import {requireAdmin} from "@/lib/acl/require-admin";
 
 export default async function RoutePage(props: PageParams<{}>) {
+    await requireAdmin();
     const user = (await currentUser()) as User;
 
     const [settings, users] = await Promise.all([

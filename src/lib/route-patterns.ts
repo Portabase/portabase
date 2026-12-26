@@ -11,6 +11,7 @@ const routePatterns = [
   /^\/api\/agent\/storage-auth\/?$/,
   /^\/api\/files\/images\/[^/]+\/?$/,
   /^\/api\/files\/backups\/?$/,
+  /^\/api\/files\/restore\/?$/,
   /^\/api\/tus\/hooks\/?$/,
   /^\/api\/events\/?$/,
   /^\/api\/config\/?$/,

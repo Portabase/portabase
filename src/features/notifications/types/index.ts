@@ -6,7 +6,6 @@ export interface DispatchResult {
     provider: ProviderKind | null;
     message?: string;
     error?: string;
-    response?: any;
 }
 
 export interface EventPayload {

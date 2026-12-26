@@ -1,7 +1,7 @@
 import {NextResponse} from "next/server";
 import {summarizeStorageResult} from "@/lib/log-redaction";
-import {auth} from "@/lib/auth/auth";
-import {headers} from "next/headers";
+import {currentUser} from "@/lib/auth/current-user";
+import {isVisibleProfilePicture} from "@/features/storages/services/profile-picture.service";
 import {StorageInput} from "@/features/storages/types";
 import {dispatchStorage} from "@/features/storages/utils/storages.dispatch";
 import {Readable} from "node:stream";
@@ -19,12 +19,15 @@ export async function GET(
 
     if (!fileName) return NextResponse.json({error: "Missing file parameter"}, {status: 400});
 
-    const session = await auth.api.getSession({headers: await headers()});
-    if (!session) return NextResponse.json({error: "Unauthorized"}, {status: 403});
-
+    const user = await currentUser();
+    if (!user || user.banned || user.role === "pending") return NextResponse.json({error: "Unauthorized"}, {status: 403});
 
     if (!storageId) {
         return NextResponse.json({error: "Missing storageId in search params"}, {status: 404})
+    }
+
+    if (!await isVisibleProfilePicture(user.id, fileName, storageId)) {
+        return NextResponse.json({error: "File not found"}, {status: 404});
     }
 
     const ext = fileName.split(".").pop()?.toLowerCase();

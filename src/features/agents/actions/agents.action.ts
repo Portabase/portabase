@@ -11,6 +11,8 @@ import {maskDatabasesSecretsForClient} from "@/features/database/utils/credentia
 import {generateEdgeKey} from "@/utils/edge_key";
 import {getServerUrl} from "@/utils/get-server-url";
 import {assertCanManageOrganization} from "@/lib/acl/organization-guard";
+import {computeSystemPermissions} from "@/lib/acl/system-acl";
+import {sourcesOfOrganization} from "@/features/agents/utils/organization-sources";
 import {withUpdatedAt} from "@/db/utils";
 import {logger} from "@/lib/logger";
 import {clearLocalStorageAuth} from "@/lib/local-storage/agent-auth";
@@ -109,6 +111,7 @@ export const getAgentAction = userAction
         with: {
             databases: {
                 where: isNull(drizzleDb.schemas.database.deletedAt),
+                with: {project: {columns: {organizationId: true}}},
             },
         }
     });
@@ -126,13 +129,16 @@ export const getAgentAction = userAction
             })
         );
         await assertCanManageOrganization(ctx.user, linked ? organization?.id : null, "canManageAgents");
-        agent.databases = maskDatabasesSecretsForClient(agent.databases);
+        const {isSuperAdmin, isAdmin} = computeSystemPermissions(ctx.user);
+        const organizationSources = organization ? sourcesOfOrganization(agent, organization.id) : [];
+        const sources = isSuperAdmin || isAdmin ? agent.databases : organizationSources;
+        return {
+            data: {...agent, databases: maskDatabasesSecretsForClient(sources)},
+            health: await getHealthLast12hLogs({ id: agent.id }),
+        };
     }
 
-    return {
-        data: agent,
-        health: agent ? await getHealthLast12hLogs({ id: agent.id }) : []
-    };
+    return {data: agent, health: []};
 });
 
 

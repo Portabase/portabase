@@ -65,6 +65,21 @@ async function assertBootstrapContext(context: string | null | undefined) {
   return payload;
 }
 
+const isConfiguredSsoProvider = (providerId: unknown) =>
+  oidcProviders.some((provider) => provider.id === providerId);
+
+const UNUSED_SSO_PATHS = [
+  "/sso/register",
+  "/sso/providers",
+  "/sso/get-provider",
+  "/sso/update-provider",
+  "/sso/delete-provider",
+  "/sso/request-domain-verification",
+  "/sso/verify-domain",
+  "/sso/callback",
+  "/sso/saml2/sp/metadata",
+];
+
 export const auth = betterAuth({
   onAPIError: {
     errorURL: "/error",
@@ -173,7 +188,14 @@ export const auth = betterAuth({
       "/unlink-account": { window: 60, max: 10 },
     },
   },
+  disabledPaths: UNUSED_SSO_PATHS,
   hooks: {
+    before: createAuthMiddleware(async (ctx) => {
+      const ssoProviderId = ctx.path === "/sign-in/sso" ? ctx.body?.providerId : ctx.path.startsWith("/sso/") ? ctx.params?.providerId : undefined;
+      if (ssoProviderId !== undefined && !isConfiguredSsoProvider(ssoProviderId)) {
+        throw new APIError("FORBIDDEN", { message: "Unknown SSO provider" });
+      }
+    }),
     after: createAuthMiddleware(async (ctx) => {
       const created = ctx.context.returned as { id?: string; configId?: string } | undefined;
       if (ctx.path === "/api-key/create" && created?.configId === "standard" && created.id) {
@@ -221,6 +243,7 @@ export const auth = betterAuth({
         ]
       : []),
     sso({
+      providersLimit: 0,
       defaultSSO: oidcProviders.map((p) => ({
         oidcConfig: {
           issuer: p.issuerUrl,
@@ -254,8 +277,11 @@ export const auth = betterAuth({
 
         const providerId = provider.providerId;
         const oidcProvider = oidcProviders.find((p) => p.id === providerId);
-        const allowedGroup = oidcProvider?.allowedGroup || env.ALLOWED_GROUP;
-        const roleMapStr = oidcProvider?.roleMap;
+        if (!oidcProvider) {
+          throw new APIError("FORBIDDEN", { message: "Unknown SSO provider" });
+        }
+        const allowedGroup = oidcProvider.allowedGroup || env.ALLOWED_GROUP;
+        const roleMapStr = oidcProvider.roleMap;
 
         const rawGroups = userInfo?.groups || userInfo?.roles || [];
 
@@ -297,7 +323,7 @@ export const auth = betterAuth({
           }
         }
 
-        if (!roleToAssign && oidcProvider?.defaultRole) {
+        if (!roleToAssign && oidcProvider.defaultRole) {
           roleToAssign = oidcProvider.defaultRole;
         }
 
