@@ -61,10 +61,10 @@ export function readableBackupPrefix(database: {
     return `${projectDir}/${namePart}-${databaseIdSuffix(database.agentDatabaseId)}`;
 }
 
-const OPAQUE_UPLOAD_PATH_RE = new RegExp(`^${backupFolderName}/\\d{4}-\\d{2}-\\d{2}/[A-Za-z0-9_-][A-Za-z0-9._-]*$`);
-const READABLE_UPLOAD_PATH_RE = new RegExp(
-    `^${backupFolderName}/([a-z0-9_-]+)/([a-z0-9_-]+)/\\d{4}-\\d{2}-\\d{2}/[A-Za-z0-9_-][A-Za-z0-9._-]*$`,
-);
+const UPLOAD_FOLDER = `(?:${backupFolderName}|backups)`;
+const UPLOADED_FILE = "\\d{4}-\\d{2}-\\d{2}/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\\.tar\\.gz(?:\\.enc)?";
+const OPAQUE_UPLOAD_PATH_RE = new RegExp(`^${UPLOAD_FOLDER}/${UPLOADED_FILE}$`);
+const READABLE_UPLOAD_PATH_RE = new RegExp(`^${UPLOAD_FOLDER}/([a-z0-9_-]+)/([a-z0-9_-]+)/${UPLOADED_FILE}$`);
 
 export function isAllowedBackupUploadPath(filePath: string, generatedId: string) {
     if (OPAQUE_UPLOAD_PATH_RE.test(filePath)) return true;
@@ -72,4 +72,8 @@ export function isAllowedBackupUploadPath(filePath: string, generatedId: string)
     if (!match || !generatedId) return false;
     const [, projectDir, databaseDir] = match;
     return projectDir !== "restic" && projectDir !== "sync" && databaseDir.endsWith(`-${databaseIdSuffix(generatedId)}`);
+}
+
+export function isReplicaPath(filePath: string, generatedId: string) {
+    return [getBackupFolderName(), "backups"].some((folder) => filePath.toLowerCase() === `${folder}/sync/${generatedId}/current`.toLowerCase());
 }

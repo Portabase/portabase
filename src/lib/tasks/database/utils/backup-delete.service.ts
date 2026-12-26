@@ -9,6 +9,7 @@ import { logger } from "@/lib/logger";
 import { isReplica } from "@/features/database/utils/backup-method";
 import { descendantIdsOf } from "@/features/database/utils/physical-chain";
 import { loadChain } from "@/features/database/services/physical-chain.service";
+import { ownsBackupFile } from "@/features/database/services/stored-file.service";
 
 const log = logger.child({ module: "tasks/database/backup-delete" });
 
@@ -80,6 +81,10 @@ export async function deleteBackupStorageObject(
 
   await softDeleteBackupStorage(row.id);
   if (row.status !== "success" || !row.path) return { deleted: true };
+  if (!(await ownsBackupFile(row))) {
+    log.warn({ name: "deleteBackupStorageObject", backupStorageId: row.id }, "File of another source kept");
+    return { deleted: true };
+  }
 
   const error = await deleteStoredFile(row.storageChannelId, row.path);
   return error ? { deleted: true, error } : { deleted: true };

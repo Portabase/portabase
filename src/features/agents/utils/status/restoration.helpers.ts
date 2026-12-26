@@ -22,6 +22,7 @@ import {isReplica} from "@/features/database/utils/backup-method";
 import {ancestorsOf, missingLinkOnChannel} from "@/features/database/utils/physical-chain";
 import {loadChain} from "@/features/database/services/physical-chain.service";
 import {recordSystemEvent} from "@/features/audit/system";
+import {FOREIGN_FILE, ownsBackupFile, ownsStoredFile} from "@/features/database/services/stored-file.service";
 import {restoreEncryptionRequired, selectionForRestoration} from "@/features/database/services/log-archive.service";
 
 const ARCHIVE_LINK_SECONDS = 60;
@@ -161,6 +162,7 @@ export async function buildPhysicalRestore(
             if (!chainRow?.path) {
                 return {error: missingBackupReason(node.createdAt)};
             }
+            if (!await ownsBackupFile(chainRow)) return {error: FOREIGN_FILE};
             const signed = await dispatchStorage({
                 action: "get",
                 data: {path: chainRow.path, signedUrl: true, expiresInSeconds: PHYSICAL_CHAIN_LINK_SECONDS},
@@ -252,6 +254,8 @@ export async function prepareRestoration(
         };
         return {file: null, metaFile: null, size: null, enginePayload: {...built.payload, logs}};
     }
+
+    if (!await ownsBackupFile(restoration.backupStorage)) return fail(FOREIGN_FILE);
 
     const access = await restoreAccess(restoration.backupStorage, agent, agentVersion, agentKey, ARCHIVE_LINK_SECONDS);
     if ("error" in access) return fail(access.error);
@@ -345,6 +349,7 @@ export async function buildLogArchivePage(
     for (const archive of page) {
         const copy = usableCopies.get(archive.id);
         if (!copy?.path) return {error: "An archived log file is missing on this storage"};
+        if (!restoration.databaseId || !await ownsStoredFile({databaseId: restoration.databaseId, path: copy.path, createdAt: copy.createdAt})) return {error: FOREIGN_FILE};
         const signed = await dispatchStorage({
             action: "get",
             data: {path: copy.path, signedUrl: true, expiresInSeconds: LOG_ARCHIVE_LINK_SECONDS},

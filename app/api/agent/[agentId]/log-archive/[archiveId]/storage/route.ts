@@ -16,6 +16,7 @@ export const PATCH = withAgentCheck(async (
         }
         const database = await getDatabaseOrThrow(parsed.data.generatedId, agent.id);
         const outcome = await recordCopy(database, (await params).archiveId, parsed.data, agent);
+        if (outcome === "path_refused") return NextResponse.json({error: "path is not one of this source"}, {status: 400});
         if (outcome === "not_found") return NextResponse.json({error: "Log archive copy not found"}, {status: 404});
         if (outcome === "conflict") return NextResponse.json({error: "Log archive copy is not pending"}, {status: 409});
         return NextResponse.json({message: "Log archive copy updated"}, {status: 200});

@@ -4,6 +4,7 @@ import * as drizzleDb from "@/db";
 import { logger } from "@/lib/logger";
 import { expiredArchiveIds, type LogArchiveNode, type LogBase } from "@/features/database/utils/log-window";
 import { deleteStoredFile } from "@/lib/tasks/database/utils/backup-delete.service";
+import { ownsStoredFile } from "@/features/database/services/stored-file.service";
 
 const log = logger.child({ module: "tasks/database/log-retention" });
 
@@ -22,7 +23,7 @@ export async function hasLogArchives(databaseId: string) {
   return row !== undefined;
 }
 
-async function deleteArchives(archiveIds: string[], guard: SQL | undefined) {
+async function deleteArchives(databaseId: string, archiveIds: string[], guard: SQL | undefined) {
   const { removed, copies } = await db.transaction(async (tx) => {
     const locked = await tx
       .select({ id: logArchive.id })
@@ -39,6 +40,10 @@ async function deleteArchives(archiveIds: string[], guard: SQL | undefined) {
   let failures = 0;
   for (const copy of copies) {
     if (copy.status !== "success" || !copy.path || copy.deletedAt !== null) continue;
+    if (!(await ownsStoredFile({ databaseId, path: copy.path, createdAt: copy.createdAt }))) {
+      log.warn({ name: "deleteArchives", databaseId, logArchiveStorageId: copy.id }, "File of another source kept");
+      continue;
+    }
     const error = await deleteStoredFile(copy.storageChannelId, copy.path);
     if (error) failures++;
   }
@@ -55,7 +60,7 @@ async function deleteArchivesWhere(databaseId: string, condition: SQL | undefine
       .where(and(eq(logArchive.databaseId, databaseId), isNull(logArchive.deletedAt), condition))
       .limit(BATCH_SIZE);
     if (batch.length === 0) break;
-    const result = await deleteArchives(batch.map((row) => row.id), condition);
+    const result = await deleteArchives(databaseId, batch.map((row) => row.id), condition);
     deleted += result.removed;
     failures += result.failures;
   }
@@ -191,7 +196,7 @@ export async function enforceLogRetention(databaseId: string) {
     }));
     const expiredIds = expiredArchiveIds(keptBases, [...nodes, ...anchors], keepAfter);
     if (expiredIds.length === 0) continue;
-    const result = await deleteArchives(expiredIds, ne(logArchive.status, "pending"));
+    const result = await deleteArchives(databaseId, expiredIds, ne(logArchive.status, "pending"));
     deleted += result.removed;
     failures += result.failures;
   }
