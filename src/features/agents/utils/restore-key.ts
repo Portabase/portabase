@@ -1,7 +1,7 @@
 import {isAgentVersionAtLeast, type KeyRef, parseEncryptionKey} from "@/utils/status-crypto";
 import {MIN_AGENT_VERSION_BACKUP_KEY} from "@/features/agents/utils/version";
 
-export type RestoreKey = {kind: "none"} | {kind: "send"; ref: KeyRef} | {kind: "refuse"; reason: string};
+export type RestoreKey = {kind: "none"} | {kind: "reencrypt"} | {kind: "send"; ref: KeyRef} | {kind: "refuse"; reason: string};
 
 const TOO_OLD = `Agent too old to restore this backup (needs ${MIN_AGENT_VERSION_BACKUP_KEY} or later).`;
 
@@ -19,7 +19,7 @@ export function restoreKeyFor(
 ): RestoreKey {
     if (!row.path?.endsWith(".enc")) return {kind: "none"};
     const ref = parseEncryptionKey(row.encryptionKey);
-    if (ref.type === "master" && agent.keyGeneration === 0) return {kind: "none"};
+    if (ref.type === "master") return {kind: agent.keyGeneration === 0 ? "none" : "reencrypt"};
     if (ref.type === "agent") {
         if (ref.agentId !== agent.id) {
             return {kind: "refuse", reason: "This backup is encrypted with another agent's key. Decrypt it with the CLI using that agent's edge key, then import it."};
