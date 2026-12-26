@@ -1,3 +1,4 @@
+import {RemoteRefusal} from "@/features/channel/utils/remote-answer";
 import type {EventPayload, DispatchResult} from '@/features/notifications/types';
 
 export async function sendPushover(
@@ -49,17 +50,11 @@ export async function sendPushover(
         clearTimeout(timeout);
     }
 
-    const json = await res.json().catch(() => null);
-
-    if (!res.ok) {
-        const errors = json?.errors?.join(", ") ?? res.statusText;
-        throw new Error(`Pushover error ${res.status}: ${errors}`);
-    }
+    if (!res.ok) throw new RemoteRefusal("Pushover", res.status, await res.text());
 
     return {
         success: true,
         provider: "pushover",
         message: "Sent via Pushover",
-        response: json,
     };
 }

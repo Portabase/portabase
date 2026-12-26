@@ -1,3 +1,4 @@
+import {RemoteRefusal} from "@/features/channel/utils/remote-answer";
 import { createHmac, randomBytes } from "crypto";
 import type { EventPayload, DispatchResult } from '@/features/notifications/types';
 
@@ -71,18 +72,11 @@ export async function sendNextcloud(
         }
     );
 
-    if (!res.ok) {
-        const err = await res.text();
-
-        throw new Error(
-            `Nextcloud error: ${res.status} ${err}`
-        );
-    }
+    if (!res.ok) throw new RemoteRefusal("Nextcloud", res.status, await res.text());
 
     return {
         success: true,
         provider: "nextcloud",
         message: "Sent to Nextcloud Talk",
-        response: await res.text(),
     };
 }

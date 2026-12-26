@@ -5,6 +5,7 @@ import path from "node:path";
 import {Readable} from "node:stream";
 
 import {RcloneConfig} from "@/features/channel/components/storages/rclone/types";
+import {withoutRemoteAnswer} from "@/features/channel/utils/remote-answer";
 import {generateFileUrl} from "@/features/storages/utils/storages.helpers";
 import {
     StorageCopyInput,
@@ -56,7 +57,7 @@ function run(configFile: string, args: string[], stdin?: Readable): Promise<RunR
 
         child.on("error", reject);
         child.on("close", (code) =>
-            resolve({code: code ?? -1, stdout: Buffer.concat(stdout), stderr: stderr.trim()}),
+            resolve({code: code ?? -1, stdout: Buffer.concat(stdout), stderr: withoutRemoteAnswer(stderr.trim())}),
         );
 
         if (stdin) {
@@ -159,7 +160,7 @@ export async function getRclone(
 
     child.on("close", (code) => {
         if (code !== 0) {
-            stdout.destroy(new Error(stderr.trim() || `rclone cat exited ${code}`));
+            stdout.destroy(new Error(withoutRemoteAnswer(stderr.trim()) || `rclone cat exited ${code}`));
         }
         cleanup();
     });

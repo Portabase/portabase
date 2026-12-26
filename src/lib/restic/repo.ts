@@ -4,6 +4,7 @@ import {tmpdir} from "node:os";
 import path from "node:path";
 
 import {maxConnections} from "@/features/channel/components/storages/rclone/config";
+import {withoutRemoteAnswer} from "@/features/channel/utils/remote-answer";
 import type {RcloneConfig} from "@/features/channel/components/storages/rclone/types";
 import {deriveResticPassword} from "@/utils/status-crypto";
 import {isUUID} from "@/utils/text";
@@ -60,7 +61,7 @@ export function capture(bin: string, args: string[], env: NodeJS.ProcessEnv): Pr
         child.on("error", (e: NodeJS.ErrnoException) =>
             reject(e.code === "ENOENT" ? new Error(`${bin} binary not found`) : e),
         );
-        child.on("close", (code) => resolve({code: code ?? -1, stdout, stderr: stderr.trim()}));
+        child.on("close", (code) => resolve({code: code ?? -1, stdout, stderr: withoutRemoteAnswer(stderr.trim())}));
     });
 }
 

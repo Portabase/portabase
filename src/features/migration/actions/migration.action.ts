@@ -13,6 +13,7 @@ import {getBackupExtension, getBackupFolderName} from "@/utils/file-prefix";
 import {assertCanOperateDatabase} from "@/features/database/utils/database-acl";
 import {isReplica} from "@/features/database/utils/backup-method";
 import {loadChain} from "@/features/database/services/physical-chain.service";
+import {FOREIGN_FILE, ownsBackupFile} from "@/features/database/services/stored-file.service";
 import {migrationChainIds} from "@/features/database/utils/physical-chain";
 import type {BackupStorage} from "@/db/schema/14_storage-backup";
 import {Readable, pipeline} from "node:stream";
@@ -151,6 +152,10 @@ export const migrationAction = userAction
 
         if (backups.some((backup) => !backup.storages.some(isUsable))) {
             return rejected("Some backups have no available copy to migrate.");
+        }
+
+        for (const storage of backups.flatMap((backup) => backup.storages.filter(isUsable))) {
+            if (storage.engine !== "restic" && !await ownsBackupFile(storage)) return rejected(FOREIGN_FILE);
         }
 
         const snapshotSourceIds = [...new Set(backups

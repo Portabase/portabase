@@ -127,9 +127,9 @@ class ByteQueue {
     }
 }
 
-export function reencryptStream(fromKey: Buffer, toKey: Buffer, kid: string | null): Transform {
+export function reencryptStream(fromKey: Buffer, toKey: Buffer, kid: string | null, {sameSize = false} = {}): Transform {
     const queue = new ByteQueue();
-    const targetNonce = crypto.randomBytes(BASE_NONCE_BYTES);
+    let targetNonce: Buffer = crypto.randomBytes(BASE_NONCE_BYTES);
     let source: Header | null = null;
     let index = 0;
 
@@ -141,6 +141,7 @@ export function reencryptStream(fromKey: Buffer, toKey: Buffer, kid: string | nu
                 return;
             }
             source = parseHeader(queue.take(end + 1).subarray(0, end));
+            if (sameSize) targetNonce = source.baseNonce;
             push(headerLine(source.chunkSize, targetNonce, kid ?? undefined));
         }
         while (queue.length >= LENGTH_BYTES) {

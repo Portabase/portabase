@@ -1,3 +1,4 @@
+import {storageFailure} from "@/features/channel/utils/remote-answer";
 import {Storage} from "@google-cloud/storage";
 
 import {Readable} from "node:stream";
@@ -62,7 +63,7 @@ export async function uploadGoogleCloudStorage(
                 .on("error", reject);
         });
     } catch (err: any) {
-        return {success: false, provider: "google-cloud-storage", error: err.message};
+        return {success: false, provider: "google-cloud-storage", error: storageFailure(err)};
     }
 
     return {success: true, provider: "google-cloud-storage"};
@@ -113,7 +114,7 @@ export async function deleteGoogleCloudStorage(config: GoogleCloudStorageConfig,
         await client.bucket(config.bucketName).file(key).delete();
         return {success: true, provider: "google-cloud-storage"};
     } catch (err: any) {
-        return {success: false, provider: "google-cloud-storage", error: err.message};
+        return {success: false, provider: "google-cloud-storage", error: storageFailure(err)};
     }
 }
 
@@ -129,7 +130,7 @@ export async function checkGoogleCloudStorage(
             ? {success: true, provider: "google-cloud-storage"}
             : {success: false, provider: "google-cloud-storage", notFound: true, error: "File not found"};
     } catch (err: any) {
-        return {success: false, provider: "google-cloud-storage", notFound: false, error: err.message};
+        return {success: false, provider: "google-cloud-storage", notFound: false, error: storageFailure(err)};
     }
 }
 
@@ -160,7 +161,7 @@ export async function pingGoogleCloudStorage(config: GoogleCloudStorageConfig): 
         return {
             success: false,
             provider: "google-cloud-storage",
-            response: err.message
+            response: storageFailure(err)
         };
     }
 }
@@ -189,7 +190,7 @@ export async function copyGoogleCloudStorage(
         return {
             success: false,
             provider: "google-cloud-storage",
-            error: err.message,
+            error: storageFailure(err),
         };
     }
 }

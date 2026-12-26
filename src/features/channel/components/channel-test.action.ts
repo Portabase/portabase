@@ -45,5 +45,5 @@ export const testChannelAction = userAction
                 channel as NotificationChannelFormType
             )
             : await dispatchStorage({action: "ping"}, undefined, undefined, channel as StorageChannelFormType);
-        return {success: result.success, message: result.message, response: result.response};
+        return {success: result.success, message: result.message, response: kind === "storage" ? result.response : undefined};
     });

@@ -4,6 +4,7 @@ import {z} from "zod";
 import {db, type Transaction} from "@/db";
 import * as drizzleDb from "@/db";
 import {withUpdatedAt} from "@/db/utils";
+import {acceptsReportedPath} from "@/features/database/services/stored-file.service";
 import {isUUID} from "@/utils/text";
 import {uploadEncryptionKey} from "@/utils/status-crypto";
 import {
@@ -127,8 +128,9 @@ export async function recordCopy(
     archiveId: string,
     body: CopyBody,
     agent: { id: string; keyGeneration: number },
-): Promise<"ok" | "not_found" | "conflict"> {
+): Promise<"ok" | "not_found" | "conflict" | "path_refused"> {
     if (!isUUID(archiveId) || !isUUID(body.copyId)) return "not_found";
+    if (body.status === "success" && !await acceptsReportedPath(database, "physical", body.path)) return "path_refused";
     return db.transaction(async (tx) => {
         const [archive] = await tx.select({status: logArchive.status}).from(logArchive)
             .where(and(eq(logArchive.id, archiveId), eq(logArchive.databaseId, database.id)))
@@ -139,7 +141,7 @@ export async function recordCopy(
         const [updated] = await tx.update(logArchiveStorage)
             .set(withUpdatedAt({
                 status: body.status,
-                path: body.path,
+                path: body.status === "success" ? body.path : "",
                 size: body.size,
                 encryptionKey: uploadEncryptionKey(body.path, body.encryptionKey, body.generatedId, agent),
             }))

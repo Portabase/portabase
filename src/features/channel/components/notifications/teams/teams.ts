@@ -1,3 +1,4 @@
+import {RemoteRefusal} from "@/features/channel/utils/remote-answer";
 import type { EventPayload, DispatchResult } from '@/features/notifications/types';
 
 
@@ -78,16 +79,12 @@ export async function sendTeams(
         clearTimeout(timeout);
     }
 
-    if (!res.ok) {
-        const err = await res.text();
-        throw new Error(`Teams error: ${res.status} ${err}`);
-    }
+    if (!res.ok) throw new RemoteRefusal("Teams", res.status, await res.text());
 
     return {
         success: true,
         provider: 'teams',
         message: 'Sent to Microsoft Teams',
-        response: res.statusText,
     };
 } 
 

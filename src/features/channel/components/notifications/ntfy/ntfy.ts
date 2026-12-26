@@ -1,3 +1,4 @@
+import {RemoteRefusal} from "@/features/channel/utils/remote-answer";
 import type {EventPayload, DispatchResult} from '@/features/notifications/types';
 
 const getPriority = (level?: string): number => {
@@ -66,15 +67,11 @@ export async function sendNtfy(
         headers: headers,
     });
 
-    if (!res.ok) {
-        const err = await res.text();
-        throw new Error(`ntfy error: ${res.status} ${err}`);
-    }
+    if (!res.ok) throw new RemoteRefusal("ntfy", res.status, await res.text());
 
     return {
         success: true,
         provider: 'ntfy',
         message: 'Sent to ntfy',
-        response: await res.json(),
     };
 }

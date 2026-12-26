@@ -1,3 +1,4 @@
+import {RemoteRefusal} from "@/features/channel/utils/remote-answer";
 import type { EventPayload, DispatchResult } from '@/features/notifications/types';
 
 type AppriseConfig = {
@@ -51,16 +52,11 @@ export async function sendApprise(
         body: JSON.stringify(requestBody),
     });
 
-    const text = await res.text();
-
-    if (!res.ok) {
-        throw new Error(`Apprise error: ${res.status} ${text}`);
-    }
+    if (!res.ok) throw new RemoteRefusal("Apprise", res.status, await res.text());
 
     return {
         success: true,
         provider: "apprise",
         message: "Sent to Apprise",
-        response: text || null,
     };
 }

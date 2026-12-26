@@ -1,3 +1,4 @@
+import {RemoteRefusal} from "@/features/channel/utils/remote-answer";
 import type { EventPayload, DispatchResult } from '@/features/notifications/types';
 
 export async function sendTelegram(
@@ -47,15 +48,11 @@ export async function sendTelegram(
     },
   );
 
-  if (!res.ok) {
-    const err = await res.text();
-    throw new Error(`Telegram error: ${res.status} ${err}`);
-  }
+  if (!res.ok) throw new RemoteRefusal("Telegram", res.status, await res.text());
 
   return {
     success: true,
     provider: "telegram",
     message: "Sent to Telegram",
-    response: await res.text(),
   };
 }

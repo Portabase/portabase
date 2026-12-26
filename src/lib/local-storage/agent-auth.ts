@@ -5,7 +5,7 @@ import {db} from "@/db";
 import * as drizzleDb from "@/db";
 import {logger} from "@/lib/logger";
 import {getAgentKey, getMasterServerKeyContent} from "@/features/agents/utils/keys.server";
-import {LOCAL_STORAGE_USER, localStorageCredential, parseStoragePath} from "@/lib/local-storage/credential";
+import {LOCAL_STORAGE_USER, localStorageCredential, parseStoragePath, staysInFolder} from "@/lib/local-storage/credential";
 
 const log = logger.child({module: "lib/local-storage/agent-auth"});
 
@@ -50,10 +50,14 @@ function basicCredential(authorization: string | null): {user: string; pass: str
     return separator < 0 ? null : {user: decoded.slice(0, separator), pass: decoded.slice(separator + 1)};
 }
 
-export async function authorizeLocalStorage(authorization: string | null, uri: string): Promise<string | null> {
+export async function authorizeLocalStorage(authorization: string | null, uri: string, destination: string | null): Promise<string | null> {
     const target = parseStoragePath(uri);
     if (!target) {
         log.warn({uri}, "Local storage request outside a database path refused");
+        return null;
+    }
+    if (destination && !staysInFolder(target, destination)) {
+        log.warn({uri}, "Local storage request to another folder refused");
         return null;
     }
     const given = basicCredential(authorization);

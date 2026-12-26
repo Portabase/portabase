@@ -7,7 +7,7 @@ import {sendNotificationsBackupRestore} from "@/features/notifications/utils/not
 import type {BackupStorage} from "@/db/schema/14_storage-backup";
 import type {Agent} from "@/db/schema/08_agent";
 import {agentSupportsLogStream, agentSupportsPhysical, agentSupportsRestic, MIN_LOG_STREAM_AGENT_VERSION, MIN_PHYSICAL_AGENT_VERSION, MIN_RESTIC_AGENT_VERSION} from "@/features/agents/utils/version";
-import {encryptJsonGcm, encryptStorages} from "@/utils/status-crypto";
+import {encryptJsonGcm, encryptStorages, formatEncryptionKey} from "@/utils/status-crypto";
 import {restoreKeyFor} from "@/features/agents/utils/restore-key";
 import {resolveKeyRef} from "@/features/agents/utils/keys.server";
 import {getBackupFolderName} from "@/utils/file-prefix";
@@ -15,12 +15,17 @@ import type {PingDatabaseStorageChannels} from "./storage-channels.helpers";
 import {withUpdatedAt} from "@/db/utils";
 import {StorageInput} from "@/features/storages/types";
 import {dispatchStorage} from "@/features/storages/utils/storages.dispatch";
+import {signBackupToken} from "@/features/storages/utils/backup-url";
+import {getServerUrl} from "@/utils/get-server-url";
+import {env} from "@/env.mjs";
 import {isReplica} from "@/features/database/utils/backup-method";
 import {ancestorsOf, missingLinkOnChannel} from "@/features/database/utils/physical-chain";
 import {loadChain} from "@/features/database/services/physical-chain.service";
 import {recordSystemEvent} from "@/features/audit/system";
+import {FOREIGN_FILE, ownsBackupFile, ownsStoredFile} from "@/features/database/services/stored-file.service";
 import {restoreEncryptionRequired, selectionForRestoration} from "@/features/database/services/log-archive.service";
 
+const ARCHIVE_LINK_SECONDS = 60;
 const PHYSICAL_CHAIN_LINK_SECONDS = 86400;
 const LOG_ARCHIVE_LINK_SECONDS = 900;
 
@@ -97,15 +102,30 @@ export async function buildResticRestore(
 const missingBackupReason = (createdAt: Date) =>
     `The backup of ${createdAt.toISOString()} is missing on this storage; this restore cannot be rebuilt from it.`;
 
-export async function restoreKeyCiphertext(
-    row: {path: string | null; encryptionKey: string | null},
+function reencryptedLink(agent: Agent, storageId: string, path: string, expiresInSeconds: number): string {
+    const recipient = formatEncryptionKey({type: "agent", agentId: agent.id, generation: agent.keyGeneration}) ?? "";
+    const expiresAt = Date.now() + expiresInSeconds * 1000;
+    const params = new URLSearchParams({
+        storageId,
+        path,
+        key: recipient,
+        expires: String(expiresAt),
+        token: signBackupToken(storageId, path, expiresAt, env.PROJECT_SECRET, recipient),
+    });
+    return `${(agent.overrideUrl ?? getServerUrl()).replace(/\/+$/, "")}/api/files/restore?${params}`;
+}
+
+export async function restoreAccess(
+    row: {path: string | null; encryptionKey: string | null; storageChannelId: string},
     agent: Agent,
     agentVersion: string | undefined,
     agentKey: Buffer | null,
-): Promise<{ keyCiphertext?: string } | { error: string }> {
+    expiresInSeconds: number,
+): Promise<{ url?: string; keyCiphertext?: string } | { error: string }> {
     const decision = restoreKeyFor(row, {id: agent.id, keyGeneration: agent.keyGeneration, version: agentVersion});
     if (decision.kind === "refuse") return {error: decision.reason};
-    if (decision.kind === "none") return {};
+    if (decision.kind === "none" || !row.path) return {};
+    if (decision.kind === "reencrypt") return {url: reencryptedLink(agent, row.storageChannelId, row.path, expiresInSeconds)};
     if (!agentKey) return {error: "Agent key unavailable; cannot send the decryption key"};
     return {keyCiphertext: encryptJsonGcm((await resolveKeyRef(decision.ref)).toString("base64"), agentKey)};
 }
@@ -142,6 +162,7 @@ export async function buildPhysicalRestore(
             if (!chainRow?.path) {
                 return {error: missingBackupReason(node.createdAt)};
             }
+            if (!await ownsBackupFile(chainRow)) return {error: FOREIGN_FILE};
             const signed = await dispatchStorage({
                 action: "get",
                 data: {path: chainRow.path, signedUrl: true, expiresInSeconds: PHYSICAL_CHAIN_LINK_SECONDS},
@@ -153,11 +174,11 @@ export async function buildPhysicalRestore(
             if (!signed.success || !signed.url) {
                 return {error: `Failed to get the download URL of the backup of ${node.createdAt.toISOString()}`};
             }
-            const key = await restoreKeyCiphertext(chainRow, agent, agentVersion, agentKey);
-            if ("error" in key) {
-                return {error: key.error};
+            const access = await restoreAccess(chainRow, agent, agentVersion, agentKey, PHYSICAL_CHAIN_LINK_SECONDS);
+            if ("error" in access) {
+                return {error: access.error};
             }
-            files.push({url: signed.url, size: chainRow.size, ...key});
+            files.push({url: signed.url, size: chainRow.size, ...access});
         }
         return {payload: {engine: "physical", files}};
     } catch (err) {
@@ -234,13 +255,10 @@ export async function prepareRestoration(
         return {file: null, metaFile: null, size: null, enginePayload: {...built.payload, logs}};
     }
 
-    const key = await restoreKeyCiphertext(
-        restoration.backupStorage,
-        agent,
-        agentVersion,
-        agentKey,
-    );
-    if ("error" in key) return fail(key.error);
+    if (!await ownsBackupFile(restoration.backupStorage)) return fail(FOREIGN_FILE);
+
+    const access = await restoreAccess(restoration.backupStorage, agent, agentVersion, agentKey, ARCHIVE_LINK_SECONDS);
+    if ("error" in access) return fail(access.error);
 
     const input: StorageInput = {
         action: "get",
@@ -286,7 +304,7 @@ export async function prepareRestoration(
             return fail(errorMessage);
         }
 
-        file = result.url ?? null;
+        file = access.url ?? result.url ?? null;
         metaFile = resultMeta.url ?? null;
     } catch (err) {
         log.error({error: err, name: "prepareRestoration"}, "Restoration crashed unexpectedly");
@@ -295,7 +313,7 @@ export async function prepareRestoration(
 
     await setStatus("ongoing");
 
-    return {file, metaFile, size: restoration.backupStorage.size, enginePayload: key.keyCiphertext ? {keyCiphertext: key.keyCiphertext} : null};
+    return {file, metaFile, size: restoration.backupStorage.size, enginePayload: access.keyCiphertext ? {keyCiphertext: access.keyCiphertext} : null};
 }
 
 export type LogArchiveFile = {
@@ -331,6 +349,7 @@ export async function buildLogArchivePage(
     for (const archive of page) {
         const copy = usableCopies.get(archive.id);
         if (!copy?.path) return {error: "An archived log file is missing on this storage"};
+        if (!restoration.databaseId || !await ownsStoredFile({databaseId: restoration.databaseId, path: copy.path, createdAt: copy.createdAt})) return {error: FOREIGN_FILE};
         const signed = await dispatchStorage({
             action: "get",
             data: {path: copy.path, signedUrl: true, expiresInSeconds: LOG_ARCHIVE_LINK_SECONDS},
@@ -338,12 +357,12 @@ export async function buildLogArchivePage(
         }, undefined, channelId);
         if (signed.file instanceof Readable) signed.file.destroy();
         if (!signed.success || !signed.url) return {error: "Failed to get the download URL of an archived log file"};
-        const key = await restoreKeyCiphertext(copy, agent, agentVersion, agentKey);
-        if ("error" in key) return {error: key.error};
+        const access = await restoreAccess(copy, agent, agentVersion, agentKey, LOG_ARCHIVE_LINK_SECONDS);
+        if ("error" in access) return {error: access.error};
         files.push({
             url: signed.url,
             size: copy.size,
-            ...key,
+            ...access,
             startPosition: archive.startPosition.toString(),
             endPosition: archive.endPosition.toString(),
         });
