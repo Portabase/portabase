@@ -16,6 +16,7 @@ export async function proxy(request: NextRequest) {
     const internal = await authorizeLocalStorage(
       request.headers.get("authorization"),
       `${url.pathname}${url.search}`,
+      request.headers.get("destination"),
     );
     if (!internal) {
       return new NextResponse(null, {

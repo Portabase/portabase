@@ -34,3 +34,9 @@ export function parseStoragePath(uri: string): {kind: "restic" | "sync"; generat
     }
     return {kind: match[1] as "restic" | "sync", generatedId: match[2].toLowerCase()};
 }
+
+export function staysInFolder(target: {kind: string; generatedId: string}, destination: string): boolean {
+    const destinationPath = /^(?:https?:\/\/[^/?#\\]+)?(\/.*)$/i.exec(destination)?.[1];
+    const destinationTarget = destinationPath ? parseStoragePath(destinationPath) : null;
+    return destinationTarget?.kind === target.kind && destinationTarget.generatedId === target.generatedId;
+}
