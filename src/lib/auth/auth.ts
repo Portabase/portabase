@@ -68,6 +68,8 @@ async function assertBootstrapContext(context: string | null | undefined) {
 const isConfiguredSsoProvider = (providerId: unknown) =>
   oidcProviders.some((provider) => provider.id === providerId);
 
+const CLAIM_NEVER_SENT = "portabase_linking_disabled";
+
 const UNUSED_SSO_PATHS = [
   "/sso/register",
   "/sso/providers",
@@ -244,6 +246,7 @@ export const auth = betterAuth({
       : []),
     sso({
       providersLimit: 0,
+      trustEmailVerified: true,
       defaultSSO: oidcProviders.map((p) => ({
         oidcConfig: {
           issuer: p.issuerUrl,
@@ -254,6 +257,7 @@ export const auth = betterAuth({
           scopes: p.scopes?.split(" ") ?? ["openid", "profile", "email"],
           pkce: p.pkce,
           mapping: {
+            emailVerified: p.linksExistingAccounts ? "email_verified" : CLAIM_NEVER_SENT,
             extraFields: {
               groups: "groups",
             },
