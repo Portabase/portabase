@@ -8,12 +8,17 @@ import Link from "next/link";
 import { Separator } from "@/components/ui/separator";
 import { CardAuth } from "@/features/layout/components/card-auth";
 import { env } from "@/env.mjs";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+
+const ACCOUNT_NOT_LINKED = "A Portabase account already uses this email address. To link it, the address must be verified in Portabase and by your provider. Sign in with your password, or ask your administrator.";
 
 export const metadata: Metadata = {
   title: "Login",
 };
 
-export default async function SignInPage() {
+export default async function SignInPage({ searchParams }: { searchParams: Promise<{ error?: string | string[] }> }) {
+  const { error } = await searchParams;
+  const message = error === "account not linked" || error === "account_not_linked" ? ACCOUNT_NOT_LINKED : null;
   return (
     <TooltipProvider>
       <CardAuth className="w-full">
@@ -26,6 +31,11 @@ export default async function SignInPage() {
           </div>
         </CardHeader>
         <CardContent className="space-y-4">
+          {message && (
+            <Alert variant="destructive">
+              <AlertDescription>{message}</AlertDescription>
+            </Alert>
+          )}
           {env.AUTH_EMAIL_PASSWORD_ENABLED === "true" && (
             <LoginForm isPasskeyEnabled={env.AUTH_PASSKEY_ENABLED === "true"} />
           )}

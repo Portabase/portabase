@@ -18,6 +18,7 @@ export interface OIDCProvider {
   defaultRole?: string;
   allowLinking: boolean;
   allowUnlinking: boolean;
+  linksExistingAccounts: boolean;
 }
 
 export function getOidcProviders(): OIDCProvider[] {
@@ -45,6 +46,7 @@ export function getOidcProviders(): OIDCProvider[] {
       defaultRole: env.AUTH_DEFAULT_ROLE,
       allowLinking: env.AUTH_ALLOW_LINKING !== "false",
       allowUnlinking: env.AUTH_ALLOW_UNLINKING !== "false",
+      linksExistingAccounts: env.AUTH_ALLOW_LINKING !== "false",
     });
   }
 
@@ -86,6 +88,8 @@ export function getOidcProviders(): OIDCProvider[] {
         process.env[`AUTH_OIDC_${prefix}_ALLOW_LINKING`] !== "false",
       allowUnlinking:
         process.env[`AUTH_OIDC_${prefix}_ALLOW_UNLINKING`] !== "false",
+      linksExistingAccounts:
+        (process.env[`AUTH_OIDC_${prefix}_ALLOW_LINKING`] || env.AUTH_ALLOW_LINKING) !== "false",
     });
   });
 
