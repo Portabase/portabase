@@ -68,6 +68,16 @@ async function assertBootstrapContext(context: string | null | undefined) {
 const isConfiguredSsoProvider = (providerId: unknown) =>
   oidcProviders.some((provider) => provider.id === providerId);
 
+const isPendingWithAnotherAccount = async (userId: string) => {
+  const [existing] = await db
+    .select({ id: drizzleDb.schemas.account.id })
+    .from(drizzleDb.schemas.account)
+    .innerJoin(drizzleDb.schemas.user, eq(drizzleDb.schemas.user.id, drizzleDb.schemas.account.userId))
+    .where(and(eq(drizzleDb.schemas.account.userId, userId), eq(drizzleDb.schemas.user.role, "pending")))
+    .limit(1);
+  return existing !== undefined;
+};
+
 const CLAIM_NEVER_SENT = "portabase_linking_disabled";
 
 const UNUSED_SSO_PATHS = [
@@ -105,16 +115,6 @@ export const auth = betterAuth({
           message: "Password reset is disabled.",
         });
       }
-      await db
-        .update(drizzleDb.schemas.user)
-        .set(
-          withUpdatedAt({
-            emailVerified: true,
-          }),
-        )
-        .where(eq(drizzleDb.schemas.user.id, user.id))
-        .returning();
-
       await sendEmail({
         to: user.email,
         subject: "Reset your password",
@@ -126,6 +126,12 @@ export const auth = betterAuth({
           {},
         ),
       });
+    },
+    onPasswordReset: async ({ user }) => {
+      await db
+        .update(drizzleDb.schemas.user)
+        .set(withUpdatedAt({ emailVerified: true }))
+        .where(eq(drizzleDb.schemas.user.id, user.id));
     },
   },
   emailVerification: {
@@ -353,13 +359,12 @@ export const auth = betterAuth({
         if (existingUser) {
           await db
             .update(drizzleDb.schemas.user)
-            .set({ role: roleToAssign, emailVerified: true })
+            .set({ role: roleToAssign, ...(userInfo?.emailVerified === true && { emailVerified: true }) })
             .where(eq(drizzleDb.schemas.user.id, existingUser.id));
         } else {
           return {
             ...usr,
             role: roleToAssign,
-            emailVerified: true,
           };
         }
       },
@@ -492,6 +497,13 @@ export const auth = betterAuth({
           if (provider && provider.allowLinking === false) {
             throw new APIError("FORBIDDEN", {
               message: "Linking is disabled for this provider.",
+            });
+          }
+
+          if (account.providerId !== "credential" && await isPendingWithAnotherAccount(account.userId)) {
+            throw new APIError("FORBIDDEN", {
+              code: "account_not_linked",
+              message: "This account waits for approval and cannot be linked yet.",
             });
           }
         },
