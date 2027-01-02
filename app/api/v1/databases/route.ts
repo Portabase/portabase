@@ -10,7 +10,7 @@ import { parseJsonBody } from "@/lib/api-v1/validation/json-body";
 import {
   assignDatabaseToProject,
   getAccessibleDatabases,
-  stripDatabaseConfigForApi,
+  databaseForApi,
 } from "@/lib/api-v1/services/databases";
 import { getAgent } from "@/lib/api-v1/services/agents";
 import { requireOrg } from "@/lib/api-v1/services/organizations";
@@ -89,7 +89,7 @@ export const POST = withApiKey(async (req: Request, ctx: ApiKeyContext) => {
           isNull(drizzleDb.schemas.database.deletedAt)
       ),
     });
-    return NextResponse.json({ data: database ? stripDatabaseConfigForApi(database) : null }, { status: 201 });
+    return NextResponse.json({ data: database ? await databaseForApi(database) : null }, { status: 201 });
   } catch (error) {
     if (error instanceof DatabaseConfigError) {
       return NextResponse.json({ error: error.message }, { status: error.status });

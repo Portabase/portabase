@@ -4,7 +4,7 @@ import {withApiKey} from "@/lib/api-v1/middleware";
 import {logger} from "@/lib/logger";
 import type {ApiKeyContext} from "@/lib/api-v1/types";
 import {parseJsonBody} from "@/lib/api-v1/validation/json-body";
-import {requireDatabaseAccess, stripDatabaseConfigForApi} from "@/lib/api-v1/services/databases";
+import {requireDatabaseAccess, databaseForApi} from "@/lib/api-v1/services/databases";
 import {setBackupPaused} from "@/features/database/services/backup-pause.service";
 
 const log = logger.child({module: "api/v1/databases/[id]/backup-pause"});
@@ -24,7 +24,7 @@ export const PUT = withApiKey(
 
             const updated = await setBackupPaused(guard.data.id, body.data.paused);
             if (!updated) return NextResponse.json({error: "Not found"}, {status: 404});
-            return NextResponse.json({data: stripDatabaseConfigForApi(updated)});
+            return NextResponse.json({data: await databaseForApi(updated)});
         } catch (error) {
             log.error({error}, "Error in PUT backup-pause");
             return NextResponse.json({error: "Internal server error"}, {status: 500});

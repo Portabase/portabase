@@ -2,10 +2,10 @@ import { NextResponse } from "next/server";
 import { withApiKey } from "@/lib/api-v1/middleware";
 import { db } from "@/db";
 import * as drizzleDb from "@/db";
-import {and, desc, eq, inArray, isNull} from "drizzle-orm";
+import {and, desc, eq, isNull} from "drizzle-orm";
 import { logger } from "@/lib/logger";
 import { ApiKeyContext } from "@/lib/api-v1/types";
-import {requireDatabaseAccess} from "@/lib/api-v1/services/databases";
+import {pendingBackup, requireDatabaseAccess} from "@/lib/api-v1/services/databases";
 import { z } from "zod";
 import { parseJsonBody } from "@/lib/api-v1/validation/json-body";
 
@@ -81,7 +81,7 @@ export const POST = withApiKey(
         const existingBackup = await db.query.backup.findFirst({
           where: and(
               eq(drizzleDb.schemas.backup.databaseId, id),
-              inArray(drizzleDb.schemas.backup.status, ["waiting", "ongoing"])
+              pendingBackup
           ),
         });
 
