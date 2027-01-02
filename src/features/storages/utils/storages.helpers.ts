@@ -132,8 +132,8 @@ export async function storeBackupFiles(
 
 export async function generateFileUrl(input: { data: StorageGetInput | StorageUploadInput, metadata?: StorageMetaData }): Promise<string | null> {
     const fileName = path.basename(input.data.path);
-    const baseUrl = getServerUrl();
     const metadata = input.metadata;
+    const baseUrl = (metadata?.serverUrl ?? getServerUrl()).replace(/\/+$/, "");
 
     if (!metadata){
         return null;
@@ -151,7 +151,7 @@ export async function generateFileUrl(input: { data: StorageGetInput | StorageUp
         params.set("path", input.data.path);
         params.set("token", token);
         params.set("expires", expiresAt.toString());
-        return `${baseUrl}/api/files/${metadata.fileKind}/?${params.toString()}`
+        return `${baseUrl}/api/files/${metadata.fileKind}?${params.toString()}`
     }else if (metadata.fileKind === "images") {
         return `${baseUrl}/api/files/${metadata.fileKind}/${fileName}?${params.toString()}`
     }else {

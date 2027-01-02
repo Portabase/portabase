@@ -12,7 +12,7 @@ import {
   requireAccessibleDatabase,
   assignDatabaseToProject,
   detachDatabaseFromProject,
-  stripDatabaseConfigForApi,
+  databaseForApi,
 } from "@/lib/api-v1/services/databases";
 import { requireProjectAccess } from "@/lib/api-v1/services/projects";
 import { requireOrg } from "@/lib/api-v1/services/organizations";
@@ -42,7 +42,7 @@ export const GET = withApiKey(
           return NextResponse.json({ error: "Not found" }, { status: 404 });
         }
 
-        return NextResponse.json({ data: stripDatabaseConfigForApi(database) });
+        return NextResponse.json({ data: await databaseForApi(database) });
       } catch (error) {
         log.error({ error }, "Error in GET /api/v1/databases/[id]");
 
@@ -95,7 +95,7 @@ export const PATCH = withApiKey(
               isNull(drizzleDb.schemas.database.deletedAt)
           ),
         });
-        return NextResponse.json({ data: updated ? stripDatabaseConfigForApi(updated) : updated });
+        return NextResponse.json({ data: updated ? await databaseForApi(updated) : updated });
       } catch (error) {
         log.error({ error }, "Error in PATCH /api/v1/databases/[id]");
         return NextResponse.json({ error: "Internal server error" }, { status: 500 });

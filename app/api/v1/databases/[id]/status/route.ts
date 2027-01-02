@@ -6,7 +6,7 @@ import { and, desc, eq, isNull } from "drizzle-orm";
 import { logger } from "@/lib/logger";
 import { ApiKeyContext } from "@/lib/api-v1/types";
 import { loadPitrStatus } from "@/features/database/services/log-archive.service";
-import { requireDatabaseAccess } from "@/lib/api-v1/services/databases";
+import { databaseForApi, requireDatabaseAccess } from "@/lib/api-v1/services/databases";
 import { sourceRestorableUntil } from "@/features/database/utils/log-window";
 import { supportsPointInTime } from "@/features/database/utils/backup-method";
 
@@ -62,7 +62,7 @@ export const GET = withApiKey(
 
         return NextResponse.json({
           data: {
-            isWaitingForBackup: database.isWaitingForBackup,
+            isWaitingForBackup: (await databaseForApi(database)).isWaitingForBackup,
             lastContact: database.lastContact,
             latestBackup: latestBackup ?? null,
             latestRestoration: latestRestoration ?? null,

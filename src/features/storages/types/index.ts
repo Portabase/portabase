@@ -25,7 +25,8 @@ export type StorageFileKind =
 
 export type StorageMetaData = {
     storageId: string,
-    fileKind: StorageFileKind
+    fileKind: StorageFileKind,
+    serverUrl?: string | null
 }
 
 export interface StorageUploadInput {

@@ -10,8 +10,8 @@ const GFSSettingsSchema = z.object({
 
 export const RetentionSettingsSchema = z.object({
     type: z.enum(["count", "days", "gfs"]).optional(),
-    count: z.number().min(1).max(100),
-    days: z.number().min(1).max(3650),
+    count: z.number().int().min(1).max(100),
+    days: z.number().int().min(1).max(3650),
     gfs: GFSSettingsSchema,
 });
 

@@ -13,7 +13,6 @@ import {resolveKeyRef} from "@/features/agents/utils/keys.server";
 import {getBackupFolderName} from "@/utils/file-prefix";
 import type {PingDatabaseStorageChannels} from "./storage-channels.helpers";
 import {withUpdatedAt} from "@/db/utils";
-import {StorageInput} from "@/features/storages/types";
 import {dispatchStorage} from "@/features/storages/utils/storages.dispatch";
 import {signBackupToken} from "@/features/storages/utils/backup-url";
 import {getServerUrl} from "@/utils/get-server-url";
@@ -99,6 +98,16 @@ export async function buildResticRestore(
     }
 }
 
+async function linkForAgent(agent: Agent, storageId: string, path: string, expiresInSeconds?: number) {
+    const signed = await dispatchStorage({
+        action: "get",
+        data: {path, signedUrl: true, expiresInSeconds},
+        metadata: {storageId, fileKind: "backups", serverUrl: agent.overrideUrl},
+    }, undefined, storageId);
+    if (signed.file instanceof Readable) signed.file.destroy();
+    return signed;
+}
+
 const missingBackupReason = (createdAt: Date) =>
     `The backup of ${createdAt.toISOString()} is missing on this storage; this restore cannot be rebuilt from it.`;
 
@@ -163,14 +172,7 @@ export async function buildPhysicalRestore(
                 return {error: missingBackupReason(node.createdAt)};
             }
             if (!await ownsBackupFile(chainRow)) return {error: FOREIGN_FILE};
-            const signed = await dispatchStorage({
-                action: "get",
-                data: {path: chainRow.path, signedUrl: true, expiresInSeconds: PHYSICAL_CHAIN_LINK_SECONDS},
-                metadata: {storageId: channelId, fileKind: "backups"},
-            }, undefined, channelId);
-            if (signed.file instanceof Readable) {
-                signed.file.destroy();
-            }
+            const signed = await linkForAgent(agent, channelId, chainRow.path, PHYSICAL_CHAIN_LINK_SECONDS);
             if (!signed.success || !signed.url) {
                 return {error: `Failed to get the download URL of the backup of ${node.createdAt.toISOString()}`};
             }
@@ -260,43 +262,13 @@ export async function prepareRestoration(
     const access = await restoreAccess(restoration.backupStorage, agent, agentVersion, agentKey, ARCHIVE_LINK_SECONDS);
     if ("error" in access) return fail(access.error);
 
-    const input: StorageInput = {
-        action: "get",
-        data: {
-            path: restoration.backupStorage.path,
-            signedUrl: true,
-        },
-        metadata: {
-            storageId: restoration.backupStorage.storageChannelId,
-            fileKind: "backups"
-        }
-    };
-
-    const inputMeta: StorageInput = {
-        action: "get",
-        data: {
-            path: `${restoration.backupStorage.path}.meta`,
-            signedUrl: true,
-        },
-        metadata: {
-            storageId: restoration.backupStorage.storageChannelId,
-            fileKind: "backups"
-        }
-    };
-
     let file: string | null;
     let metaFile: string | null;
 
     try {
-        const result = await dispatchStorage(input, undefined, restoration.backupStorage.storageChannelId);
-        const resultMeta = await dispatchStorage(inputMeta, undefined, restoration.backupStorage.storageChannelId);
-
-        if (result.file && typeof (result.file as any).destroy === "function") {
-            (result.file as any).destroy();
-        }
-        if (resultMeta.file && typeof (resultMeta.file as any).destroy === "function") {
-            (resultMeta.file as any).destroy();
-        }
+        const {storageChannelId, path} = restoration.backupStorage;
+        const result = await linkForAgent(agent, storageChannelId, path);
+        const resultMeta = await linkForAgent(agent, storageChannelId, `${path}.meta`);
 
         if (!result.success) {
             const errorMessage = "Failed to get backup URL";
@@ -350,12 +322,7 @@ export async function buildLogArchivePage(
         const copy = usableCopies.get(archive.id);
         if (!copy?.path) return {error: "An archived log file is missing on this storage"};
         if (!restoration.databaseId || !await ownsStoredFile({databaseId: restoration.databaseId, path: copy.path, createdAt: copy.createdAt})) return {error: FOREIGN_FILE};
-        const signed = await dispatchStorage({
-            action: "get",
-            data: {path: copy.path, signedUrl: true, expiresInSeconds: LOG_ARCHIVE_LINK_SECONDS},
-            metadata: {storageId: channelId, fileKind: "backups"},
-        }, undefined, channelId);
-        if (signed.file instanceof Readable) signed.file.destroy();
+        const signed = await linkForAgent(agent, channelId, copy.path, LOG_ARCHIVE_LINK_SECONDS);
         if (!signed.success || !signed.url) return {error: "Failed to get the download URL of an archived log file"};
         const access = await restoreAccess(copy, agent, agentVersion, agentKey, LOG_ARCHIVE_LINK_SECONDS);
         if ("error" in access) return {error: access.error};

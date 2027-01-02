@@ -2,8 +2,8 @@ import { z } from "zod";
 
 export const RetentionSchema = z.object({
   type: z.enum(["count", "days", "gfs"]).optional(),
-  count: z.number().min(1).max(100),
-  days: z.number().min(1).max(3650),
+  count: z.number().int().min(1).max(100),
+  days: z.number().int().min(1).max(3650),
   gfs: z.object({
     hourly: z.number().int().min(0).max(168),
     daily: z.number().int().min(1).max(31),

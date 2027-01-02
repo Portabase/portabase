@@ -7,7 +7,7 @@ import {withApiKey} from "@/lib/api-v1/middleware";
 import {logger} from "@/lib/logger";
 import {ApiKeyContext} from "@/lib/api-v1/types";
 import {parseJsonBody} from "@/lib/api-v1/validation/json-body";
-import {requireDatabaseAccess, stripDatabaseConfigForApi} from "@/lib/api-v1/services/databases";
+import {requireDatabaseAccess, databaseForApi} from "@/lib/api-v1/services/databases";
 import {setFullBackupCron} from "@/features/database/services/physical-chain.service";
 
 const log = logger.child({module: "api/v1/databases/[id]/full-backup-policy"});
@@ -39,7 +39,7 @@ export const PUT = withApiKey(
             const result = await setFullBackupCron(guard.data.id, body.data.fullBackupPolicy);
             if (!result.ok) return NextResponse.json({error: result.error}, {status: 422});
 
-            return NextResponse.json({data: stripDatabaseConfigForApi(result.database)});
+            return NextResponse.json({data: await databaseForApi(result.database)});
         } catch (error) {
             log.error({error}, "Error in PUT full-backup-policy");
             return NextResponse.json({error: "Internal server error"}, {status: 500});
