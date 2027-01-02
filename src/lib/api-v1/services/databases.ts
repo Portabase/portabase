@@ -46,15 +46,23 @@ export async function getAccessibleDatabases(user: ApiKeyContext["user"]) {
 
     const databases = await db.query.database.findMany({where});
 
-    return databases.map(stripDatabaseConfigForApi);
+    return databasesForApi(databases);
 }
 
-export function stripDatabaseConfigForApi<T extends { config?: unknown }>(
-    database: T
-): Omit<T, "config"> {
-    const {config: _config, ...rest} = database;
-    return rest;
+export const pendingBackup = inArray(drizzleDb.schemas.backup.status, ["waiting", "ongoing"]);
+
+export async function databasesForApi<T extends { id: string; config?: unknown }>(databases: T[]) {
+    const {backup} = drizzleDb.schemas;
+    const pending = databases.length === 0 ? [] : await db
+        .selectDistinct({databaseId: backup.databaseId})
+        .from(backup)
+        .where(and(inArray(backup.databaseId, databases.map(({id}) => id)), pendingBackup));
+    const waiting = new Set(pending.map(({databaseId}) => databaseId));
+    return databases.map(({config: _config, ...rest}) => ({...rest, isWaitingForBackup: waiting.has(rest.id)}));
 }
+
+export const databaseForApi = async <T extends { id: string; config?: unknown }>(database: T) =>
+    (await databasesForApi([database]))[0];
 
 
 type GuardResult<T> =

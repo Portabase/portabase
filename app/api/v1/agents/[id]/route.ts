@@ -3,7 +3,7 @@ import {withApiKey} from "@/lib/api-v1/middleware";
 import {logger} from "@/lib/logger";
 import {ApiKeyContext} from "@/lib/api-v1/types";
 import {getAgent, resolveAgentAccess} from "@/lib/api-v1/services/agents";
-import {getAccessibleDatabaseIds, stripDatabaseConfigForApi} from "@/lib/api-v1/services/databases";
+import {getAccessibleDatabaseIds, databasesForApi} from "@/lib/api-v1/services/databases";
 import {deleteAgentService} from "@/features/agents/actions/agent-delete.action";
 
 const log = logger.child({module: "api/v1/agents/[id]"});
@@ -30,9 +30,9 @@ export const GET = withApiKey(
             const data = agent.databases
                 ? {
                     ...agent,
-                    databases: agent.databases
-                        .filter((database) => accessibleIds.has(database.id))
-                        .map(stripDatabaseConfigForApi),
+                    databases: await databasesForApi(
+                        agent.databases.filter((database) => accessibleIds.has(database.id))
+                    ),
                 }
                 : agent;
 
